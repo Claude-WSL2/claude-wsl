@@ -42,6 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: node --test work/tests/test-panel.cjs
+      - run: node --test work/tests/test-sync-auto-merge.cjs
       - run: python3 work/tests/test-import.py
       - run: python3 work/tests/test-clipboard-files.py
       - run: pwsh -NoProfile -File work/tests/Test-Diagnose.ps1
