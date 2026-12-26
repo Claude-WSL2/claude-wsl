@@ -145,7 +145,7 @@ Claude Desktop 使用 Electron 的 `--password-store=basic`，本机保存的登
 
 ### Xfce 桌面和图标
 
-在控制面板点“**Xfce 桌面**”后按需打开应用。要查看下载目录，点“文件与下载”。
+在控制面板点“**Xfce 桌面**”或运行 `.\Claude-WSL.cmd trial`，启动时不会另开命令行窗口。要查看下载目录，点“文件与下载”。保存工作后，点桌面窗口右上角的 **×** 即可退出，桌面内的应用也会关闭。
 
 新窗口按控制面板所在屏幕的可用区域计算大小，默认最大为 1440×900。位置由 WSLg 决定，避免 Windows 强制居中导致鼠标点击错位。已有窗口会保留原布局。如果拔掉显示器后窗口只剩一条边，再点一次“Xfce 桌面”可尝试最大化找回窗口。
 
@@ -158,6 +158,8 @@ Claude Desktop 使用 Electron 的 `--password-store=basic`，本机保存的登
 再次点“Xfce 桌面”会尝试恢复已有窗口。启动期间请稍候。如果窗口一直没有出现，再点一次，启动器会在找不到可用窗口时询问是否重启当前 Xfce 会话。默认保留会话。确认重启会关闭桌面内的应用，未保存的工作可能丢失。其他 WSL 发行版不受影响。
 
 如果桌面意外退出，可在 Windows 的 `outputs/trial-desktop-launch-*.log` 和 Linux 的 `/run/claude-workspace/input-method/trial-desktop/desktop.log` 中查找 `Xephyr exited unexpectedly`。其中 `before ready` 表示启动时失败，`after ready` 表示桌面就绪后中断。该行会记录 Xephyr 的退出码或终止信号。`Run exit code` 是启动器的退出码。
+
+点 **×** 关闭已就绪的桌面时，日志里可能同时出现 `Xephyr exited unexpectedly after ready: exit code 1` 和 `Run exit code 74`。遇到这组记录，启动器会保留日志，不弹错误框。其他原因造成的相同断开也只记录日志。
 
 ### Xfce 中英文输入
 
