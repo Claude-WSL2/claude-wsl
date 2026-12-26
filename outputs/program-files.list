@@ -224,6 +224,7 @@ work/tests/Test-Syntax.ps1
 work/tests/Test-Update.ps1
 work/tests/Test-Window.ps1
 work/tests/Test-Windows.ps1
+work/tests/Test-XfceLaunch.ps1
 work/tests/Test-XfceUpdate.ps1
 work/tests/test-xfce-session.py
 work/tests/vnc-auth.py

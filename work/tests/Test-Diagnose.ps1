@@ -96,6 +96,8 @@ time="2026-12-25T10:00:07Z" level=error msg="get https://sub.airport.example/api
 '@)
     Save "$inside/runtime/panel-jobs.json" ('[{"at":"2026-12-25 22:00:00","title":"安装","ok":false,"steps":[{"name":"保存代理设置","state":"done","detail":""},{"name":"安装 Linux 环境","state":"failed","detail":"E: Unable to fetch some archives\n安装未完成。"}],"log":["== 安装 Linux 环境","Err:1 http://archive.ubuntu.com/ubuntu noble InRelease","C:\\Users\\ZhangSan\\x http://127.0.0.1:17890/#panel-token-1234567890abcdef zhang.san@example.org"]}]')
 
+    Save "$inside/outputs/trial-desktop-launch-20261226-1.log" "Starting Init`n网络已断开：预期是 81.2.69.160，网站看到的 IP 是 89.160.20.112。`nInit exit code 1"
+
     if ($onWindows) {
         # 3. The real machine, in the engine that users have
         $env:USERNAME = 'ZhangSan'
@@ -105,7 +107,7 @@ time="2026-12-25T10:00:07Z" level=error msg="get https://sub.airport.example/api
         Confirm-That ($file.Count -eq 1) 'one file'
         $report = [IO.File]::ReadAllText($file[0].FullName)
         $report -split "`r`n" | Where-Object { $_ -match '读取失败|没有响应' } | ForEach-Object { Write-Output "     $_" }
-        Confirm-That ($report.Contains('安装 Linux 环境：失败') -and $report.Contains('内部版本')) 'the last error and the Windows version are in it'
+        Confirm-That ($report.Contains('安装 Linux 环境：失败') -and $report.Contains('内部版本') -and $report.Contains('Init exit code 1')) 'the last error, the Windows version and the Xfce log are in it'
         Write-Output $report
         # This machine has no adapter of that name, so nothing says that it is private.
         $secrets = $secrets | Where-Object { $_ -ne '公司内网VPN' }
@@ -195,6 +197,15 @@ claude_code=no
 gateway=172.20.0.1
 dpkg_problems=0
 nft_table=yes
+xfce_missing=
+wslg=yes
+x11_socket=no
+x11_source=yes
+x11_answer=silent
+wslg_restarts=3
+wslg_mode=use_gfxredir = 0
+xfce_state=
+xfce_server=1
 "@ + @'
 
 @@guard
@@ -213,6 +224,10 @@ E: Failed to fetch http://archive.ubuntu.com/ubuntu/pool/main/x.deb Temporary fa
 @@log local-proxy
 @@log dns
 [NOTICE] private.browsing.example 81.2.69.144
+@@log desktop
+Xephyr exited unexpectedly after ready: exit code 1
+@@log wslg
+/usr/bin/weston terminated by signal 11.
 @@end
 '@)
         Save 'System32/curl.exe' @'
@@ -264,7 +279,8 @@ exec sleep 100`
 
         Write-Output "`nalready running"
         Save 'System32/running' ''
-        Test-Run 'running' @('收集前正在运行：是', '出口：断开，原因 核验没有通过（egress_check_failed）')
+        Test-Run 'running' @('收集前正在运行：是', '图形显示（WSLg）卡住了', '中途退出过 3 次', '处于较慢的 COPY MODE', 'weston terminated by signal 11', 'Xephyr exited unexpectedly',
+            'trial-desktop-launch-20261226-1.log', '预期是 <公网IP-', '出口：断开，原因 核验没有通过（egress_check_failed）')
         Confirm-That (([IO.File]::ReadAllText($calls)) -notmatch 'terminate|remove|/bin/true') 'a running distribution keeps running'
         Remove-Item -LiteralPath $runningFlag
 

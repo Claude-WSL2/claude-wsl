@@ -1,4 +1,5 @@
 #!/usr/bin/python3
+import ctypes
 import fcntl
 import json
 import os
@@ -6,6 +7,7 @@ import re
 from pathlib import Path
 import secrets
 import select
+import shutil
 import signal
 import socket
 import stat
@@ -16,6 +18,15 @@ import threading
 import time
 
 os.umask(0o077)
+# Exit codes that Start-Trial-Desktop.ps1 explains to the user. 73 and 74 are older.
+RUNNING, INTERRUPTED, NO_DISPLAY, SILENT_DISPLAY, DISPLAY_LOST, NOT_INSTALLED, OTHER_DESKTOP = range(73, 80)
+
+
+def fail(code, message):
+    print(message, file=sys.stderr, flush=True)
+    raise SystemExit(code)
+
+
 state = Path('/run/claude-workspace')
 if os.geteuid() == 0 or os.readlink('/proc/self/ns/net') != (state / 'netns-id').read_text().strip():
     raise SystemExit('Open this desktop with Claude-WSL.cmd trial')
@@ -26,13 +37,15 @@ lock = (runtime / 'session.lock').open('a')
 try:
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 except BlockingIOError:
-    print('Xfce is already running.', file=sys.stderr)
-    raise SystemExit(73)
+    fail(RUNNING, 'Xfce is already running.')
 desktop_mode_lock = (state / 'input-method/desktop-mode.lock').open('a')
 try:
     fcntl.flock(desktop_mode_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 except BlockingIOError:
-    raise SystemExit('Another desktop mode is active. Save and close it before opening Xfce.')
+    fail(OTHER_DESKTOP, 'Another desktop mode is active. Save and close it before opening Xfce.')
+missing = [name for name in ('Xephyr', 'xauth', 'dbus-run-session', 'xfwm4', 'xfce4-panel', 'xfdesktop') if not shutil.which(name)]
+if missing:
+    fail(NOT_INSTALLED, 'Not installed: ' + ', '.join(missing))
 ready = runtime / 'ready'
 ready.unlink(missing_ok=True)
 mapped = runtime / 'mapped'
@@ -89,6 +102,49 @@ try:
                             '剪贴板重连后请重新复制。网络与磁盘隔离沿用现有工作空间。\n')
 except OSError:
     pass  # An inaccessible personal document must not prevent login.
+# WSLg shows the desktop. Ask it for a real answer before starting anything: its
+# socket accepts connections even while the display server behind it hangs.
+WSLG = Path('/mnt/wslg')
+HOST_SOCKET = '/tmp/.X11-unix/X0'
+
+
+def host_answer(timeout=3):
+    with socket.socket(socket.AF_UNIX) as probe:
+        probe.settimeout(timeout)
+        try:
+            probe.connect(HOST_SOCKET)
+            probe.sendall(struct.pack('<BxHHHHxx', ord('l'), 11, 0, 0, 0))
+            return 'ready' if probe.recv(1) else 'silent'
+        except TimeoutError:
+            return 'silent'
+        except OSError:
+            return 'missing'
+
+
+def wait_for_host(seconds):
+    # Right after Windows starts, WSLg can need much longer than WSL itself.
+    deadline = time.monotonic() + (seconds if WSLG.exists() else 0)
+    while (answer := host_answer()) != 'ready':
+        if time.monotonic() >= deadline:
+            if answer == 'silent':
+                fail(SILENT_DISPLAY, 'The WSLg display server accepts connections but does not answer.')
+            fail(NO_DISPLAY, 'The WSLg display server is not running.' if WSLG.exists() else 'This WSL has no WSLg.')
+        time.sleep(.5)
+
+
+def display_restarts():
+    # WSLGd writes here when it restarts the compositor or the Windows client.
+    try:
+        text = (WSLG / 'stderr.log').read_text(errors='replace')
+    except OSError:
+        return 0
+    return len(re.findall(r'(?:weston|msrdc\S*|mstsc\S*) (?:exited with status|terminated)', text))
+
+
+wait_for_host(30)
+restarts = display_restarts()
+
+
 def available(n):
     # Trial launches hold desktop-mode.lock. Never reclaim a socket or live PID.
     socket_path = Path('/tmp/.X11-unix/X' + str(n))
@@ -127,7 +183,11 @@ if number is None:
     raise SystemExit('No unused local display is available')
 display = ':' + str(number)
 authority = runtime / 'Xauthority'
-authority.touch(mode=0o600, exist_ok=True)
+# This session holds the lock, so whatever is left belongs to an interrupted one. xauth
+# would wait 20 seconds for its old lock and then give up.
+for name in ('Xauthority', 'Xauthority-c', 'Xauthority-l', 'Xauthority-n'):
+    (runtime / name).unlink(missing_ok=True)
+authority.touch(mode=0o600)
 log = (runtime / 'desktop.log').open('a')
 subprocess.run(['xauth', '-f', str(authority), 'add', display, '.', secrets.token_hex(16)], check=True, stdout=log, stderr=log)
 server = None
@@ -203,8 +263,19 @@ def desktop_failure(component, code, was_ready):
     message = f'{component} exited unexpectedly {phase}: {reason}'
     print(message, file=log, flush=True)
     print(message, file=sys.stderr, flush=True)
-    # The Windows launcher reserves 73 for an existing session and 74 for interruption.
-    raise SystemExit(74 if was_ready else 1)
+    lost = host_answer() != 'ready' or display_restarts() > restarts
+    if lost:
+        print('WSLg stopped or restarted, and the desktop with it.', file=sys.stderr, flush=True)
+    raise SystemExit(DISPLAY_LOST if lost else INTERRUPTED if was_ready else 1)
+
+
+libc = ctypes.CDLL(None)
+
+
+def with_parent():
+    # Without its supervisor a window would stay that shows nothing and is found again
+    # by every later start. Linux sends this even when the supervisor is killed.
+    libc.prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG
 
 
 def stop_group(process):
@@ -220,16 +291,32 @@ def stop_group(process):
 def interrupted(signum, frame):
     raise KeyboardInterrupt
 signal.signal(signal.SIGTERM, interrupted)
+signal.signal(signal.SIGHUP, interrupted)
+
+
+def start_server(size):
+    return subprocess.Popen(['Xephyr', display, '-screen', size, '-resizeable', '-nolisten', 'tcp', '-auth', str(authority), '-title', 'Claude-WSL Desktop (Trial)'], stdout=log, stderr=log, start_new_session=True, preexec_fn=with_parent)
+
+
 try:
     size = os.environ.get('CLAUDE_TRIAL_SIZE', '')
     if not re.fullmatch(r'[0-9]{3,4}x[0-9]{3,4}', size):
         size = '1440x900'
     width, height = map(int, size.split('x'))
     size = f'{min(1440, max(480, width))}x{min(900, max(320, height))}'
-    server = subprocess.Popen(['Xephyr', display, '-screen', size, '-resizeable', '-nolisten', 'tcp', '-auth', str(authority), '-title', 'Claude-WSL Desktop (Trial)'], stdout=log, stderr=log, start_new_session=True)
-    for _ in range(100):
+    server = start_server(size)
+    retried = False
+    for _ in range(300):
         if server.poll() is not None:
-            desktop_failure('Xephyr', server.returncode, False)
+            if retried:
+                desktop_failure('Xephyr', server.returncode, False)
+            # WSLg may have restarted between the check and the start.
+            retried = True
+            print('Xephyr stopped with code %s, trying once more.' % server.returncode, file=log, flush=True)
+            time.sleep(1)
+            wait_for_host(30)
+            restarts = display_restarts()
+            server = start_server(size)
         # WSLg owns the filesystem socket directory. Xephyr can still use
         # Linux abstract Unix sockets within the existing private netns.
         with socket.socket(socket.AF_UNIX) as probe:
@@ -240,14 +327,14 @@ try:
                 pass
         time.sleep(0.1)
     else:
-        raise RuntimeError('Desktop display did not become ready')
+        fail(SILENT_DISPLAY, 'Xephyr did not become ready within 30 seconds.')
     env = os.environ.copy()
     env.update(DISPLAY=display, XAUTHORITY=str(authority), XDG_RUNTIME_DIR=str(runtime), XDG_CONFIG_HOME=str(config), XDG_CURRENT_DESKTOP='XFCE', XDG_SESSION_TYPE='x11', GDK_BACKEND='x11', QT_QPA_PLATFORM='xcb', CLAUDE_TRIAL_DISPLAY=display, CLAUDE_TRIAL_RUNTIME=str(runtime))
     env.pop('WAYLAND_DISPLAY', None)
     env.pop('SESSION_MANAGER', None)
     env['CLAUDE_XFCE_TRIAL'] = '1'
     env['XDG_DATA_DIRS'] = '/usr/local/share/claude-trial:' + (env.get('XDG_DATA_DIRS') or '/usr/local/share:/usr/share')
-    session = subprocess.Popen(['dbus-run-session', '--', '/usr/local/libexec/claude-trial-session'], env=env, stdout=log, stderr=log, start_new_session=True)
+    session = subprocess.Popen(['dbus-run-session', '--', '/usr/local/libexec/claude-trial-session'], env=env, stdout=log, stderr=log, start_new_session=True, preexec_fn=with_parent)
     started = time.monotonic()
     last_connection = started
     try:
