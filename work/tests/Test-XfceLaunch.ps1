@@ -12,14 +12,7 @@ function Edit([string]$Old, [string]$New) {
     $script:source = $script:source.Replace($Old, $New)
 }
 Edit '"$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"' '$env:XFCE_TEST_ENGINE'
-Edit '$check = 60' @'
-$check = 1
-# The simulated desktop cannot be ready before its Run process has started.
-if ($test.Token -and !$test.Window) {
-    $calls = Join-Path $PSScriptRoot 'calls.txt'
-    while (!$child.WaitForExit(50) -and !(Select-String -LiteralPath $calls -Pattern '^Run$' -Quiet)) { }
-}
-'@
+Edit '$check = 60' '$check = 1'
 Edit 'Local\ClaudeWSL-TrialDesktop-Launcher' ('xfce-launch-' + [Guid]::NewGuid().ToString('N'))
 Edit "`$failureTitle = '桌面启动失败'" @'
 $failureTitle = '桌面启动失败'
@@ -38,6 +31,14 @@ function Show-TrialMessage([string]$Text, [string]$Title, [string]$Buttons = 'OK
 function Invoke-TrialWsl([string[]]$Arguments) {
     if ($Arguments -contains '--list') { return [pscustomobject]@{Code=[int]$test.ListExit; Out=$test.Running} }
     if ($Arguments -contains '/usr/bin/mkdir') { Note 'close'; $test.Token = ''; return [pscustomobject]@{Code=0; Out=''} }
+    if ($test.Token -and !$test.Window) {
+        # An invisible session has a token only while the first Run is waiting for Stop.
+        $ready = Join-Path $PSScriptRoot 'ready'
+        for ($i=0; $i -lt 200 -and ![IO.File]::Exists($ready); $i++) { [Threading.Thread]::Sleep(50) }
+        if (![IO.File]::Exists($ready) -or [IO.File]::Exists((Join-Path $PSScriptRoot 'stopped'))) {
+            return [pscustomobject]@{Code=1; Out=''}
+        }
+    }
     [pscustomobject]@{Code=$(if ($test.Token) { 0 } else { 1 }); Out="$($test.Token)`n"}
 }
 '@
@@ -57,14 +58,16 @@ if ($null -ne $test.Run) {
     if ($test.RunError) { [Console]::Error.WriteLine($test.RunError) }
     exit $test.Run
 }
-for ($i = 0; $i -lt 50; $i++) { if (Test-Path -LiteralPath $stop) { exit $(if ($i) { 1 } else { 0 }) }; Start-Sleep -Milliseconds 100 }
+if (Test-Path -LiteralPath $stop) { exit 0 }
+[IO.File]::WriteAllText((Join-Path $PSScriptRoot 'ready'), '')
+for ($i = 0; $i -lt 50; $i++) { if (Test-Path -LiteralPath $stop) { exit 1 }; Start-Sleep -Milliseconds 100 }
 exit 9
 '@, $utf8)
 $env:XFCE_TEST_ENGINE = $engine
 $token = 'a' * 32
 $hidden = if ($env:OS -eq 'Windows_NT') { @{WindowStyle='Hidden'} } else { @{} }
 function Test-Case([string]$Name, [hashtable]$Case, [int]$Exit, [string[]]$Calls, [string[]]$Contains = @(), [string[]]$Lacks = @(), [int]$ClickedBefore = -1) {
-    foreach ($file in 'calls.txt', 'stopped', 'trial-desktop-restored.txt') { $path = Join-Path $work $file; if (Test-Path -LiteralPath $path) { [IO.File]::Delete($path) } }
+    foreach ($file in 'calls.txt', 'ready', 'stopped', 'trial-desktop-restored.txt') { $path = Join-Path $work $file; if (Test-Path -LiteralPath $path) { [IO.File]::Delete($path) } }
     $Case.ClickedBefore = $ClickedBefore
     [IO.File]::WriteAllText((Join-Path $work 'case.json'), ($Case | ConvertTo-Json), $utf8)
     $run = Start-Process -FilePath $engine -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $work 'Start-Trial-Desktop.ps1') + '"') -PassThru -Wait @hidden
