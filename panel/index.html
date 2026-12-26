@@ -42,8 +42,19 @@ p{margin:0}.dim{color:var(--dim);font-size:13.5px}
 .scene{width:100%;height:310px}
 .shelf{width:368px;height:72px}
 .disc{right:8%;top:9%;width:64px;height:64px}
-.day,.night,[data-net=ok] .cloudy,[data-net=bad] .cloudy,[data-net=bad] .whole{display:none}[data-net=ok] .day,[data-net=bad] .night{display:inline}
+.day,.night,[data-net=ok] .cloudy,[data-net=bad] .cloudy,[data-net=bad] .whole{opacity:0}[data-net=ok] .day,[data-net=bad] .night{opacity:1}
 .moon{fill:#e4f2f8}.star{fill:#8fb4c5}.mist{fill:var(--mist)}.sea{fill:var(--sea)}.wave{fill:var(--wave)}.ice{fill:var(--ice)}.ice2{fill:var(--ice2)}.ice3{fill:var(--ice3)}
+@media(prefers-reduced-motion:no-preference){
+  body{--weather-fade:560ms ease-in-out}
+  /* Switch text contrast halfway through the sky fade. */
+  nav,.hero,.band{transition:background-color var(--weather-fade),color 560ms steps(2,jump-none)}
+  .scene{transition:width var(--weather-fade),height var(--weather-fade)}
+  .scene path,.shelf path,.weather path{transition:fill var(--weather-fade)}
+  .day,.night,.cloudy,.whole{transition:opacity var(--weather-fade)}
+  /* The sun and moon share a position. Fade one out before the other appears. */
+  .disc .day,.disc .night{transition:opacity 240ms ease-in-out}
+  [data-net=ok] .disc .day,[data-net=bad] .disc .night{transition-delay:240ms}
+}
 /* Leave room for the extra line of text and recovery controls when offline. */
 @media(max-width:995px){.weather{display:none}.disc{right:5%;top:6%;width:52px;height:52px}.scene{height:254px}}
 @media(max-width:870px){.disc{right:4%;top:5%;width:44px;height:44px}.scene{height:221px}body:not([data-net=ok]) .scene{height:190px}}
