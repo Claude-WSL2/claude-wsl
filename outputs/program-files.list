@@ -1,4 +1,5 @@
 .gitattributes
+.github/sync-auto-merge.cjs
 .github/workflows/auto-merge.yml
 .github/workflows/test.yml
 .gitignore
@@ -221,6 +222,7 @@ work/tests/test-panel.cjs
 work/tests/Test-PanelIcons.ps1
 work/tests/test-xfce-desktop.py
 work/tests/Test-ProxyRestart.ps1
+work/tests/test-sync-auto-merge.cjs
 work/tests/Test-Syntax.ps1
 work/tests/Test-Update.ps1
 work/tests/Test-Window.ps1
