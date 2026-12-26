@@ -30,12 +30,8 @@ p{margin:0}.dim{color:var(--dim);font-size:13.5px}
 .day,.night,[data-net=ok] .cloudy,[data-net=bad] .cloudy,[data-net=bad] .whole{display:none}[data-net=ok] .day,[data-net=bad] .night{display:inline}
 .sun{fill:#f2b84b}.moon{fill:#e4f2f8}.star{fill:#8fb4c5}.far{fill:var(--far)}.snow{fill:var(--snow)}.sea{fill:var(--sea)}.wave{fill:var(--wave)}.ice{fill:var(--ice)}.ice2{fill:var(--ice2)}.ice3{fill:var(--ice3)}
 .front{position:relative;display:flex;gap:40px;min-height:330px}
-.penguin{flex:none;align-self:flex-end;width:208px;height:260px;margin:0 42px 58px 0}
-/* The logo as a strip of frames, 18 units apart. The first one is the logo itself and stays when motion is reduced. */
-@keyframes idle{0%,22.44%,47.11%,54.22%,76%,87.22%,89.89%,100%{transform:translateX(0px)}21.11%,86%,88.67%{transform:translateX(-18px)}41.33%{transform:translateX(-36px)}48.44%{transform:translateX(-54px)}73.11%{transform:translateX(-72px)}}
-@keyframes walk{0%{transform:translateX(-90px)}30.36%,80.36%,100%{transform:translateX(0px)}50%{transform:translateX(-108px)}}
-@keyframes jump{0%{transform:translateX(0px)}6.12%,40.37%{transform:translateX(-72px)}8.56%,42.81%{transform:translateX(-126px)}13.15%,46.79%{transform:translateX(-144px)}14.98%,48.62%{transform:translateX(-162px)}16.82%,50.46%{transform:translateX(-180px)}20.8%,54.43%{transform:translateX(-198px)}24.46%,58.1%{transform:translateX(-216px)}26.61%,60.24%{transform:translateX(-234px)}29.97%,63.61%{transform:translateX(-252px)}32.72%,66.36%,100%{transform:translateX(-270px)}}
-@media(prefers-reduced-motion:no-preference){.penguin>g{animation:idle 9s step-end infinite}[data-move=walk]>g{animation:walk 0.56s step-end infinite}[data-move=jump]>g{animation:jump 3.27s step-end}}
+.penguin{flex:none;align-self:flex-end;width:208px;aspect-ratio:32/43;margin:0 42px 58px 0;position:relative}
+.penguin canvas{position:absolute;left:-25%;width:150%;image-rendering:pixelated;pointer-events:none}
 .say{flex:1;min-width:0;padding:32px 0 88px}
 #verdict{font-size:42px;font-weight:700;line-height:1.2}
 #why{max-width:500px;margin-top:8px;font-size:16px;overflow-wrap:anywhere}
@@ -91,8 +87,9 @@ dialog::backdrop{background:#0008}dialog p{margin:10px 0}
 .row{display:flex;gap:10px;align-items:end}.row label{flex:1}.row button{height:42px;white-space:nowrap}
 .end{justify-content:flex-end}.gap{margin-top:14px}.note{margin-top:8px}
 [hidden]{display:none!important}
-@media(max-height:560px){.front{min-height:250px;gap:24px}.penguin{width:160px;height:200px;margin-right:20px}.say{padding-top:18px}#verdict{font-size:32px}}
-@media(max-width:760px){#version{display:none}nav{gap:6px 16px}.tabs button{padding:6px 12px}section{padding:0 24px}.hero,.band,nav{padding-left:24px;padding-right:24px}.card,#message{margin-left:24px;margin-right:24px}.front{gap:20px}.penguin{margin-right:20px}#verdict{font-size:34px}.split{grid-template-columns:minmax(0,1fr)}}
+@media(max-height:560px),(max-width:760px){.penguin{width:160px;margin-right:20px}}
+@media(max-height:560px){.front{min-height:250px;gap:24px}.say{padding-top:18px}#verdict{font-size:32px}}
+@media(max-width:760px){#version{display:none}nav{gap:6px 16px}.tabs button{padding:6px 12px}section{padding:0 24px}.hero,.band,nav{padding-left:24px;padding-right:24px}.card,#message{margin-left:24px;margin-right:24px}.front{gap:20px}#verdict{font-size:34px}.split{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.front{display:block}.penguin{display:none}.scene{opacity:.35}.front{min-height:0}.launch{grid-template-columns:1fr}label,label.wide{grid-column:1/-1}}
 </style>
 </head>
@@ -114,7 +111,7 @@ dialog::backdrop{background:#0008}dialog p{margin:10px 0}
 <section data-on="home" class="hero" aria-labelledby="verdict">
   <svg class="scene" aria-hidden="true" viewBox="0 0 320 50" shape-rendering="crispEdges"><g class="day"><path class="sun" d="M112 13h8v8h-8zM111 14h10v6h-10z"/><path class="snow" d="M86 11h12v2h-12zM89 10h6v1h-6zM150 14h14v2h-14zM154 13h7v1h-7z"/></g><g class="cloudy"><path class="snow" d="M84 11h16v2h-16zM88 10h8v1h-8zM104 15h20v2h-20zM109 14h10v1h-10zM150 12h18v2h-18zM196 16h14v2h-14z"/></g><g class="night"><path class="star" d="M8 14h1v1h-1zM22 11h1v1h-1zM34 12h1v1h-1zM52 10h1v1h-1zM68 9h1v1h-1zM80 11h1v1h-1zM97 15h1v1h-1zM110 11h1v1h-1zM121 17h1v1h-1zM104 22h1v1h-1zM140 13h1v1h-1zM158 18h1v1h-1zM175 11h1v1h-1zM192 15h1v1h-1zM210 12h1v1h-1zM232 17h1v1h-1zM255 11h1v1h-1z"/><path class="moon" d="M112 14h6v6h-6zM111 15h8v4h-8z"/></g><path class="far" d="M-4 41h22v1h-22zM-3 40h20v1h-20zM-2 39h18v1h-18zM-1 38h16v1h-16zM0 37h14v1h-14zM2 36h10v1h-10zM74 41h30v1h-30zM76 40h26v1h-26zM78 39h22v1h-22zM80 38h18v1h-18zM82 37h14v1h-14zM100 41h34v1h-34zM101 40h32v1h-32zM103 39h28v1h-28zM105 38h24v1h-24zM106 37h22v1h-22zM108 36h18v1h-18zM150 41h30v1h-30zM151 40h28v1h-28zM153 39h24v1h-24zM155 38h20v1h-20zM157 37h16v1h-16zM196 41h36v1h-36zM197 40h34v1h-34zM199 39h30v1h-30zM200 38h28v1h-28zM202 37h24v1h-24zM204 36h20v1h-20zM205 35h18v1h-18zM250 41h28v1h-28zM252 40h24v1h-24zM254 39h20v1h-20zM256 38h16v1h-16zM258 37h12v1h-12zM288 41h34v1h-34zM289 40h32v1h-32zM291 39h28v1h-28zM293 38h24v1h-24zM295 37h20v1h-20zM297 36h16v1h-16z"/><path class="snow" d="M3 35h8v1h-8zM4 34h6v1h-6zM5 33h4v1h-4zM84 36h10v1h-10zM86 35h6v1h-6zM110 35h14v1h-14zM111 34h12v1h-12zM113 33h8v1h-8zM115 32h4v1h-4zM159 36h12v1h-12zM161 35h8v1h-8zM163 34h4v1h-4zM207 34h14v1h-14zM209 33h10v1h-10zM210 32h8v1h-8zM212 31h4v1h-4zM260 36h8v1h-8zM262 35h4v1h-4zM299 35h12v1h-12zM301 34h8v1h-8zM303 33h4v1h-4z"/><path class="sea" d="M0 42h320v8h-320z"/><path class="wave" d="M50 44h8v1h-8zM70 46h12v1h-12zM92 44h10v1h-10zM112 47h9v1h-9zM60 48h7v1h-7zM100 48h5v1h-5zM140 45h12v1h-12zM170 47h9v1h-9zM205 44h10v1h-10zM240 46h12v1h-12z"/><g class="whole"><path class="ice" d="M0 41h46v3h-46z"/><path class="ice2" d="M0 44h45v2h-45z"/><path class="ice3" d="M0 46h40v1h-40z"/></g><g class="night"><path class="ice" d="M0 41h31v3h-31zM35 42h9v2h-9z"/><path class="ice2" d="M0 44h30v2h-30zM36 44h7v2h-7z"/><path class="ice3" d="M0 46h27v1h-27z"/></g></svg>
   <div class="front">
-    <svg class="penguin" id="penguin" aria-hidden="true" viewBox="0 -4 16 20" shape-rendering="crispEdges"><g><g><path fill="#1F1E1D" d="M5 1h6v2h-6zM4 2h1v3h-1zM11 2h1v3h-1zM3 3h1v10h-1zM6 3h4v1h-4zM12 3h1v10h-1zM5 4h2v1h-2zM9 4h2v1h-2zM5 6h1v2h-1zM10 6h1v2h-1zM2 8h1v2h-1zM13 8h1v2h-1zM1 9h1v2h-1zM4 9h1v1h-1zM11 9h1v1h-1zM14 9h1v2h-1zM4 12h1v1h-1zM11 12h1v1h-1zM7 13h2v1h-2z"/><path fill="#D97757" d="M4 5h3v1h-3zM9 5h3v1h-3zM4 6h1v3h-1zM6 6h4v3h-4zM11 6h1v3h-1zM5 8h1v1h-1zM10 8h1v1h-1zM5 13h2v1h-2zM9 13h2v1h-2z"/><path fill="#F2B84B" d="M7 4h2v2h-2z"/><path fill="#FAF9F5" d="M5 3h1v1h-1zM10 3h1v1h-1zM5 9h6v4h-6zM4 10h1v2h-1zM11 10h1v2h-1z"/><path fill="#FFFFFF" d="M4 0h8v1h-8zM3 1h2v1h-2zM11 1h2v1h-2zM2 2h2v1h-2zM12 2h2v1h-2zM2 3h1v5h-1zM13 3h1v5h-1zM1 7h1v2h-1zM14 7h1v2h-1zM0 8h1v4h-1zM15 8h1v4h-1zM2 10h1v4h-1zM13 10h1v4h-1zM1 11h1v1h-1zM14 11h1v1h-1zM3 13h2v1h-2zM11 13h2v1h-2zM4 14h8v1h-8z"/></g><g transform="translate(18)"><path fill="#1F1E1D" d="M5 1h6v2h-6zM4 2h1v3h-1zM11 2h1v3h-1zM3 3h1v10h-1zM6 3h4v1h-4zM12 3h1v10h-1zM5 4h2v1h-2zM9 4h2v1h-2zM5 7h1v1h-1zM10 7h1v1h-1zM2 8h1v2h-1zM13 8h1v2h-1zM1 9h1v2h-1zM4 9h1v1h-1zM11 9h1v1h-1zM14 9h1v2h-1zM4 12h1v1h-1zM11 12h1v1h-1zM7 13h2v1h-2z"/><path fill="#D97757" d="M4 5h3v2h-3zM9 5h3v2h-3zM7 6h2v3h-2zM4 7h1v2h-1zM6 7h1v2h-1zM9 7h1v2h-1zM11 7h1v2h-1zM5 8h1v1h-1zM10 8h1v1h-1zM5 13h2v1h-2zM9 13h2v1h-2z"/><path fill="#F2B84B" d="M7 4h2v2h-2z"/><path fill="#FAF9F5" d="M5 3h1v1h-1zM10 3h1v1h-1zM5 9h6v4h-6zM4 10h1v2h-1zM11 10h1v2h-1z"/><path fill="#FFFFFF" d="M4 0h8v1h-8zM3 1h2v1h-2zM11 1h2v1h-2zM2 2h2v1h-2zM12 2h2v1h-2zM2 3h1v5h-1zM13 3h1v5h-1zM1 7h1v2h-1zM14 7h1v2h-1zM0 8h1v4h-1zM15 8h1v4h-1zM2 10h1v4h-1zM13 10h1v4h-1zM1 11h1v1h-1zM14 11h1v1h-1zM3 13h2v1h-2zM11 13h2v1h-2zM4 14h8v1h-8z"/></g><g transform="translate(36)"><path fill="#1F1E1D" d="M5 1h6v2h-6zM4 2h1v3h-1zM11 2h1v3h-1zM3 3h1v10h-1zM6 3h4v1h-4zM12 3h1v10h-1zM5 4h2v1h-2zM9 4h2v1h-2zM4 6h1v2h-1zM9 6h1v2h-1zM2 8h1v2h-1zM13 8h1v2h-1zM1 9h1v2h-1zM4 9h1v1h-1zM11 9h1v1h-1zM14 9h1v2h-1zM4 12h1v1h-1zM11 12h1v1h-1zM7 13h2v1h-2z"/><path fill="#D97757" d="M4 5h3v1h-3zM9 5h3v1h-3zM5 6h4v3h-4zM10 6h2v3h-2zM4 8h1v1h-1zM9 8h1v1h-1zM5 13h2v1h-2zM9 13h2v1h-2z"/><path fill="#F2B84B" d="M7 4h2v2h-2z"/><path fill="#FAF9F5" d="M5 3h1v1h-1zM10 3h1v1h-1zM5 9h6v4h-6zM4 10h1v2h-1zM11 10h1v2h-1z"/><path fill="#FFFFFF" d="M4 0h8v1h-8zM3 1h2v1h-2zM11 1h2v1h-2zM2 2h2v1h-2zM12 2h2v1h-2zM2 3h1v5h-1zM13 3h1v5h-1zM1 7h1v2h-1zM14 7h1v2h-1zM0 8h1v4h-1zM15 8h1v4h-1zM2 10h1v4h-1zM13 10h1v4h-1zM1 11h1v1h-1zM14 11h1v1h-1zM3 13h2v1h-2zM11 13h2v1h-2zM4 14h8v1h-8z"/></g><g transform="translate(54)"><path fill="#1F1E1D" d="M5 1h6v2h-6zM4 2h1v3h-1zM11 2h1v3h-1zM3 3h1v10h-1zM6 3h4v1h-4zM12 3h1v10h-1zM5 4h2v1h-2zM9 4h2v1h-2zM6 6h1v2h-1zM11 6h1v2h-1zM2 8h1v2h-1zM13 8h1v2h-1zM1 9h1v2h-1zM4 9h1v1h-1zM11 9h1v1h-1zM14 9h1v2h-1zM4 12h1v1h-1zM11 12h1v1h-1zM7 13h2v1h-2z"/><path fill="#D97757" d="M4 5h3v1h-3zM9 5h3v1h-3zM4 6h2v3h-2zM7 6h4v3h-4zM6 8h1v1h-1zM11 8h1v1h-1zM5 13h2v1h-2zM9 13h2v1h-2z"/><path fill="#F2B84B" d="M7 4h2v2h-2z"/><path fill="#FAF9F5" d="M5 3h1v1h-1zM10 3h1v1h-1zM5 9h6v4h-6zM4 10h1v2h-1zM11 10h1v2h-1z"/><path fill="#FFFFFF" d="M4 0h8v1h-8zM3 1h2v1h-2zM11 1h2v1h-2zM2 2h2v1h-2zM12 2h2v1h-2zM2 3h1v5h-1zM13 3h1v5h-1zM1 7h1v2h-1zM14 7h1v2h-1zM0 8h1v4h-1zM15 8h1v4h-1zM2 10h1v4h-1zM13 10h1v4h-1zM1 11h1v1h-1zM14 11h1v1h-1zM3 13h2v1h-2zM11 13h2v1h-2zM4 14h8v1h-8z"/></g><g transform="translate(72)"><path fill="#1F1E1D" d="M5 2h6v2h-6zM4 3h1v3h-1zM11 3h1v3h-1zM3 4h1v9h-1zM6 4h4v1h-4zM12 4h1v9h-1zM5 5h2v1h-2zM9 5h2v1h-2zM5 7h1v2h-1zM10 7h1v2h-1zM2 9h1v2h-1zM13 9h1v2h-1zM1 10h1v2h-1zM4 10h1v1h-1zM11 10h1v1h-1zM14 10h1v2h-1zM4 12h1v1h-1zM11 12h1v1h-1zM7 13h2v1h-2z"/><path fill="#D97757" d="M4 6h3v1h-3zM9 6h3v1h-3zM4 7h1v3h-1zM6 7h4v3h-4zM11 7h1v3h-1zM5 9h1v1h-1zM10 9h1v1h-1zM5 13h2v1h-2zM9 13h2v1h-2z"/><path fill="#F2B84B" d="M7 5h2v2h-2z"/><path fill="#FAF9F5" d="M5 4h1v1h-1zM10 4h1v1h-1zM5 10h6v3h-6zM4 11h1v1h-1zM11 11h1v1h-1z"/><path fill="#FFFFFF" d="M4 1h8v1h-8zM3 2h2v1h-2zM11 2h2v1h-2zM2 3h2v1h-2zM12 3h2v1h-2zM2 4h1v5h-1zM13 4h1v5h-1zM1 8h1v2h-1zM14 8h1v2h-1zM0 9h1v4h-1zM15 9h1v4h-1zM2 11h1v3h-1zM13 11h1v3h-1zM1 12h1v1h-1zM14 12h1v1h-1zM3 13h2v1h-2zM11 13h2v1h-2zM4 14h8v1h-8z"/></g><g transform="translate(90)"><path fill="#1F1E1D" d="M4 1h6v2h-6zM3 2h1v3h-1zM10 2h1v3h-1zM2 3h1v7h-1zM5 3h4v1h-4zM11 3h1v5h-1zM4 4h2v1h-2zM8 4h2v1h-2zM4 6h1v2h-1zM9 6h1v2h-1zM3 8h1v5h-1zM12 8h3v1h-3zM1 9h1v2h-1zM4 9h1v1h-1zM11 9h3v1h-3zM12 10h1v3h-1zM4 12h1v1h-1zM11 12h1v1h-1zM7 13h2v1h-2z"/><path fill="#D97757" d="M3 5h3v1h-3zM8 5h3v1h-3zM3 6h1v2h-1zM5 6h4v3h-4zM10 6h1v3h-1zM4 8h1v1h-1zM9 8h1v1h-1zM11 8h1v1h-1zM9 12h2v1h-2zM5 13h2v1h-2z"/><path fill="#F2B84B" d="M6 4h2v2h-2z"/><path fill="#FAF9F5" d="M4 3h1v1h-1zM9 3h1v1h-1zM5 9h6v3h-6zM4 10h1v2h-1zM11 10h1v2h-1zM5 12h4v1h-4z"/><path fill="#FFFFFF" d="M3 0h8v1h-8zM2 1h2v1h-2zM10 1h2v1h-2zM1 2h2v1h-2zM11 2h2v1h-2zM1 3h1v6h-1zM12 3h1v5h-1zM13 7h3v1h-3zM0 8h1v4h-1zM15 8h1v2h-1zM14 9h1v2h-1zM2 10h1v4h-1zM13 10h1v4h-1zM1 11h1v1h-1zM3 13h2v1h-2zM9 13h4v1h-4zM4 14h6v1h-6z"/></g><g transform="translate(108)"><path fill="#1F1E1D" d="M6 1h6v2h-6zM5 2h1v3h-1zM12 2h1v3h-1zM4 3h1v5h-1zM7 3h4v1h-4zM13 3h1v7h-1zM6 4h2v1h-2zM10 4h2v1h-2zM6 6h1v2h-1zM11 6h1v2h-1zM1 8h3v1h-3zM12 8h1v5h-1zM2 9h3v1h-3zM11 9h1v1h-1zM14 9h1v2h-1zM3 10h1v3h-1zM4 12h1v1h-1zM11 12h1v1h-1zM7 13h2v1h-2z"/><path fill="#D97757" d="M5 5h3v1h-3zM10 5h3v1h-3zM5 6h1v3h-1zM7 6h4v3h-4zM12 6h1v2h-1zM4 8h1v1h-1zM6 8h1v1h-1zM11 8h1v1h-1zM5 12h2v1h-2zM9 13h2v1h-2z"/><path fill="#F2B84B" d="M8 4h2v2h-2z"/><path fill="#FAF9F5" d="M6 3h1v1h-1zM11 3h1v1h-1zM5 9h6v3h-6zM4 10h1v2h-1zM11 10h1v2h-1zM7 12h4v1h-4z"/><path fill="#FFFFFF" d="M5 0h8v1h-8zM4 1h2v1h-2zM12 1h2v1h-2zM3 2h2v1h-2zM13 2h2v1h-2zM3 3h1v5h-1zM14 3h1v6h-1zM0 7h3v1h-3zM0 8h1v2h-1zM15 8h1v4h-1zM1 9h1v2h-1zM2 10h1v4h-1zM13 10h1v4h-1zM14 11h1v1h-1zM3 13h4v1h-4zM11 13h2v1h-2zM6 14h6v1h-6z"/></g><g transform="translate(126)"><path fill="#1F1E1D" d="M5 3h6v2h-6zM4 4h1v3h-1zM11 4h1v3h-1zM3 5h1v8h-1zM6 5h4v1h-4zM12 5h1v8h-1zM5 6h2v1h-2zM9 6h2v1h-2zM5 9h1v1h-1zM10 9h1v1h-1zM2 10h1v2h-1zM13 10h1v2h-1zM1 11h1v2h-1zM4 11h1v2h-1zM11 11h1v2h-1zM14 11h1v2h-1zM7 13h2v1h-2z"/><path fill="#D97757" d="M4 7h3v2h-3zM9 7h3v2h-3zM7 8h2v3h-2zM4 9h1v2h-1zM6 9h1v2h-1zM9 9h1v2h-1zM11 9h1v2h-1zM5 10h1v1h-1zM10 10h1v1h-1zM5 13h2v1h-2zM9 13h2v1h-2z"/><path fill="#F2B84B" d="M7 6h2v2h-2z"/><path fill="#FAF9F5" d="M5 5h1v1h-1zM10 5h1v1h-1zM5 11h6v2h-6z"/><path fill="#FFFFFF" d="M4 2h8v1h-8zM3 3h2v1h-2zM11 3h2v1h-2zM2 4h2v1h-2zM12 4h2v1h-2zM2 5h1v5h-1zM13 5h1v5h-1zM1 9h1v2h-1zM14 9h1v2h-1zM0 10h1v4h-1zM15 10h1v4h-1zM2 12h1v2h-1zM13 12h1v2h-1zM1 13h1v1h-1zM3 13h2v1h-2zM11 13h2v1h-2zM14 13h1v1h-1zM4 14h8v1h-8z"/></g><g transform="translate(144)"><path fill="#1F1E1D" d="M5 -1h6v2h-6zM4 0h1v3h-1zM11 0h1v3h-1zM3 1h1v11h-1zM6 1h4v1h-4zM12 1h1v11h-1zM5 2h2v1h-2zM9 2h2v1h-2zM5 4h1v1h-1zM10 4h1v1h-1zM4 5h1v1h-1zM6 5h1v1h-1zM9 5h1v1h-1zM11 5h1v1h-1zM2 6h1v2h-1zM13 6h1v2h-1zM1 7h1v2h-1zM4 7h1v1h-1zM11 7h1v1h-1zM14 7h1v2h-1zM4 11h1v1h-1zM11 11h1v1h-1zM7 12h2v1h-2z"/><path fill="#D97757" d="M4 3h3v1h-3zM9 3h3v1h-3zM4 4h1v1h-1zM6 4h4v1h-4zM11 4h1v1h-1zM5 5h1v2h-1zM7 5h2v2h-2zM10 5h1v2h-1zM4 6h1v1h-1zM6 6h1v1h-1zM9 6h1v1h-1zM11 6h1v1h-1zM5 12h2v1h-2zM9 12h2v1h-2z"/><path fill="#F2B84B" d="M7 2h2v2h-2z"/><path fill="#FAF9F5" d="M5 1h1v1h-1zM10 1h1v1h-1zM5 7h6v5h-6zM4 8h1v3h-1zM11 8h1v3h-1z"/><path fill="#FFFFFF" d="M4 -2h8v1h-8zM3 -1h2v1h-2zM11 -1h2v1h-2zM2 0h2v1h-2zM12 0h2v1h-2zM2 1h1v5h-1zM13 1h1v5h-1zM1 5h1v2h-1zM14 5h1v2h-1zM0 6h1v4h-1zM15 6h1v4h-1zM2 8h1v5h-1zM13 8h1v5h-1zM1 9h1v1h-1zM14 9h1v1h-1zM3 12h2v1h-2zM11 12h2v1h-2zM4 13h8v1h-8z"/></g><g transform="translate(162)"><path fill="#1F1E1D" d="M5 -2h6v2h-6zM4 -1h1v3h-1zM11 -1h1v3h-1zM3 0h1v10h-1zM6 0h4v1h-4zM12 0h1v10h-1zM5 1h2v1h-2zM9 1h2v1h-2zM1 2h1v3h-1zM14 2h1v3h-1zM5 3h1v1h-1zM10 3h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM9 4h1v1h-1zM11 4h1v1h-1zM2 5h1v1h-1zM13 5h1v1h-1zM4 6h1v1h-1zM11 6h1v1h-1zM4 9h1v1h-1zM11 9h1v1h-1zM7 10h2v1h-2z"/><path fill="#D97757" d="M4 2h3v1h-3zM9 2h3v1h-3zM4 3h1v1h-1zM6 3h4v1h-4zM11 3h1v1h-1zM5 4h1v2h-1zM7 4h2v2h-2zM10 4h1v2h-1zM4 5h1v1h-1zM6 5h1v1h-1zM9 5h1v1h-1zM11 5h1v1h-1zM5 10h2v1h-2zM9 10h2v1h-2z"/><path fill="#F2B84B" d="M7 1h2v2h-2z"/><path fill="#FAF9F5" d="M5 0h1v1h-1zM10 0h1v1h-1zM5 6h6v4h-6zM4 7h1v2h-1zM11 7h1v2h-1z"/><path fill="#FFFFFF" d="M4 -3h8v1h-8zM3 -2h2v1h-2zM11 -2h2v1h-2zM2 -1h2v1h-2zM12 -1h2v1h-2zM2 0h1v5h-1zM13 0h1v5h-1zM0 1h2v1h-2zM14 1h2v1h-2zM0 2h1v4h-1zM15 2h1v4h-1zM1 5h1v2h-1zM14 5h1v2h-1zM2 6h1v5h-1zM13 6h1v5h-1zM3 10h2v1h-2zM11 10h2v1h-2zM4 11h8v1h-8z"/></g><g transform="translate(180)"><path fill="#1F1E1D" d="M5 -3h6v2h-6zM4 -2h1v3h-1zM11 -2h1v3h-1zM3 -1h1v10h-1zM6 -1h4v1h-4zM12 -1h1v10h-1zM5 0h2v1h-2zM9 0h2v1h-2zM1 1h1v3h-1zM14 1h1v3h-1zM5 2h1v1h-1zM10 2h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM9 3h1v1h-1zM11 3h1v1h-1zM2 4h1v1h-1zM13 4h1v1h-1zM4 5h1v1h-1zM11 5h1v1h-1zM4 8h1v1h-1zM11 8h1v1h-1zM7 9h2v1h-2z"/><path fill="#D97757" d="M15 -3h1v1h-1zM4 1h3v1h-3zM9 1h3v1h-3zM4 2h1v1h-1zM6 2h4v1h-4zM11 2h1v1h-1zM5 3h1v2h-1zM7 3h2v2h-2zM10 3h1v2h-1zM1 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM9 4h1v1h-1zM11 4h1v1h-1zM5 9h2v1h-2zM9 9h2v1h-2z"/><path fill="#F2B84B" d="M0 -3h1v1h-1zM7 0h2v2h-2zM14 4h1v1h-1z"/><path fill="#FAF9F5" d="M5 -1h1v1h-1zM10 -1h1v1h-1zM5 5h6v4h-6zM4 6h1v2h-1zM11 6h1v2h-1z"/><path fill="#FFFFFF" d="M4 -4h8v1h-8zM3 -3h2v1h-2zM11 -3h2v1h-2zM2 -2h2v1h-2zM12 -2h2v1h-2zM2 -1h1v5h-1zM13 -1h1v5h-1zM0 0h2v1h-2zM14 0h2v1h-2zM0 1h1v4h-1zM15 1h1v4h-1zM1 5h2v1h-2zM13 5h2v1h-2zM2 6h1v4h-1zM13 6h1v4h-1zM3 9h2v1h-2zM11 9h2v1h-2zM4 10h8v1h-8z"/></g><g transform="translate(198)"><path fill="#1F1E1D" d="M5 -3h6v2h-6zM4 -2h1v3h-1zM11 -2h1v3h-1zM3 -1h1v10h-1zM6 -1h4v1h-4zM12 -1h1v10h-1zM5 0h2v1h-2zM9 0h2v1h-2zM1 1h1v3h-1zM14 1h1v3h-1zM5 2h1v1h-1zM10 2h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM9 3h1v1h-1zM11 3h1v1h-1zM2 4h1v1h-1zM13 4h1v1h-1zM4 5h1v1h-1zM11 5h1v1h-1zM4 8h1v1h-1zM11 8h1v1h-1zM7 9h2v1h-2z"/><path fill="#D97757" d="M15 -1h1v1h-1zM4 1h3v1h-3zM9 1h3v1h-3zM4 2h1v1h-1zM6 2h4v1h-4zM11 2h1v1h-1zM5 3h1v2h-1zM7 3h2v2h-2zM10 3h1v2h-1zM4 4h1v1h-1zM6 4h1v1h-1zM9 4h1v1h-1zM11 4h1v1h-1zM0 6h1v1h-1zM5 9h2v1h-2zM9 9h2v1h-2z"/><path fill="#F2B84B" d="M0 -1h1v1h-1zM7 0h2v2h-2zM15 6h1v1h-1z"/><path fill="#FAF9F5" d="M5 -1h1v1h-1zM10 -1h1v1h-1zM5 5h6v4h-6zM4 6h1v2h-1zM11 6h1v2h-1z"/><path fill="#FFFFFF" d="M4 -4h8v1h-8zM3 -3h2v1h-2zM11 -3h2v1h-2zM2 -2h2v1h-2zM12 -2h2v1h-2zM2 -1h1v5h-1zM13 -1h1v5h-1zM0 0h2v1h-2zM14 0h2v1h-2zM0 1h1v4h-1zM15 1h1v4h-1zM1 4h1v2h-1zM14 4h1v2h-1zM2 5h1v5h-1zM13 5h1v5h-1zM3 9h2v1h-2zM11 9h2v1h-2zM4 10h8v1h-8z"/></g><g transform="translate(216)"><path fill="#1F1E1D" d="M5 -1h6v2h-6zM4 0h1v3h-1zM11 0h1v3h-1zM3 1h1v10h-1zM6 1h4v1h-4zM12 1h1v10h-1zM5 2h2v1h-2zM9 2h2v1h-2zM1 3h1v3h-1zM14 3h1v3h-1zM5 4h1v1h-1zM10 4h1v1h-1zM4 5h1v1h-1zM6 5h1v1h-1zM9 5h1v1h-1zM11 5h1v1h-1zM2 6h1v1h-1zM13 6h1v1h-1zM4 7h1v1h-1zM11 7h1v1h-1zM4 10h1v1h-1zM11 10h1v1h-1zM7 11h2v1h-2z"/><path fill="#D97757" d="M15 2h1v1h-1zM4 3h3v1h-3zM9 3h3v1h-3zM4 4h1v1h-1zM6 4h4v1h-4zM11 4h1v1h-1zM5 5h1v2h-1zM7 5h2v2h-2zM10 5h1v2h-1zM4 6h1v1h-1zM6 6h1v1h-1zM9 6h1v1h-1zM11 6h1v1h-1zM0 9h1v1h-1zM5 11h2v1h-2zM9 11h2v1h-2z"/><path fill="#F2B84B" d="M0 2h1v1h-1zM7 2h2v2h-2zM15 9h1v1h-1z"/><path fill="#FAF9F5" d="M5 1h1v1h-1zM10 1h1v1h-1zM5 7h6v4h-6zM4 8h1v2h-1zM11 8h1v2h-1z"/><path fill="#FFFFFF" d="M4 -2h8v1h-8zM3 -1h2v1h-2zM11 -1h2v1h-2zM2 0h2v1h-2zM12 0h2v1h-2zM2 1h1v5h-1zM13 1h1v5h-1zM1 2h1v1h-1zM14 2h1v1h-1zM0 3h1v4h-1zM15 3h1v4h-1zM1 6h1v2h-1zM14 6h1v2h-1zM2 7h1v5h-1zM13 7h1v5h-1zM3 11h2v1h-2zM11 11h2v1h-2zM4 12h8v1h-8z"/></g><g transform="translate(234)"><path fill="#1F1E1D" d="M5 3h6v2h-6zM4 4h1v3h-1zM11 4h1v3h-1zM3 5h1v8h-1zM6 5h4v1h-4zM12 5h1v8h-1zM5 6h2v1h-2zM9 6h2v1h-2zM5 8h1v1h-1zM10 8h1v1h-1zM4 9h1v1h-1zM6 9h1v1h-1zM9 9h1v1h-1zM11 9h1v1h-1zM2 10h1v2h-1zM13 10h1v2h-1zM1 11h1v2h-1zM4 11h1v2h-1zM11 11h1v2h-1zM14 11h1v2h-1zM7 13h2v1h-2z"/><path fill="#D97757" d="M4 7h3v1h-3zM9 7h3v1h-3zM15 7h1v1h-1zM4 8h1v1h-1zM6 8h4v1h-4zM11 8h1v1h-1zM5 9h1v2h-1zM7 9h2v2h-2zM10 9h1v2h-1zM4 10h1v1h-1zM6 10h1v1h-1zM9 10h1v1h-1zM11 10h1v1h-1zM5 13h2v1h-2zM9 13h2v1h-2zM0 14h1v1h-1z"/><path fill="#F2B84B" d="M7 6h2v2h-2zM0 7h1v1h-1zM15 14h1v1h-1z"/><path fill="#FAF9F5" d="M5 5h1v1h-1zM10 5h1v1h-1zM5 11h6v2h-6z"/><path fill="#FFFFFF" d="M4 2h8v1h-8zM3 3h2v1h-2zM11 3h2v1h-2zM2 4h2v1h-2zM12 4h2v1h-2zM2 5h1v5h-1zM13 5h1v5h-1zM1 9h1v2h-1zM14 9h1v2h-1zM0 10h1v4h-1zM15 10h1v4h-1zM2 12h1v2h-1zM13 12h1v2h-1zM1 13h1v1h-1zM3 13h2v1h-2zM11 13h2v1h-2zM14 13h1v1h-1zM4 14h8v1h-8z"/></g><g transform="translate(252)"><path fill="#1F1E1D" d="M5 2h6v2h-6zM4 3h1v3h-1zM11 3h1v3h-1zM3 4h1v9h-1zM6 4h4v1h-4zM12 4h1v9h-1zM5 5h2v1h-2zM9 5h2v1h-2zM5 7h1v1h-1zM10 7h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM11 8h1v1h-1zM2 9h1v2h-1zM13 9h1v2h-1zM1 10h1v2h-1zM4 10h1v1h-1zM11 10h1v1h-1zM14 10h1v2h-1zM4 12h1v1h-1zM11 12h1v1h-1zM7 13h2v1h-2z"/><path fill="#D97757" d="M4 6h3v1h-3zM9 6h3v1h-3zM4 7h1v1h-1zM6 7h4v1h-4zM11 7h1v1h-1zM5 8h1v2h-1zM7 8h2v2h-2zM10 8h1v2h-1zM4 9h1v1h-1zM6 9h1v1h-1zM9 9h1v1h-1zM11 9h1v1h-1zM5 13h2v1h-2zM9 13h2v1h-2zM15 14h1v1h-1z"/><path fill="#F2B84B" d="M7 5h2v2h-2zM0 14h1v1h-1z"/><path fill="#FAF9F5" d="M5 4h1v1h-1zM10 4h1v1h-1zM5 10h6v3h-6zM4 11h1v1h-1zM11 11h1v1h-1z"/><path fill="#FFFFFF" d="M4 1h8v1h-8zM3 2h2v1h-2zM11 2h2v1h-2zM2 3h2v1h-2zM12 3h2v1h-2zM2 4h1v5h-1zM13 4h1v5h-1zM1 8h1v2h-1zM14 8h1v2h-1zM0 9h1v4h-1zM15 9h1v4h-1zM2 11h1v3h-1zM13 11h1v3h-1zM1 12h1v1h-1zM14 12h1v1h-1zM3 13h2v1h-2zM11 13h2v1h-2zM4 14h8v1h-8z"/></g><g transform="translate(270)"><path fill="#1F1E1D" d="M5 1h6v2h-6zM4 2h1v3h-1zM11 2h1v3h-1zM3 3h1v10h-1zM6 3h4v1h-4zM12 3h1v10h-1zM5 4h2v1h-2zM9 4h2v1h-2zM5 6h1v1h-1zM10 6h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM9 7h1v1h-1zM11 7h1v1h-1zM2 8h1v2h-1zM13 8h1v2h-1zM1 9h1v2h-1zM4 9h1v1h-1zM11 9h1v1h-1zM14 9h1v2h-1zM4 12h1v1h-1zM11 12h1v1h-1zM7 13h2v1h-2z"/><path fill="#D97757" d="M4 5h3v1h-3zM9 5h3v1h-3zM4 6h1v1h-1zM6 6h4v1h-4zM11 6h1v1h-1zM5 7h1v2h-1zM7 7h2v2h-2zM10 7h1v2h-1zM4 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM11 8h1v1h-1zM5 13h2v1h-2zM9 13h2v1h-2z"/><path fill="#F2B84B" d="M7 4h2v2h-2z"/><path fill="#FAF9F5" d="M5 3h1v1h-1zM10 3h1v1h-1zM5 9h6v4h-6zM4 10h1v2h-1zM11 10h1v2h-1z"/><path fill="#FFFFFF" d="M4 0h8v1h-8zM3 1h2v1h-2zM11 1h2v1h-2zM2 2h2v1h-2zM12 2h2v1h-2zM2 3h1v5h-1zM13 3h1v5h-1zM1 7h1v2h-1zM14 7h1v2h-1zM0 8h1v4h-1zM15 8h1v4h-1zM2 10h1v4h-1zM13 10h1v4h-1zM1 11h1v1h-1zM14 11h1v1h-1zM3 13h2v1h-2zM11 13h2v1h-2zM4 14h8v1h-8z"/></g></g></svg>
+    <div class="penguin" aria-hidden="true"><canvas id="penguin" width="48" height="43"></canvas></div>
     <div class="say">
       <div aria-live="polite"><p id="verdict">正在读取状态…</p><p id="why"></p></div>
       <div class="actions gap" id="netActions" hidden>
@@ -285,6 +282,221 @@ dialog::backdrop{background:#0008}dialog p{margin:10px 0}
 
 <script nonce="__NONCE__">
 const $ = id => document.getElementById(id);
+// Each logo pixel covers 2 x 2 cells. Leave space for the jump above and the flippers on both sides.
+function createPenguin(canvas) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return () => {};
+  const colors = {
+    W: '#FFFFFF', K: '#1F1E1D', B: '#FAF9F5', Y: '#F2B84B', R: '#D97757',
+    A: '#E99433', T: '#40596A', D: '#263445', L: '#83E4CA', G: '#7F96AA', Z: '#7176BB', U: '#9BA1D7',
+  };
+  const body = [
+    '..KKKKKK..', '.KKKKKKKK.', 'KKBKKKKBKK', 'KKKKYYKKKK',
+    'KRRRYYRRRK', 'KRKRRRRKRK', 'KRKRRRRKRK', 'KRRRRRRRRK',
+    'KKBBBBBBKK', 'KBBBBBBBBK', 'KBBBBBBBBK', 'KKBBBBBBKK',
+  ];
+  // Paint the moving parts first so that the white outline follows the silhouette.
+  function draw({ x = 0, y = 0, dip = 0, lean = 0, look = 0, eye, blink, chirp, left, right, feet, laptop, cursor, fx = [] }) {
+    const cells = Array(canvas.width * canvas.height).fill('.');
+    let ox = 8 + x, oy = 11 + y;
+    function box(x, y, w, h, color = 'K') {
+      for (let row = 0; row < h; row++) {
+        const i = (oy + y + row) * canvas.width + ox + x;
+        cells.fill(color, i, i + w);
+      }
+    }
+    // The belly compresses when the head dips. Feet stay on the ice.
+    const middle = 22 + Math.floor(dip / 2);
+    body.forEach((line, row) => {
+      const top = row < 10 ? 2 + row * 2 + dip : row === 10 ? middle : 24;
+      const height = row === 9 ? middle - top : row === 10 ? 24 - middle : 2;
+      for (let i = 0; i < line.length; i++) {
+        if (line[i] !== '.') box(6 + i * 2 + (row < 8 ? lean : 0), top, 2, height, line[i]);
+      }
+    });
+    if (lean) box(6, 17 + dip, 20, 1);
+    const face = (x, y, w, h, color) => box(x + lean, y + dip, w, h, color);
+    for (const x of [10, 20]) {
+      face(x, 6, 2, 2, 'K');
+      if (eye === 'shut' || (eye === 'wink' && x === 20)) face(x - 1 + look, 7, 4, 1, 'B');
+      else if (eye === 'happy') {
+        face(x, 6, 2, 1, 'B'); face(x - 1, 7, 1, 1, 'B'); face(x + 2, 7, 1, 1, 'B');
+      } else face(x + look, 6, 2, 2, 'B');
+      if (blink) { face(x, 12, 2, 4, 'R'); face(x - 1, 14, 4, 1, 'K'); }
+    }
+    if (look) { face(14, 8, 4, 2, 'K'); face(14, 10, 4, 2, 'R'); face(14 + look, 8, 4, 4, 'Y'); }
+    if (chirp) { face(14, 10, 4, 1, 'K'); face(15, 11, 2, 1, 'Y'); }
+
+    // Mirror the same set of poses for the right flipper.
+    [left, right].forEach((pose, i) => {
+      const wing = (x, y, w, h) => box(i ? 32 - x - w : x, 16 + dip + y, w, h);
+      switch (pose) {
+        case -2: wing(5, 1, 4, 5); wing(7, 4, 4, 3); wing(10, 5, 2, 2); break;
+        case -1: wing(4, 0, 4, 6); wing(5, 6, 2, 1); break;
+        case 1: wing(3, 0, 5, 4); wing(0, 1, 4, 2); break;
+        case 2: wing(4, -1, 4, 4); wing(1, -2, 4, 4); wing(-1, -3, 3, 3); break;
+        case 3: wing(4, -1, 4, 4); wing(1, -4, 4, 6); wing(0, -7, 3, 5); break;
+        case 4: wing(4, -1, 4, 4); wing(2, -5, 4, 6); wing(2, -9, 3, 5); break;
+        default: wing(4, 0, 4, 4); wing(2, 2, 4, 2); wing(2, 4, 2, 2);
+      }
+    });
+    box(14, 26, 4, 2);
+    (feet || [[0, 0, 4, 2], [0, 0, 4, 2]]).forEach(([dx, dy, w, h], i) => box(10 + i * 8 + dx, 26 + dy, w, h, 'R'));
+    if (laptop) {
+      box(5, 18, 22, 11); box(6, 17, 20, 1); box(6, 18, 20, 10, 'T');
+      box(7, 19, 18, 8, 'D'); box(3, 28, 26, 2); box(5, 28, 22, 1, 'G');
+      [0, 1, 2, 1, 0].forEach((dx, i) => box(11 + dx, 21 + i, 2, 1, 'L'));
+      if (cursor) box(16, 25, 5, 1, 'L');
+      // Only the tips reach across the screen.
+      for (const side of [1, 2]) {
+        const y = laptop === side ? 20 : 18;
+        box(side === 1 ? 2 : 25, y, 5, 2);
+        box(side === 1 ? 3 : 24, y + 2, 5, 2);
+      }
+    }
+    cells.forEach((color, i) => {
+      if (color === '.' || color === 'W') return;
+      for (let row = -2; row <= 2; row++) for (let col = -2; col <= 2; col++) {
+        const j = i + row * canvas.width + col;
+        if (cells[j] === '.') cells[j] = 'W';
+      }
+    });
+    ox = 8; oy = 11;
+    for (const [kind, x, y, n, color = 'Y'] of fx) {
+      if (kind === 'spark') {
+        box(x - n, y, 2 * n + 1, 1, color); box(x, y - n, 1, 2 * n + 1, color);
+        if (n >= 2) { box(x - 1, y - 1, 3, 3, color); box(x, y, 1, 1, 'B'); }
+      } else if (kind === 'z') {
+        for (let i = 0; i < n; i++) box(x + n - 1 - i, y + i, 1, 1, color);
+        box(x, y, n, 1, color); box(x, y + n - 1, n, 1, color);
+      } else if (kind === 'ray') {
+        for (let i = 0; i < n; i++) box(x + i, y - i, 2, 1, color);
+      } else box(x, y, n, 1, color);
+    }
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < cells.length;) {
+      const x = i % canvas.width, color = cells[i];
+      let w = 1;
+      while (x + w < canvas.width && cells[i + w] === color) w++;
+      if (color !== '.') {
+        ctx.fillStyle = colors[color];
+        ctx.fillRect(x, Math.floor(i / canvas.width), w, 1);
+      }
+      i += w;
+    }
+  }
+
+  // Key times are in 40 ms ticks. Wave and jump play once, other tracks repeat.
+  const at = (t, keys) => keys.findLast(([start]) => start <= t)[1];
+  function wave(t) {
+    const right = at(t, [[0,0],[5,1],[7,2],[10,3],[13,4],[17,3],[20,2],[24,3],[28,4],[33,3],[36,2],[40,3],[43,4],[48,3],[51,2],[54,1],[56,0]]);
+    const fx = [];
+    if ([11, 27, 42].some(start => t >= start && t < start + 9)) {
+      const high = [13, 29, 44].some(start => t >= start && t < start + 5);
+      fx.push(['ray', 31, high ? 2 : 3, high ? 4 : 2, 'A'], ['dash', 34, high ? 5 : 6, high ? 4 : 2, 'A']);
+    }
+    return { right, lean: right >= 2 ? -1 : 0, left: right >= 2 ? -1 : 0, dip: t >= 3 && t < 7 || t >= 55 && t < 59 ? 1 : 0,
+      eye: t >= 23 && t < 34 ? 'wink' : t >= 66 && t < 69 ? 'shut' : 'open', chirp: right === 4, fx };
+  }
+  function type(t) {
+    const typing = t < 29 || (t >= 38 && t < 68);
+    const laptop = typing ? [1, 3, 2, 3][Math.floor(t / 2) % 4] : 3;
+    const x = laptop === 1 ? -3 : 31;
+    return { laptop, cursor: t % 20 < 12, dip: typing ? (laptop === 3 ? 1 : 2) : 0, look: t >= 30 && t < 38 ? 1 : 0,
+      eye: t >= 26 && t < 29 || t >= 70 && t < 73 ? 'shut' : 'open', blink: t >= 33 && t < 36, left: -1, right: -1,
+      fx: laptop === 3 ? [] : [['dash', x, 17, 4, 'G'], ['ray', x + 1, 15, 2, 'G']] };
+  }
+  function jump(t) {
+    // Height, crouch and wing angle through takeoff, landing and a smaller bounce.
+    const [y, dip, wing] = at(t, [
+      [0,[0,0,0]], [5,[0,1,-1]], [8,[0,3,-1]], [12,[-1,0,1]], [14,[-4,0,2]], [16,[-7,0,3]],
+      [18,[-9,0,3]], [21,[-10,0,4]], [26,[-9,0,4]], [29,[-7,0,3]], [31,[-4,0,2]], [33,[-1,0,1]],
+      [34,[0,3,-1]], [38,[0,1,0]], [40,[-2,0,1]], [43,[-1,0,1]], [45,[0,1,0]], [48,[0,0,0]],
+    ]);
+    const fx = [];
+    if (t >= 15 && t < 35) {
+      const n = at(t, [[15,0],[18,1],[21,2],[26,3],[30,1],[33,0]]);
+      fx.push(['spark', 1, 1, n, 'A'], ['spark', 33, -3, Math.max(0, n - 1)], ['spark', -3, 9, Math.max(0, n - 2)]);
+    }
+    if (t >= 34 && t < 43) {
+      const d = Math.floor((t - 34) / 3);
+      fx.push(['dash', -2 * d, 27 - d, 4 - d, 'A'], ['dash', 28 + 3 * d, 27 - d, 4 - d, 'A']);
+    }
+    return { y, dip, left: wing, right: wing, eye: y < -2 ? 'happy' : dip > 1 ? 'shut' : 'open',
+      blink: dip > 1, chirp: y < -4, feet: y < -2 ? [[-2,0,6,2],[0,0,6,2]] : null, fx };
+  }
+  function walk(t) {
+    const step = Math.floor(t / 2) % 10, phase = step % 5;
+    const feet = [
+      [[-3,0,6,2],[1,-1,3,3]], [[-2,0,5,2],[1,-1,3,2]], [[-1,0,4,2],[0,-1,4,2]],
+      [[0,0,4,2],[0,-1,5,2]], [[1,0,3,2],[1,-1,5,3]],
+    ][phase];
+    const x = [-2,-1,0,0,1,2,1,0,0,-1][step];
+    return { x, y: phase === 2 ? -1 : 0, dip: phase === 0 ? 1 : 0, lean: Math.sign(x),
+      feet: step < 5 ? feet : feet.map(([x, y, w, h]) => [4 - x - w, y, w, h]).reverse(),
+      look: t < 36 ? 1 : t < 42 ? 0 : -1, eye: t >= 38 && t < 41 ? 'shut' : 'open',
+      left: x > 0 ? -2 : x < 0 ? 1 : 0, right: x < 0 ? -2 : x > 0 ? 1 : 0,
+      fx: phase < 3 ? [['dash', step < 5 ? 1 - 2 * phase : 28 + 3 * phase, 27 - phase, 3 - phase, 'G']] : [] };
+  }
+  function sleep(t) {
+    const dip = at(t, [[0,0],[4,1],[9,2],[15,3],[22,4],[30,3],[36,2],[44,3],[50,4],[58,3],[64,2],[69,1],[72,0]]);
+    const fx = [];
+    for (const delay of [10, 26, 42]) {
+      const a = t - delay;
+      if (a >= 0 && a < 30) fx.push(['z', 27 + Math.floor(a / 5), 6 - Math.floor(a / 2), 3 + Math.floor(a / 10), a >= 20 ? 'U' : 'Z']);
+    }
+    return { dip, lean: dip >= 2 ? -1 : 0, eye: t >= 5 && t < 71 ? 'shut' : 'open',
+      blink: t >= 14 && t < 68, left: dip >= 2 ? -2 : 0, right: dip >= 2 ? -2 : 0, fx };
+  }
+
+  const tracks = { wave, type, jump, walk, sleep };
+  const idle = [[0, {}], [47, { eye: 'shut' }], [50, {}], [93, { look: -1 }], [106, {}],
+    [109, { look: 1 }], [122, {}], [164, { dip: 1 }], [171, {}], [193, { eye: 'shut' }], [196, {}],
+    [200, { eye: 'shut' }], [203, {}]];
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let visible = false, timer, move = 'wave', started = performance.now(), touched = started;
+  function play(next) {
+    if (next === move) return;
+    if (next === 'idle' && move !== 'wave') touched = performance.now();
+    move = next;
+    started = performance.now();
+    tick();
+  }
+  function tick() {
+    clearTimeout(timer);
+    if (!visible || document.hidden) return;
+    const now = performance.now(), elapsed = now - started;
+    if ((move === 'wave' || move === 'jump') && elapsed >= 3200) return play('idle');
+    if (move === 'idle' && now - touched >= 60000) return play('sleep');
+    canvas.dataset.move = reduced.matches ? 'still' : move;
+    if (reduced.matches || move === 'still') return draw({});
+    const frame = Math.floor(elapsed / 40);
+    if (move === 'idle') {
+      // Let the timer sleep between blinks.
+      const t = frame % 225;
+      draw(at(t, idle));
+      const next = idle.find(([start]) => start > t)?.[0] ?? 225;
+      timer = setTimeout(tick, Math.ceil(Math.min((next - t) * 40 - elapsed % 40, 60000 - (now - touched))));
+    } else {
+      draw(tracks[move](frame % 80));
+      timer = setTimeout(tick, Math.ceil(40 - elapsed % 40));
+    }
+  }
+  function wake() {
+    touched = performance.now();
+    if (move === 'sleep') play('idle');
+  }
+  for (const event of ['pointermove', 'pointerdown', 'keydown', 'wheel']) document.addEventListener(event, wake, { passive: true });
+  new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; tick(); }).observe(canvas);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); tick(); });
+  reduced.addEventListener('change', tick);
+  return next => {
+    if (next === 'idle' && ['wave', 'jump', 'sleep'].includes(move)) return;
+    play(next);
+  };
+}
+const penguin = createPenguin($('penguin'));
+
 const form = $('form'), F = form.elements;
 let token = location.hash.slice(1);
 try { token ? sessionStorage.setItem('panel', token) : token = sessionStorage.getItem('panel') || ''; } catch {}
@@ -361,6 +573,8 @@ function showStatus(s) {
     const a = document.createElement('dt'), b = document.createElement('dd');
     a.textContent = k; b.textContent = v; return [a, b];
   }));
+  clearTimeout(loading);
+  connecting = !s.protected && g?.monitorAlive && (g.open || g.reason === 'recovery_checks_pending');
   showJob(s.job);
   buttons(s);
   // The page was opened while WSL did not answer.
@@ -371,18 +585,24 @@ function showStatus(s) {
 }
 // The status page shows the progress of everything else.
 const QUIET = ['读取订阅', '更新订阅', '创建桌面快捷方式'];
-// The penguin walks while something runs, and jumps when one of these is done.
 const CHEER = ['安装', '继续安装', '重新安装', '更新', '安装应用', '更新应用和系统补丁'];
-$('penguin').onanimationend = () => { $('penguin').dataset.move = ''; };
-let active = '';
-function showJob(job) {
+const TYPING = [...CHEER, '更新程序', '安装 WSL'];
+// A slow first status read should not cut the greeting short. Background polls stay quiet.
+const loading = setTimeout(() => penguin('walk'), 3200);
+let active = '', connecting = false, starting = false;
+function showJob(job, direct = false) {
   const now = job?.running ? job.title : '';
+  // A short job may finish in the POST itself. A later poll of that result must not replay the jump.
+  const success = job?.ok && CHEER.includes(job.title) && (direct || active === job.title);
   if (now !== active) {
     if (inWindow) chrome.webview.postMessage(now);
     if (now && !QUIET.includes(now)) go('home');
-    $('penguin').dataset.move = now ? (QUIET.includes(now) ? '' : 'walk') : job?.ok && CHEER.includes(active) ? 'jump' : '';
     active = now;
   }
+  if (TYPING.includes(now)) penguin('type');
+  else if ((now && !QUIET.includes(now)) || starting) penguin('walk');
+  else if (success) penguin('jump');
+  else penguin(connecting ? 'walk' : 'idle');
   $('job').hidden = !job;
   if (!job) return;
   $('jobTitle').textContent = job.title + (job.running ? '：进行中' : job.ok ? '：完成' : '：失败');
@@ -789,19 +1009,21 @@ async function poll(fresh = false) {
   if (polling || dead || document.hidden) return;
   polling = true;
   try { showStatus(await api(fresh === true ? 'status?fresh' : 'status')); }
-  catch (e) { last = null; $('penguin').dataset.move = ''; buttons(); verdict(dead ? '会话已失效' : '面板已退出', 'bad', dead ? e.message : '请关掉这个窗口，再重新打开 Claude-WSL。固定 IP 的保护不受影响。'); }
+  catch (e) { last = null; clearTimeout(loading); penguin('still'); buttons(); verdict(dead ? '会话已失效' : '面板已退出', 'bad', dead ? e.message : '请关掉这个窗口，再重新打开 Claude-WSL。固定 IP 的保护不受影响。'); }
   finally { polling = false; }
 }
 async function act(name, data = {}) {
   if (busy) return;
   busy = true; buttons(); say('');
+  starting = name === 'start';
+  if (starting) penguin('walk');
   const timer = setInterval(poll, 1000);
   try {
     const r = await api(name, data);
-    if (r.steps) { showJob(r); if (!QUIET.includes(r.title)) go('home'); }
+    if (r.steps) { showJob(r, true); if (!QUIET.includes(r.title)) go('home'); }
     return r;
   } catch (e) { say(e.message, 'bad'); }
-  finally { clearInterval(timer); busy = false; buttons(); poll(); }
+  finally { clearInterval(timer); starting = false; busy = false; buttons(); poll(); }
 }
 $('start').onclick = () => act('start');
 $('close').onclick = async () => {
@@ -814,7 +1036,9 @@ $('stop').onclick = () => { if (confirm('会关闭 Claude-WSL 里的所有程序
 $('add').onclick = () => addNode().querySelector('input').focus();
 F.egress.oninput = () => { egressTouched = egressTyped = true; };
 F.xServer.onchange = suggest;
-$('logBox').ontoggle = () => showJob(last?.job);
+$('logBox').ontoggle = () => {
+  if ($('logBox').open) $('log').textContent = (last?.job?.log || []).join('\n');
+};
 function input() { try { return collect(); } catch (e) { say(e.message, 'bad'); } }
 // People paste the link and go straight to the main button.
 const loaded = async () => !$('subUrl').value.trim() || $('subEdit').hidden || readSubscription({ url: $('subUrl').value });
