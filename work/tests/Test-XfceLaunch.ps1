@@ -12,18 +12,31 @@ function Edit([string]$Old, [string]$New) {
     $script:source = $script:source.Replace($Old, $New)
 }
 Edit '"$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"' '$env:XFCE_TEST_ENGINE'
-Edit '$check = 60' '$check = 1'
+Edit '$check = 60' @'
+$check = 1
+# The simulated desktop cannot be ready before its Run process has started.
+if ($test.Token -and !$test.Window) {
+    $calls = Join-Path $PSScriptRoot 'calls.txt'
+    while (!$child.WaitForExit(50) -and !(Select-String -LiteralPath $calls -Pattern '^Run$' -Quiet)) { }
+}
+'@
 Edit 'Local\ClaudeWSL-TrialDesktop-Launcher' ('xfce-launch-' + [Guid]::NewGuid().ToString('N'))
 Edit "`$failureTitle = '桌面启动失败'" @'
 $failureTitle = '桌面启动失败'
 $test = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'case.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+# Start the simulated click interval after PowerShell has loaded.
+if ($test.ClickedBefore -ge 0) {
+    $stamp = Join-Path $PSScriptRoot 'trial-desktop-restored.txt'
+    [IO.File]::WriteAllText($stamp, '')
+    [IO.File]::SetLastWriteTimeUtc($stamp, [DateTime]::UtcNow.AddSeconds(-$test.ClickedBefore))
+}
 function Note([string]$Line) { [IO.File]::AppendAllText((Join-Path $PSScriptRoot 'calls.txt'), $Line + "`n") }
 function Start-Sleep { }
 function Initialize-TrialWindow { }
 function Show-TrialWindow([switch]$Initial) { if ($Initial) { [bool]$test.WindowAfterStart } else { [bool]$test.Window } }
 function Show-TrialMessage([string]$Text, [string]$Title, [string]$Buttons = 'OK') { Note ("$Buttons $Title " + $Text.Replace("`n", ' ')); if ($Buttons -eq 'YesNo') { $test.Answer } else { 'OK' } }
 function Invoke-TrialWsl([string[]]$Arguments) {
-    if ($Arguments -contains '--list') { return [pscustomobject]@{Code=0; Out=$test.Running} }
+    if ($Arguments -contains '--list') { return [pscustomobject]@{Code=[int]$test.ListExit; Out=$test.Running} }
     if ($Arguments -contains '/usr/bin/mkdir') { Note 'close'; $test.Token = ''; return [pscustomobject]@{Code=0; Out=''} }
     [pscustomobject]@{Code=$(if ($test.Token) { 0 } else { 1 }); Out="$($test.Token)`n"}
 }
@@ -39,7 +52,11 @@ $test = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'case.json') -Raw -Enc
 $stop = Join-Path $PSScriptRoot 'stopped'
 if ($Mode -eq 'Stop') { [IO.File]::WriteAllText($stop, ''); exit 0 }
 if ($Mode -eq 'Init') { if ($test.InitError) { [Console]::Error.WriteLine($test.InitError); exit 1 }; exit 0 }
-if ($null -ne $test.Run) { if ($test.WindowAfterStart) { Start-Sleep -Milliseconds 900 }; exit $test.Run }
+if ($null -ne $test.Run) {
+    if ($test.WindowAfterStart) { Start-Sleep -Milliseconds 900 }
+    if ($test.RunError) { [Console]::Error.WriteLine($test.RunError) }
+    exit $test.Run
+}
 for ($i = 0; $i -lt 50; $i++) { if (Test-Path -LiteralPath $stop) { exit $(if ($i) { 1 } else { 0 }) }; Start-Sleep -Milliseconds 100 }
 exit 9
 '@, $utf8)
@@ -48,12 +65,8 @@ $token = 'a' * 32
 $hidden = if ($env:OS -eq 'Windows_NT') { @{WindowStyle='Hidden'} } else { @{} }
 function Test-Case([string]$Name, [hashtable]$Case, [int]$Exit, [string[]]$Calls, [string[]]$Contains = @(), [string[]]$Lacks = @(), [int]$ClickedBefore = -1) {
     foreach ($file in 'calls.txt', 'stopped', 'trial-desktop-restored.txt') { $path = Join-Path $work $file; if (Test-Path -LiteralPath $path) { [IO.File]::Delete($path) } }
+    $Case.ClickedBefore = $ClickedBefore
     [IO.File]::WriteAllText((Join-Path $work 'case.json'), ($Case | ConvertTo-Json), $utf8)
-    if ($ClickedBefore -ge 0) {
-        $stamp = Join-Path $work 'trial-desktop-restored.txt'
-        [IO.File]::WriteAllText($stamp, '')
-        [IO.File]::SetLastWriteTimeUtc($stamp, [DateTime]::UtcNow.AddSeconds(-$ClickedBefore))
-    }
     $run = Start-Process -FilePath $engine -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $work 'Start-Trial-Desktop.ps1') + '"') -PassThru -Wait @hidden
     $path = Join-Path $work 'calls.txt'
     $text = if (Test-Path -LiteralPath $path) { [IO.File]::ReadAllText($path) } else { '' }
@@ -81,6 +94,13 @@ try {
     Test-Case 'no window: Yes restarts Claude-WSL once' @{Token=$token; Answer='Yes'} 0 'Init', 'Run', 'YesNo', 'Stop', 'Init', 'Run' '没有显示它的窗口'
     Test-Case 'stopping WSL is no failure' @{WindowAfterStart=$true; Run=1; Running='Ubuntu'} 0 'Init', 'Run'
     Test-Case 'a crash with an open window is one' @{WindowAfterStart=$true; Run=74; Running='Claude-WSL'} 1 'Init', 'Run', 'OK' '运行中意外退出'
+    $closed = 'Xephyr exited unexpectedly after ready: exit code 1'
+    Test-Case 'closing the Xephyr window is quiet' @{WindowAfterStart=$true; Run=74; RunError=$closed; Running='Claude-WSL'} 0 'Init', 'Run'
+    $log = Get-Content -LiteralPath (Join-Path $work 'trial-desktop-last-log.txt') -Encoding UTF8
+    $lines = Get-Content -LiteralPath $log -Encoding UTF8
+    if ($lines -notcontains $closed -or $lines -notcontains 'Run exit code 74') { throw 'Missing original window close diagnostics' }
+    Test-Case 'the same Xephyr message after WSLg failed is reported' @{WindowAfterStart=$true; Run=77; RunError=$closed; Running='Claude-WSL'} 1 'Init', 'Run', 'OK' '中途退出'
+    Test-Case 'a failed WSL query does not hide a crash' @{WindowAfterStart=$true; Run=74; ListExit=1} 1 'Init', 'Run', 'OK' '运行中意外退出'
     Write-Host 'Xfce launcher checks passed.'
 } finally {
     Remove-Item Env:XFCE_TEST_ENGINE -ErrorAction SilentlyContinue
