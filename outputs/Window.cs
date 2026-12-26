@@ -27,6 +27,8 @@ namespace ClaudeWsl
         readonly bool dark;
         readonly WebView2 view = new WebView2();
         readonly Label text = new Label();
+        byte[] logo;
+        Icon panelIcon;
         string url, job = "";
         Exception failure;
 
@@ -39,7 +41,7 @@ namespace ClaudeWsl
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             bool first;
-            // One window for each folder. A second start only brings it to the front.
+            // One window for each folder. A second start reuses it.
             var name = "Claude-WSL-" + BitConverter.ToString(System.Security.Cryptography.SHA256.Create().ComputeHash(Encoding.UTF8.GetBytes(root.ToLowerInvariant())), 0, 8);
             using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, name, out first))
             {
@@ -73,7 +75,8 @@ namespace ClaudeWsl
             StartPosition = FormStartPosition.CenterScreen;
             MinimumSize = new Size(Math.Min((int)(640 * scale), area.Width), Math.Min((int)(480 * scale), area.Height));
             Size = new Size(Math.Min((int)(1040 * scale), area.Width), Math.Min((int)(760 * scale), area.Height));
-            try { Icon = new Icon(Path.Combine(root, "panel", "logo.ico")); } catch (Exception) { }
+            RefreshIcon();
+            Disposed += (s, e) => { if (panelIcon != null) panelIcon.Dispose(); };
             text.Dock = view.Dock = DockStyle.Fill;
             text.TextAlign = ContentAlignment.MiddleCenter;
             text.Padding = new Padding((int)(40 * scale));
@@ -82,6 +85,21 @@ namespace ClaudeWsl
             view.DefaultBackgroundColor = BackColor;
             Controls.Add(view);
             Controls.Add(text);
+        }
+        // Both an in-place update and a second launch can keep this Form alive.
+        void RefreshIcon()
+        {
+            try
+            {
+                var bytes = File.ReadAllBytes(Path.Combine(root, "panel", "logo.ico"));
+                if (logo != null && bytes.SequenceEqual(logo)) return;
+                var previous = panelIcon;
+                using (var stream = new MemoryStream(bytes)) panelIcon = new Icon(stream);
+                Icon = panelIcon;
+                logo = bytes;
+                if (previous != null) previous.Dispose();
+            }
+            catch (Exception) { } // Keep the previous icon if the file is still being replaced.
         }
         protected override void OnHandleCreated(EventArgs e)
         {
@@ -109,6 +127,7 @@ namespace ClaudeWsl
         }
         void ToFront()
         {
+            RefreshIcon();
             // Windows hides the first window of a process that was started hidden, so it is shown again.
             ShowWindow(Handle, WindowState == FormWindowState.Minimized ? 9 : 5);
             // Windows may refuse the focus, but not the place above the other windows.
@@ -239,7 +258,12 @@ namespace ClaudeWsl
             var loaded = new TaskCompletionSource<bool>();
             core.NavigationCompleted += (s, e) =>
             {
-                if (e.IsSuccess) loaded.TrySetResult(true); else loaded.TrySetException(new Exception("页面没有打开：" + e.WebErrorStatus));
+                if (e.IsSuccess)
+                {
+                    RefreshIcon();
+                    loaded.TrySetResult(true);
+                }
+                else loaded.TrySetException(new Exception("页面没有打开：" + e.WebErrorStatus));
             };
             core.Navigate(url);
             await loaded.Task;
