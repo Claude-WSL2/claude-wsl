@@ -514,6 +514,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       if (req.method === 'GET' && name === 'xfce') return send(200, await xfceStatus(await system.distro()));
       if (req.method === 'GET' && name === 'update') return send(200, await checkUpdate(false));
       if (req.method === 'GET' && name === 'config') return send(200, config.publicView(config.paths(root).dir));
+      if (req.method === 'GET' && name === 'active-route') return send(200, await subscription.activeRoute(config.paths(root).dir));
       if (req.method === 'POST' && Object.hasOwn(actions, name)) return send(200, await actions[name](await body(req, name === 'subscription' ? 24 * 1024 * 1024 : 262144)));
       send(404, { error: '不存在。' });
     } catch (e) {

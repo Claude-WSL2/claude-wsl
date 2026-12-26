@@ -740,6 +740,58 @@ test('subscription cards show nested policies in order without listing hidden re
   assert.doesNotMatch(html, /自动选择最快的节点|id="subNode"|id="exitNode"/);
 });
 
+test('live route follows only the applied process and never returns its controller credentials', async t => {
+  const f = await fixture(t);
+  const route = async () => (await f.request('/api/active-route')).json();
+  assert.equal(await route(), null);
+  const root = path.join(f.dir, '../..');
+  const pending = { name: 'example.yaml', content: Buffer.from(`
+proxies:
+  - {name: A, type: socks5}
+  - {name: B, type: socks5}
+proxy-groups:
+  - {name: Main, type: select, proxies: [Auto, B]}
+  - {name: Auto, type: fallback, proxies: [A, B]}
+`), nodes: [{ name: 'A' }, { name: 'B' }], groups: [] };
+  require('../../panel/config.cjs').stage(root, { ...input(), nodes: [], subscription: { node: '' } }, true, pending);
+  const cfg = generate(f.dir);
+  const version = f.json('subscription.json').file;
+  const addr = cfg['external-controller'];
+  assert.match(addr, /^127\.0\.0\.1:\d+$/);
+  assert.match(cfg.secret, /^[a-f0-9]{64}$/);
+  let current = 'A', calls = 0;
+  const controller = http.createServer((req, res) => {
+    calls++;
+    assert.equal(req.url, '/proxies');
+    assert.ok(req.headers.authorization === 'Bearer ' + cfg.secret);
+    res.end(JSON.stringify({ proxies: {
+      'Upstream fallback': { now: 'Main', all: ['Main'] },
+      Main: { now: 'Auto', all: ['Auto', 'B'] },
+      Auto: { now: current, all: ['A', 'B'] },
+      B: { now: 'B', all: ['B'] },
+      private: { server: 'hidden.example' },
+    } }));
+  });
+  await listen(controller, Number(addr.split(':')[1]));
+  t.after(() => controller.close());
+  assert.equal(await route(), null, 'no launcher receipt');
+  const receipt = path.join(f.dir, 'applied-config.json');
+  const configSha256 = require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(f.dir, 'config.yaml'))).digest('hex').toUpperCase();
+  fs.writeFileSync(receipt, JSON.stringify({ processId: process.pid, configSha256 }));
+  assert.deepEqual(generate(f.dir), cfg, 'unchanged launches reuse the running controller');
+  assert.deepEqual(await route(), { version, path: ['Main', 'Auto', 'A'] });
+  current = 'B';
+  assert.deepEqual(await route(), { version, path: ['Main', 'Auto', 'B'] });
+  current = '';
+  assert.equal(await route(), null, 'no active member');
+  fs.writeFileSync(receipt, JSON.stringify({ processId: process.pid, configSha256: 'stale' }));
+  assert.equal(await route(), null);
+  assert.equal(calls, 3);
+  const printed = spawnSync(process.execPath, [path.join(root, 'runtime/prepare-proxy.cjs'), '192.0.2.1', '192.0.2.2', 'NIC', '--print']);
+  assert.equal(JSON.parse(printed.stdout)['external-controller'], '');
+  assert.ok(!printed.stdout.includes(cfg.secret));
+});
+
 test('manual delay checks are bound to the displayed subscription and never apply it', async t => {
   const sub = require('../../runtime/subscription.cjs');
   const f = await fixture(t, { proxyProgram: () => 'mock' });

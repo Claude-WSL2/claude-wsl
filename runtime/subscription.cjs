@@ -49,12 +49,67 @@ const freePort = () => new Promise((resolve, reject) => {
 });
 
 const PROBE = 'https://www.gstatic.com/generate_204';
-const query = (port, secret, suffix = '', timeout = 2000) => new Promise((resolve, reject) => {
-  http.get({ host: '127.0.0.1', port, path: '/providers/proxies/subscription' + suffix, headers: { Authorization: `Bearer ${secret}` }, timeout }, r => {
+const request = (port, secret, route, timeout) => new Promise((resolve, reject) => {
+  http.get({ host: '127.0.0.1', port, path: route, headers: { Authorization: `Bearer ${secret}` }, timeout }, r => {
+    if (r.statusCode !== 200) { r.resume(); reject(new Error('Controller unavailable')); return; }
     let text = '';
     r.setEncoding('utf8').on('error', reject).on('data', d => { text += d; }).on('end', () => { try { resolve(JSON.parse(text)); } catch (e) { reject(e); } });
   }).on('error', reject).on('timeout', function () { this.destroy(new Error('timeout')); });
 });
+const query = (port, secret, suffix = '', timeout = 2000) => request(port, secret, '/providers/proxies/subscription' + suffix, timeout);
+
+// Only trust the launcher receipt for this exact running configuration. A newly
+// generated config can already be on disk before the previous process has stopped.
+function appliedController(dir) {
+  try {
+    const bytes = fs.readFileSync(path.join(dir, 'config.yaml'));
+    const receipt = JSON.parse(fs.readFileSync(path.join(dir, 'applied-config.json'), 'utf8'));
+    if (createHash('sha256').update(bytes).digest('hex') !== receipt.configSha256.toLowerCase() ||
+        !Number.isInteger(receipt.processId) || receipt.processId <= 0) return null;
+    process.kill(receipt.processId, 0);
+    const config = JSON.parse(bytes);
+    const address = config['external-controller'], secret = config.secret;
+    const match = /^127\.0\.0\.1:(\d{4,5})$/.exec(address);
+    const version = config['proxy-providers']?.subscription?.path?.match(/^\.\/(subscription-[0-9a-f]{16}\.yaml)$/)?.[1];
+    if (!match || +match[1] > 65535 || !/^[a-f0-9]{64}$/.test(secret) || !version) return null;
+    return { port: +match[1], secret, version, config };
+  } catch { return null; }
+}
+
+// Keep the same port and secret across unchanged launches. Never put the
+// controller credentials in the download proxy, command line or panel responses.
+async function controllerSettings(dir, config) {
+  const previous = appliedController(dir);
+  if (previous) {
+    const { secret, 'external-controller': address } = previous.config;
+    if (JSON.stringify({ ...config, 'external-controller': address, secret }) === JSON.stringify(previous.config))
+      return { 'external-controller': address, secret };
+  }
+  return { 'external-controller': '127.0.0.1:' + await freePort(), secret: randomBytes(32).toString('hex') };
+}
+
+async function activeRoute(dir) {
+  const active = appliedController(dir);
+  if (!active) return null;
+  try {
+    const { version, config, port, secret } = active;
+    const { proxies } = await request(port, secret, '/proxies', 900);
+    const start = config.proxies.find(p => p.name === 'Pinned exit')?.['dialer-proxy'] || 'Pinned exit';
+    const path = [], seen = new Set([start]);
+    let group = proxies[start];
+    while (group?.now && group.type !== 'LoadBalance' && group.all?.includes(group.now)) {
+      const name = group.now;
+      if (seen.has(name)) return null;
+      path.push(name);
+      seen.add(name);
+      group = Object.hasOwn(proxies, name) ? proxies[name] : null;
+      // Single-node helper groups refer to themselves. Provider members may
+      // have no separate entry in /proxies at all.
+      if (!group || group.now === name || !group.all) return { version, path };
+    }
+  } catch { /* The proxy may be starting, stopping or being replaced. */ }
+  return null;
+}
 
 // A short-lived mihomo without any proxy port. Never expose the controller to the page.
 async function withProvider(exe, content, helpers, inspect) {
@@ -164,7 +219,7 @@ async function refresh(dir, exe, fallback) {
   return { ...found, version: file };
 }
 
-module.exports = { INFO, parseLink, download, readFile, readContent, measureDelays, label, fileName, sourceId, readInfo, refresh, removeOldFiles };
+module.exports = { INFO, parseLink, download, readFile, readContent, measureDelays, controllerSettings, activeRoute, label, fileName, sourceId, readInfo, refresh, removeOldFiles };
 
 // The launcher calls this once a day. A failed update keeps the previous nodes.
 if (require.main === module) {

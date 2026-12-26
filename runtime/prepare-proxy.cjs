@@ -116,6 +116,7 @@ async function main() {
   };
   // For Download-Proxy.cjs, which must not replace the files of a running proxy.
   if (print === '--print') return void process.stdout.write(JSON.stringify(config));
+  if (subscription) Object.assign(config, await require('./subscription.cjs').controllerSettings(privateDir, config));
   publish('config.yaml', JSON.stringify(config, null, 2));
   publish('binding.json', JSON.stringify({gateway, sourceIp, physicalInterface}));
 }

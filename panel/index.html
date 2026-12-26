@@ -108,6 +108,13 @@ dialog::backdrop{background:#0008}dialog p{margin:10px 0}
 .member[aria-pressed=true]{background:var(--tile);border-color:var(--accent);box-shadow:inset 3px 0 var(--accent)}
 .member[aria-pressed=true]:after{content:"✓";color:var(--accent);font-size:17px;font-weight:bold}
 .member .delay{white-space:nowrap;font-size:13px;font-variant-numeric:tabular-nums}
+.member.current{background:color-mix(in srgb,var(--ok) 10%,var(--card));border-color:var(--ok);box-shadow:inset 3px 0 var(--ok)}
+.member.current small{border-color:var(--ok)}
+.member.current small:after{content:" · 使用中";color:var(--ok);font-weight:600}
+.policyTitle .via{color:var(--ok)}
+#liveRoute{overflow-wrap:anywhere;font-size:13.5px;color:var(--ok);margin-top:5px;font-weight:600}
+#liveRoute:empty{display:none}
+#liveRoute:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 7px 2px 0;background:currentColor}
 .policy button:focus-visible{outline-offset:-3px}
 #picker{container-type:inline-size}
 @container (min-width:470px){.policyGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -201,6 +208,7 @@ dialog::backdrop{background:#0008}dialog p{margin:10px 0}
       <div id="picker">
         <div class="pickLine"><p id="selection" aria-live="polite"></p><input type="search" id="findNode" aria-label="搜索策略组或节点" placeholder="搜索策略组或节点" autocomplete="off"></div>
         <p class="dim" id="pickHint"></p>
+        <p id="liveRoute" role="status"></p>
         <div id="policies"></div>
         <p class="dim note" id="delayHint" aria-live="polite" hidden></p>
       </div>
@@ -331,7 +339,7 @@ const inWindow = Boolean(window.chrome?.webview);
 function go(page) {
   if ($('main').dataset.page !== page) $('main').scrollTop = 0;
   $('main').dataset.page = page;
-  if (page === 'proxy') needNodes();
+  if (page === 'proxy') { needNodes(); refreshRoute(); }
   for (const b of $('nav').querySelectorAll('[value]')) b.value === page ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
 }
 for (const b of $('nav').querySelectorAll('[value]')) b.onclick = () => go(b.value);
@@ -495,9 +503,47 @@ function initialChoice(sections, nodes, groups) {
   if (!first.type || (first.type === 'select' && (nodes.has(child) || (groups.has(child) && !groups.get(child).hidden)))) return child;
   return first.name;
 }
+// Only mark the member in the group that actually selected it. The same
+// node can appear in several unrelated groups or in a pending form choice.
+let live = null, checkingRoute = false;
+function showRoute() {
+  const path = live && sub?.saved && live.version === sub.version ? live.path : [];
+  const leaf = path.at(-1), parent = path.at(-2);
+  const text = leaf ? '当前节点　' + leaf : '';
+  if ($('liveRoute').textContent !== text) $('liveRoute').textContent = text;
+  for (const section of $('policies').children) {
+    const group = section.dataset.group;
+    const index = group ? path.indexOf(group) : -1;
+    const via = section.querySelector('.via');
+    const next = index >= 0 ? path[index + 1] : '';
+    if (via && via.textContent !== (next ? ' · ' + next : '')) via.textContent = next ? ' · ' + next : '';
+    for (const card of section.querySelectorAll('.member')) {
+      const active = Boolean(leaf && card.dataset.member === leaf && (!parent || parent === group));
+      card.classList.toggle('current', active);
+      if (active) card.setAttribute('aria-current', 'true');
+      else card.removeAttribute('aria-current');
+    }
+  }
+}
+async function refreshRoute() {
+  if (checkingRoute || dead || document.hidden || $('main').dataset.page !== 'proxy' ||
+      !sub?.saved || !sub.nodes || $('picker').hidden) return;
+  const source = sub;
+  checkingRoute = true;
+  try {
+    const route = await api('active-route').catch(() => null);
+    if (sub !== source) return;
+    const next = route?.version === sub.version ? route : null;
+    if (JSON.stringify(next) !== JSON.stringify(live)) {
+      live = next;
+      showRoute();
+    }
+  } finally { checkingRoute = false; }
+}
 function renderPolicies() {
   const box = $('policies');
   box.replaceChildren();
+  $('liveRoute').textContent = '';
   $('findNode').hidden = !sub.nodes;
   if (!sub.nodes) {
     $('pickHint').textContent = '';
@@ -529,8 +575,12 @@ function renderPolicies() {
     const label = document.createElement('span'), size = document.createElement('span');
     label.textContent = g.name;
     if (g.type) {
+      section.dataset.group = g.name;
       const type = document.createElement('small');
       type.textContent = GROUPS[g.type];
+      const via = document.createElement('span');
+      via.className = 'via';
+      type.append(via);
       label.append(type);
     }
     size.className = 'size';
@@ -556,6 +606,7 @@ function renderPolicies() {
       const selectable = nodes.has(name) || (child && !child.hidden);
       const card = selectable ? button('', 'member', () => chooseLine(name)) : document.createElement('div');
       card.className = 'member';
+      card.dataset.member = name;
       if (selectable) card.dataset.name = name;
       const info = document.createElement('span'), type = document.createElement('small');
       info.textContent = name;
@@ -573,6 +624,8 @@ function renderPolicies() {
   if (!box.childElementCount) box.textContent = '没有匹配的策略组或节点。';
   updateSelection();
   showDelays();
+  showRoute();
+  refreshRoute();
 }
 let testing = false;
 function showDelays() {
@@ -1010,10 +1063,12 @@ form.onsubmit = async e => {
   r.ok ? say('已完成。', 'ok') : say('没有完成，请看上方的失败步骤。核验通过前不会放行网络。', 'bad');
 };
 loadConfig().catch(e => say(e.message, 'bad'));
+setInterval(refreshRoute, 1000);
 poll(); setInterval(() => { if (last?.job?.running) poll(); }, 1000); setInterval(poll, 5000);
 loadEnvironment();
 loadUpdate();
 document.addEventListener('visibilitychange', () => {
+  refreshRoute();
   poll(true);
   if (!document.hidden && !dead && env?.installed?.includes('desktop')) {
     api('xfce').then(state => showXfce(state)).catch(() => showXfce({ session: 'unknown' }));
