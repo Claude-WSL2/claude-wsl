@@ -48,24 +48,25 @@ const freePort = () => new Promise((resolve, reject) => {
   const s = net.createServer().once('error', reject).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
 });
 
-const query = (port, secret) => new Promise((resolve, reject) => {
-  http.get({ host: '127.0.0.1', port, path: '/providers/proxies/subscription', headers: { Authorization: `Bearer ${secret}` }, timeout: 2000 }, r => {
+const PROBE = 'https://www.gstatic.com/generate_204';
+const query = (port, secret, suffix = '', timeout = 2000) => new Promise((resolve, reject) => {
+  http.get({ host: '127.0.0.1', port, path: '/providers/proxies/subscription' + suffix, headers: { Authorization: `Bearer ${secret}` }, timeout }, r => {
     let text = '';
-    r.setEncoding('utf8').on('data', d => { text += d; }).on('end', () => { try { resolve(JSON.parse(text)); } catch (e) { reject(e); } });
+    r.setEncoding('utf8').on('error', reject).on('data', d => { text += d; }).on('end', () => { try { resolve(JSON.parse(text)); } catch (e) { reject(e); } });
   }).on('error', reject).on('timeout', function () { this.destroy(new Error('timeout')); });
 });
 
-// A short-lived mihomo without any proxy port reads the file and reports the nodes.
-async function readContent(exe, content) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-wsl-sub-'));
+// A short-lived mihomo without any proxy port. Never expose the controller to the page.
+async function withProvider(exe, content, helpers, inspect) {
   const port = await freePort(), secret = randomBytes(16).toString('hex');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-wsl-sub-'));
   let child;
   try {
     fs.writeFileSync(path.join(dir, 'nodes.yaml'), content, { mode: 0o600 });
     fs.writeFileSync(path.join(dir, 'config.yaml'), JSON.stringify({
       'external-controller': `127.0.0.1:${port}`, secret, mode: 'rule', 'log-level': 'silent', 'geo-auto-update': false, dns: { enable: false },
-      'proxy-providers': { subscription: { type: 'file', path: './nodes.yaml', 'health-check': { enable: false, url: 'https://www.gstatic.com/generate_204', interval: 0 } } },
-      'proxy-groups': [{ name: 'All', type: 'select', use: ['subscription'] }], rules: ['MATCH,DIRECT'],
+      'proxy-providers': { subscription: { type: 'file', path: './nodes.yaml', 'health-check': { enable: false, url: PROBE, interval: 0 } }, ...helpers.providers },
+      'proxy-groups': helpers.groups.length ? helpers.groups : [{ name: 'All', type: 'select', use: ['subscription'] }], rules: ['MATCH,REJECT'],
     }), { mode: 0o600 });
     child = spawn(exe, ['-d', dir, '-f', path.join(dir, 'config.yaml')], { stdio: 'ignore', windowsHide: true });
     let failed = false;
@@ -76,7 +77,7 @@ async function readContent(exe, content) {
       if (answer?.proxies) {
         const notice = new RegExp(groups.NOTICE, 'i');
         const nodes = answer.proxies.filter(p => !groups.LOCAL_TYPES.includes(p.type.toLowerCase()) && !notice.test(p.name)).map(p => ({ name: p.name, type: p.type }));
-        if (nodes.length) return { nodes, groups: [...groups.parse(content).groups].map(([name, g]) => ({ name, type: g.type, count: g.members.length + g.payload.length })) };
+        if (nodes.length) return await inspect(nodes, (suffix, timeout) => query(port, secret, suffix, timeout));
         break;
       }
     }
@@ -85,6 +86,42 @@ async function readContent(exe, content) {
     if (child && child.exitCode === null) { child.kill(); await Promise.race([new Promise(r => child.once('exit', r)), wait(3000)]); }
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
+}
+
+function readContent(exe, content) {
+  return withProvider(exe, content, { groups: [] }, nodes => {
+    // Inline provider entries can contain credentials. Only their labels belong on the cards.
+    const policies = [...groups.parse(content).groups].map(([name, g]) => {
+      const members = [...g.members, ...g.payload.map(p => String(p.name))];
+      return { name, type: g.type, count: members.length, members, hidden: g.hidden };
+    });
+    return { nodes, groups: policies };
+  });
+}
+
+// Measure only the requested subscription nodes, independently of the running proxy
+// and any separately purchased exit. A failed probe never changes the selected route.
+async function measureDelays(exe, content, names) {
+  const parsed = groups.parse(content);
+  const helpers = groups.rebuild(parsed, names.map(name => parsed.nodes.get(name)).filter(Boolean));
+  for (const g of helpers.groups) if (g.url) Object.assign(g, { url: PROBE, interval: 0, lazy: true, 'expected-status': '204' });
+  return withProvider(exe, content, helpers, async (nodes, get) => {
+    const available = new Set(nodes.map(n => n.name));
+    if (names.some(name => !available.has(name))) throw new Error('Unknown node');
+    const measured = new Map();
+    for (let i = 0; i < names.length; i += 6) {
+      await Promise.all(names.slice(i, i + 6).map(async name => {
+        const suffix = '/' + encodeURIComponent(name) + '/healthcheck?timeout=5000&expected=204&url=' + encodeURIComponent(PROBE);
+        const answer = await get(suffix, 6000).catch(() => null);
+        if (Number.isFinite(answer?.delay) && answer.delay > 0) measured.set(name, answer.delay);
+      }));
+    }
+    // mihomo returns elapsed time even on an unexpected HTTP status. Only the
+    // per-URL result says whether this particular check actually received 204.
+    const { proxies } = await get();
+    const good = new Set(proxies.filter(p => p.extra?.[PROBE]?.alive).map(p => p.name));
+    return names.map(name => ({ name, ms: good.has(name) && measured.get(name) || null }));
+  });
 }
 
 function readFile(file) {
@@ -127,7 +164,7 @@ async function refresh(dir, exe, fallback) {
   return { ...found, version: file };
 }
 
-module.exports = { INFO, parseLink, download, readFile, readContent, label, fileName, sourceId, readInfo, refresh, removeOldFiles };
+module.exports = { INFO, parseLink, download, readFile, readContent, measureDelays, label, fileName, sourceId, readInfo, refresh, removeOldFiles };
 
 // The launcher calls this once a day. A failed update keeps the previous nodes.
 if (require.main === module) {

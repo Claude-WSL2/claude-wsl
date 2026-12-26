@@ -54,9 +54,12 @@ async function main() {
   const chosen = (name, wanted) => parsed.groups.has(wanted) || parsed.nodes.has(wanted)
     ? { name, type: 'select', proxies: [wanted] }
     : { name, type: 'select', use: ['subscription'], filter: clash.only(wanted) };
+  // Older installations can have no saved choice. Keep subscription order and policy,
+  // including the first selector's own first member. Only mihomo can read non-YAML lists.
+  const upstream = subscription && (subscription.node || [...parsed.groups].find(([, g]) => !g.hidden)?.[0] || parsed.nodes.keys().next().value);
   const probe = { url: 'https://www.gstatic.com/generate_204', 'expected-status': '204', interval: 300, timeout: 5000 };
-  const node = subscription ? (subscription.node ? chosen(fallback, subscription.node)
-    : { name: fallback, use: ['subscription'], type: 'url-test', 'exclude-filter': `(?i)${clash.NOTICE}`, 'exclude-type': clash.LOCAL_TYPES.join('|'), tolerance: 150, 'max-failed-times': 2, lazy: false, ...probe })
+  const node = subscription ? (upstream ? chosen(fallback, upstream)
+    : { name: fallback, use: ['subscription'], type: 'select', 'exclude-filter': `(?i)${clash.NOTICE}`, 'exclude-type': clash.LOCAL_TYPES.join('|') })
     : !proxies.length ? null : multi ? { name: fallback, type: 'fallback', proxies: names,
     url: 'https://www.google.com/generate_204', 'expected-status': '204',
     interval: 180, timeout: 8500, lazy: true } : proxies[0];
@@ -77,9 +80,7 @@ async function main() {
       exit['dialer-proxy'] !== undefined || exit.udp))
     throw new Error('Invalid exit configuration; refusing to use the approved exit.');
   if (checkOnly) return;
-  // Automatic selection can use every node, so every chain must be complete.
-  const { groups: helpers, providers } = !subscription ? { groups: [] } : clash.rebuild(parsed, exitNode ? [exitNode] : subscription.node ? [subscription.node]
-    : [...new Set([...parsed.nodes.values()].filter(Boolean))]);
+  const { groups: helpers, providers } = !subscription ? { groups: [] } : clash.rebuild(parsed, [exitNode || upstream]);
   if (!exitNode) proxies.push({...exit, name: targetName, ...(node ? { 'dialer-proxy': node.name } : {})});
   const config = {
     port: 17897,

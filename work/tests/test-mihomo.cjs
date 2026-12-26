@@ -61,21 +61,30 @@ async function main() {
     'proxy-providers:', '  Relays:', '    type: inline', '    payload:',
     '    ' + node('Bypass', 9), '    ' + node('Relay', jp.port),
     'proxy-groups:',
-    '  - {name: Entry, type: select, use: [Relays], filter: "^Relay$"}',
+    '  - {name: Entry, type: select, hidden: true, use: [Relays], filter: "^Relay$"}',
     '  - {name: RackNerd VPN, type: select, proxies: [DIRECT, RackNerd Auto, VPS via JP]}',
-    `  - {name: RackNerd Auto, type: fallback, url: "${url}", interval: 300, timeout: 1500, proxies: [Local, VPS dead, VPS via JP]}`].join('\n'));
+    `  - {name: RackNerd Auto, type: fallback, url: "${url}", interval: 300, timeout: 1500, proxies: [Local, VPS dead, VPS via JP]}`,
+    `  - {name: Speed, type: url-test, url: "${url}", proxies: [VPS via provider]}`].join('\n'));
 
   const found = await subscription.readContent(exe, content);
   assert.deepEqual(found.nodes.map(n => n.name), ['JP (A05) x0.01', 'VPS dead', 'VPS via JP', 'VPS via provider']);
-  assert.deepEqual(found.groups, [{ name: 'Entry', type: 'select', count: 1 },
-    { name: 'RackNerd VPN', type: 'select', count: 2 }, { name: 'RackNerd Auto', type: 'fallback', count: 2 }]);
+  assert.deepEqual(found.groups, [
+    { name: 'Entry', type: 'select', count: 1, members: ['Relay'], hidden: true },
+    { name: 'RackNerd VPN', type: 'select', count: 2, members: ['RackNerd Auto', 'VPS via JP'], hidden: false },
+    { name: 'RackNerd Auto', type: 'fallback', count: 2, members: ['VPS dead', 'VPS via JP'], hidden: false },
+    { name: 'Speed', type: 'url-test', count: 1, members: ['VPS via provider'], hidden: false },
+  ]);
 
   const { stage } = require('../../panel/config.cjs');
   const loopback = Object.entries(os.networkInterfaces()).find(([, addrs]) => addrs.some(a => a.address === '127.0.0.1'))[0];
-  const through = async (label, value, expected) => {
-    stage(root, { nodes: [], egressIp: '', ...value }, true, { name: 'test.yaml', content, ...found });
+  const through = async (label, value, expected, source = content) => {
+    const available = source === content ? found : await subscription.readContent(exe, source);
+    stage(root, { nodes: [], egressIp: '', ...value }, true, { name: 'test.yaml', content: source, ...available });
     const made = spawnSync(process.execPath, [path.join(root, 'runtime/prepare-proxy.cjs'), '127.0.0.1', '127.0.0.1', loopback], { encoding: 'utf8' });
     assert.equal(made.status, 0, made.stderr);
+    const config = JSON.parse(fs.readFileSync(path.join(dir, 'config.yaml')));
+    assert.deepEqual(config['proxy-groups'].filter(g => g.type === 'url-test').map(g => g.name),
+      value.subscription.node === 'Speed' ? ['Speed'] : []);
     const child = spawn(exe, ['-d', dir, '-f', path.join(dir, 'config.yaml')], { stdio: ['ignore', 'pipe', 'inherit'] });
     let log = '';
     child.stdout.on('data', d => { log += d; });
@@ -101,7 +110,14 @@ async function main() {
   await through('a group before a separate fixed exit', { subscription: { node: 'RackNerd Auto' }, exit: fixed }, [`jp>${vps.port}`, `vps>${exit.port}`, `exit>${site}`]);
   await through('an inline provider before a separate fixed exit', { subscription: { node: 'VPS via provider' }, exit: fixed },
     [`jp>${vps.port}`, `vps>${exit.port}`, `exit>${site}`]);
-  await through('automatic selection with chained nodes', { subscription: { node: '' }, exit: fixed }, [`exit>${site}`]);
+  const fullChain = [`jp>${vps.port}`, `vps>${exit.port}`, `exit>${site}`];
+  await through('a blank choice uses the first visible group and its nested fallback', { subscription: { node: '' }, exit: fixed }, fullChain);
+  await through('the subscription can still define a speed group', { subscription: { node: 'Speed' }, exit: fixed }, fullChain);
+  await through('a plain list uses its first eligible node', { subscription: { node: '' }, exit: fixed },
+    [`jp>${exit.port}`, `exit>${site}`], Buffer.from(['proxies:', node('剩余流量', 9), node('First', jp.port), node('Second', vps.port)].join('\n')));
+  const links = Buffer.from(`socks://127.0.0.1:${jp.port}#First\nsocks://127.0.0.1:${vps.port}#Second`);
+  await through('legacy base64 lists use a selector in subscription order', { subscription: { node: '' }, exit: fixed },
+    [`jp>${exit.port}`, `exit>${site}`], Buffer.from(links.toString('base64')));
   for (const s of sockets) s.destroy();
   for (const s of [web, silent, jp.server, vps.server, exit.server]) s.close();
   fs.rmSync(root, { recursive: true, force: true });

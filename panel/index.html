@@ -85,6 +85,32 @@ dialog::backdrop{background:#0008}dialog p{margin:10px 0}
 .kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}.kinds .check{margin:0;padding:12px 14px;border:2px solid var(--line);font-weight:600}.kinds .check:has(:checked){border-color:var(--ink);background:var(--card)}
 .row{display:flex;gap:10px;align-items:end}.row label{flex:1}.row button{height:42px;white-space:nowrap}
 .end{justify-content:flex-end}.gap{margin-top:14px}.note{margin-top:8px}
+#subText,.pickLine,.policyTitle,.member{overflow-wrap:anywhere;min-width:0}
+.pickLine{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;margin:16px 0 4px}
+.pickLine strong{color:var(--accent)}
+.pickLine input{margin:0 0 0 auto;width:190px;min-height:34px;font-size:14px;padding:4px 9px;border:1px solid var(--edge)}
+.policy{margin-top:14px}
+.policyHead{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 10px 8px 14px;background:var(--card);border:1px solid var(--line)}
+.policyTitle{flex:1 1 175px;display:flex;align-items:center;gap:10px;background:none;padding:0;text-align:left;clip-path:none;font-size:16px}
+.policyTitle:before{content:"";width:7px;height:7px;flex:none;border:solid var(--dim);border-width:0 2px 2px 0;transform:rotate(-45deg)}
+.policyTitle[aria-expanded=true]:before{transform:translateY(-2px) rotate(45deg)}
+.policyTitle small,.member small{display:block;font-weight:400;color:var(--dim);font-size:12px}
+.policyTitle small{margin-top:1px}
+.policyHead .size{min-width:24px;padding:2px 7px;border-radius:16px;color:var(--accent);background:var(--tile);font-size:13px;text-align:center}
+.policyHead .measure{background:none;color:var(--accent)}
+.policyHead [aria-pressed=true]{background:var(--accent);color:var(--card)}
+.policyHead:has([aria-pressed=true]){border-color:var(--accent)}
+.policyGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:6px;margin:6px 0}
+.member{display:flex;align-items:center;text-align:left;gap:8px;padding:8px 12px;min-height:58px;clip-path:none;border:1px solid var(--line);background:var(--card);font-size:14px;font-weight:500;color:var(--ink)}
+.member>span:first-child{flex:1}
+.member small{margin-top:4px;line-height:1.3;width:fit-content;border:1px solid var(--line);padding:0 4px;border-radius:3px}
+.member[aria-pressed=true] small{border-color:var(--edge)}
+.member[aria-pressed=true]{background:var(--tile);border-color:var(--accent);box-shadow:inset 3px 0 var(--accent)}
+.member[aria-pressed=true]:after{content:"✓";color:var(--accent);font-size:17px;font-weight:bold}
+.member .delay{white-space:nowrap;font-size:13px;font-variant-numeric:tabular-nums}
+.policy button:focus-visible{outline-offset:-3px}
+#picker{container-type:inline-size}
+@container (min-width:470px){.policyGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 [hidden]{display:none!important}
 @media(max-height:560px){.front{min-height:250px;gap:24px}.penguin{width:160px;height:160px;margin-right:20px}.say{padding-top:18px}#verdict{font-size:32px}}
 @media(max-width:760px){#version{display:none}nav{gap:6px 16px}.tabs button{padding:6px 12px}section{padding:0 24px}.hero,.band,nav{padding-left:24px;padding-right:24px}.card,#message{margin-left:24px;margin-right:24px}.front{gap:20px}.penguin{margin-right:20px}#verdict{font-size:34px}.split{grid-template-columns:minmax(0,1fr)}}
@@ -171,7 +197,14 @@ dialog::backdrop{background:#0008}dialog p{margin:10px 0}
   </div>
   <div id="subInfo" hidden>
     <div class="head gap"><p id="subText"></p><div class="actions"><button type="button" class="small" id="subUpdate">更新节点</button><button type="button" class="small" id="subChange">更换链接</button><button type="button" class="small" id="subRemove">移除</button></div></div>
-    <label class="gap" id="subNodeRow">使用的节点或策略组<select id="subNode"></select></label>
+    <div id="subNodeRow">
+      <div id="picker">
+        <div class="pickLine"><p id="selection" aria-live="polite"></p><input type="search" id="findNode" aria-label="搜索策略组或节点" placeholder="搜索策略组或节点" autocomplete="off"></div>
+        <p class="dim" id="pickHint"></p>
+        <div id="policies"></div>
+        <p class="dim note" id="delayHint" aria-live="polite" hidden></p>
+      </div>
+    </div>
   </div>
   <details id="chain"><summary>没有订阅？手动填写节点</summary>
     <p class="dim">可以填多个，前一个不可用时自动换下一个。固定 IP 能直接连上时，这里可以不填。</p>
@@ -195,7 +228,7 @@ dialog::backdrop{background:#0008}dialog p{margin:10px 0}
     <label class="wide">用户名（没有则留空）<input name="xUser" autocomplete="off"></label>
     <label class="wide">密码<input name="xPass" type="password" autocomplete="new-password"></label>
   </div>
-  <label class="gap" id="exitNodeRow" hidden>固定 IP 节点或策略组<select id="exitNode"></select></label>
+  <div id="exitNodeRow" hidden></div>
   </div>
 </div></section>
 <section data-on="proxy"><div class="split">
@@ -298,6 +331,7 @@ const inWindow = Boolean(window.chrome?.webview);
 function go(page) {
   if ($('main').dataset.page !== page) $('main').scrollTop = 0;
   $('main').dataset.page = page;
+  if (page === 'proxy') needNodes();
   for (const b of $('nav').querySelectorAll('[value]')) b.value === page ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
 }
 for (const b of $('nav').querySelectorAll('[value]')) b.onclick = () => go(b.value);
@@ -421,16 +455,157 @@ function buttons(s = last) {
 }
 
 // ---- subscription. id: what this window loaded, or the saved one. version: of the nodes. sub: { id, version, host, saved, refreshable, nodes, groups }
-const GROUPS = { fallback: '按顺序自动切换', 'url-test': '自动选最快', 'load-balance': '负载均衡', select: '固定用第一个' };
-function fill(select, first, wanted) {
-  const nodes = sub.nodes?.map(n => new Option(n.name, n.name)) ?? [];
-  const groups = sub.groups?.map(g => new Option(`${g.name}（${GROUPS[g.type]}，${g.count} 个）`, g.name)) ?? [];
-  const section = (label, options) => { const g = document.createElement('optgroup'); g.label = label; g.append(...options); return options.length ? [g] : []; };
-  const lost = wanted && ![...nodes, ...groups].some(o => o.value === wanted) ? [new Option(wanted, wanted)] : [];
-  select.replaceChildren(new Option(first, ''), ...lost, ...section('策略组', groups), ...section('节点', nodes));
-  select.value = wanted;
+const GROUPS = { fallback: '按顺序自动切换', 'url-test': '按延迟选择', 'load-balance': '负载均衡', select: '手动选择' };
+const count = s => {
+  const visible = s.groups.filter(g => !g.hidden).length;
+  return (visible ? `${visible} 个策略组，` : '') + `${s.nodes.length} 个节点`;
+};
+const kind = () => F.exitKind.value;
+const choice = () => kind() === 'subscription' ? wantedExit : wantedNode;
+function chooseLine(name) {
+  if (kind() === 'subscription') wantedExit = name;
+  else wantedNode = name;
+  updateSelection();
 }
-const count = s => (s.groups.length ? `${s.groups.length} 个策略组，` : '') + `${s.nodes.length} 个节点`;
+function updateSelection() {
+  const name = choice(), picked = document.createElement('strong');
+  picked.textContent = name || '请选择';
+  $('selection').replaceChildren(kind() === 'subscription' ? '固定出口　' : '已选线路　', picked);
+  for (const b of $('policies').querySelectorAll('button[data-name]')) {
+    const selected = b.dataset.name === name;
+    b.setAttribute('aria-pressed', String(selected));
+    if (b.classList.contains('chooseGroup')) b.textContent = selected ? '✓ 已选此组' : b.dataset.action;
+  }
+  if (name && sub.nodes && ![...sub.nodes, ...sub.groups].some(n => n.name === name))
+    $('selection').append('（已不在订阅中，请重新选择）');
+}
+
+// A member in more than one group always denotes the same named route.
+function policySections(s) {
+  const groups = s.groups.filter(g => !g.hidden);
+  const listed = new Set(groups.flatMap(g => g.members));
+  const rest = s.nodes.map(n => n.name).filter(n => !listed.has(n));
+  if (rest.length) groups.push({ name: groups.length ? '其他节点' : '订阅节点', members: rest });
+  return groups;
+}
+function initialChoice(sections, nodes, groups) {
+  const first = sections[0];
+  if (!first) return '';
+  const child = first.members[0];
+  if (!first.type || (first.type === 'select' && (nodes.has(child) || (groups.has(child) && !groups.get(child).hidden)))) return child;
+  return first.name;
+}
+function renderPolicies() {
+  const box = $('policies');
+  box.replaceChildren();
+  $('findNode').hidden = !sub.nodes;
+  if (!sub.nodes) {
+    $('pickHint').textContent = '';
+    box.append(button('读取策略组和节点', 'small gap', needNodes));
+    updateSelection();
+    return;
+  }
+  const nodes = new Map(sub.nodes.map(n => [n.name, n.type]));
+  const groups = new Map(sub.groups.map(g => [g.name, g]));
+  const sections = policySections(sub);
+  if (!wantedNode) wantedNode = initialChoice(sections, nodes, groups);
+  const search = $('findNode').value.trim().toLowerCase();
+  const match = name => name.toLowerCase().includes(search);
+  $('pickHint').textContent = search ? '搜索只筛选显示内容，选择整组时仍使用全部成员。'
+    : sections.some(g => g.type) ? '使用策略组会保留组内规则。点具体节点可固定线路。' : '点选一个节点作为固定线路。';
+  for (const [i, g] of sections.entries()) {
+    const members = match(g.name) ? g.members : g.members.filter(match);
+    if (!members.length) continue;
+    const section = document.createElement('div'), header = document.createElement('div'), grid = document.createElement('div');
+    section.className = 'policy'; header.className = 'policyHead'; grid.className = 'policyGrid';
+    grid.id = 'policy-' + i;
+    const title = button('', 'policyTitle', () => {
+      grid.hidden = !grid.hidden;
+      title.setAttribute('aria-expanded', String(!grid.hidden));
+    });
+    grid.hidden = !search && i > 1 && g.name !== choice() && !members.includes(choice());
+    title.setAttribute('aria-controls', grid.id);
+    title.setAttribute('aria-expanded', String(!grid.hidden));
+    const label = document.createElement('span'), size = document.createElement('span');
+    label.textContent = g.name;
+    if (g.type) {
+      const type = document.createElement('small');
+      type.textContent = GROUPS[g.type];
+      label.append(type);
+    }
+    size.className = 'size';
+    size.textContent = members.length === g.members.length ? members.length : members.length + '/' + g.members.length;
+    title.append(label); header.append(title, size);
+    const measurable = [...new Set(members.filter(name => nodes.has(name)))];
+    if (measurable.length) {
+      const measure = button('测延迟', 'small measure', () => measureDelay(measurable));
+      measure.setAttribute('aria-label', '测延迟 · ' + g.name);
+      measure.title = '测量当前显示的节点，不经过另填的固定 IP，也不会切换线路';
+      header.append(measure);
+    }
+    if (g.type) {
+      const use = button('', 'small chooseGroup', () => chooseLine(g.name));
+      use.dataset.name = g.name;
+      use.dataset.action = g.type === 'select' ? '跟随首项' : '使用此组';
+      use.setAttribute('aria-label', use.dataset.action + ' · ' + g.name);
+      if (g.type === 'select') use.title = '使用此组时跟随第一项，也可以点下方卡片单独选择';
+      header.append(use);
+    }
+    for (const name of members) {
+      const child = groups.get(name);
+      const selectable = nodes.has(name) || (child && !child.hidden);
+      const card = selectable ? button('', 'member', () => chooseLine(name)) : document.createElement('div');
+      card.className = 'member';
+      if (selectable) card.dataset.name = name;
+      const info = document.createElement('span'), type = document.createElement('small');
+      info.textContent = name;
+      type.textContent = child ? GROUPS[child.type] : nodes.get(name)?.toUpperCase() || '组内节点';
+      info.append(type); card.append(info);
+      if (nodes.has(name)) {
+        const delay = document.createElement('span');
+        delay.className = 'delay';
+        card.append(delay);
+      }
+      grid.append(card);
+    }
+    section.append(header, grid); box.append(section);
+  }
+  if (!box.childElementCount) box.textContent = '没有匹配的策略组或节点。';
+  updateSelection();
+  showDelays();
+}
+let testing = false;
+function showDelays() {
+  for (const b of $('policies').querySelectorAll('.measure')) b.disabled = testing;
+  for (const tag of $('policies').querySelectorAll('.delay')) {
+    const ms = sub.delays?.get(tag.parentElement.dataset.name);
+    tag.textContent = ms === undefined ? '' : ms === null ? '未连通' : ms === 'pending' ? '检测中' : ms + ' ms';
+    tag.className = 'delay ' + (ms === null ? 'bad' : typeof ms !== 'number' ? 'dim' : ms < 500 ? 'ok' : 'wait');
+  }
+}
+async function measureDelay(names) {
+  if (testing || busy || !sub) return;
+  const source = sub, hint = $('delayHint');
+  source.delays ??= new Map();
+  testing = true;
+  hint.hidden = false;
+  hint.textContent = '正在测量节点延迟，不会切换线路。';
+  try {
+    for (let i = 0; i < names.length && sub === source; i += 32) {
+      const batch = names.slice(i, i + 32);
+      for (const name of batch) source.delays.set(name, 'pending');
+      showDelays();
+      const r = await api('subscription-delay', { id: source.id, version: source.version, names: batch });
+      for (const { name, ms } of r.delays) source.delays.set(name, ms);
+    }
+    if (sub === source) hint.textContent = '测试从本机经订阅节点访问测试站点，不含单独填写的固定 IP 代理。';
+  } catch (e) {
+    for (const name of names) if (source.delays.get(name) === 'pending') source.delays.delete(name);
+    if (sub === source) hint.textContent = e.message;
+  } finally { testing = false; if (sub) showDelays(); }
+}
+$('findNode').oninput = renderPolicies;
+$('findNode').onkeydown = e => { if (e.key === 'Enter') e.preventDefault(); };
 function showSubscription(editing = false) {
   $('subEdit').hidden = Boolean(sub) && !editing;
   $('subInfo').hidden = !sub || editing;
@@ -438,34 +613,44 @@ function showSubscription(editing = false) {
   $('subUpdate').hidden = !sub?.saved || !sub.refreshable;
   if (sub) {
     $('subText').textContent = sub.host + (sub.nodes ? `，${count(sub)}` : '') + (sub.saved ? '' : '。还没有保存');
-    fill($('subNode'), '自动选择最快的节点', wantedNode);
-    fill($('exitNode'), '请选择', wantedExit);
+    $('findNode').value = '';
+    $('delayHint').hidden = true;
   }
   exitKind();
 }
-const kind = () => F.exitKind.value;
 function exitKind() {
   const node = kind() === 'subscription';
   $('exitProxy').hidden = node; $('exitNodeRow').hidden = !node; $('subNodeRow').hidden = node;
+  $('picker').hidden = !sub || !$('subEdit').hidden;
+  if (!$('picker').hidden) {
+    $(node ? 'exitNodeRow' : 'subNodeRow').append($('picker'));
+    renderPolicies();
+  }
   $('route').textContent = 'Claude → ' + (node ? '订阅里的固定 IP 节点或策略组' : (sub ? '订阅节点 → ' : $('nodes').children.length ? '手动节点 → ' : '') + '固定 IP 代理') + ' → 网站';
 }
 // source: { url }, { verge: true }, { content, name }, or nothing for the saved one.
 async function readSubscription(source) {
+  const previous = sub;
   say(source ? '正在读取订阅，第一次需要先下载代理程序，请稍等……' : '正在读取节点……');
   const r = await act('subscription', source || { id: sub.id });
+  if (sub !== previous) return false;
   if (!r?.ok) { if (r) say(r.steps.at(-1).detail, 'bad'); return false; }
+  if (r.groups.some(g => !Array.isArray(g.members))) {
+    say('此窗口还在使用旧版订阅服务。请关闭面板并重新打开 Claude-WSL。', 'wait');
+    return false;
+  }
   const has = name => [...r.nodes, ...r.groups].some(n => n.name === name);
   sub = { id: r.id, version: r.version, host: r.host, saved: !source && sub?.saved, refreshable: sub?.refreshable, nodes: r.nodes, groups: r.groups };
   if (source) { $('subUrl').value = ''; if (!has(wantedNode)) wantedNode = ''; if (!has(wantedExit)) wantedExit = ''; }
   showSubscription();
-  say(`读取成功，共 ${count(r)}。`, 'ok');
+  if (source) say(`读取成功，共 ${count(r)}。`, 'ok');
+  else say('');
   return true;
 }
-// The names are only needed once somebody opens a list.
-const needNodes = () => { if (sub && !sub.nodes && !busy) readSubscription(); };
-$('subNode').onpointerdown = $('exitNode').onpointerdown = $('subNode').onfocus = $('exitNode').onfocus = needNodes;
-$('subNode').onchange = () => { wantedNode = $('subNode').value; };
-$('exitNode').onchange = () => { wantedExit = $('exitNode').value; };
+// Only open the saved local subscription when visiting the proxy page.
+function needNodes() {
+  if (sub && !sub.nodes && !busy && $('subEdit').hidden && !last?.job?.running) readSubscription();
+}
 $('subLoad').onclick = () => $('subUrl').value.trim() ? readSubscription({ url: $('subUrl').value }) : say('请先粘贴订阅链接。', 'wait');
 $('verge').onclick = () => readSubscription({ verge: true });
 $('pick').onclick = () => $('file').click();
@@ -480,12 +665,18 @@ $('subUrl').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('s
 $('subChange').onclick = () => { showSubscription(true); $('subUrl').focus(); };
 $('subRemove').onclick = () => { sub = null; wantedNode = wantedExit = ''; F.exitKind.value = 'proxy'; showSubscription(); say('已移除，保存后生效。', 'wait'); };
 $('subUpdate').onclick = async () => {
+  const previous = sub;
   const r = await act('subscription-update');
-  if (!r) return;
+  if (!r || sub !== previous) return;
   if (r.nodes) { Object.assign(sub, { version: r.version, nodes: r.nodes, groups: r.groups }); await loadConfig(); }
   r.ok ? say('节点已更新。', 'ok') : say(r.steps.at(-1).detail, 'bad');
 };
-for (const b of document.getElementsByName('exitKind')) b.onchange = () => { exitKind(); if (kind() === 'subscription' && !sub) say('请先读取订阅。', 'wait'); else needNodes(); };
+for (const b of document.getElementsByName('exitKind')) b.onchange = () => {
+  $('findNode').value = '';
+  exitKind();
+  if (kind() === 'subscription' && !sub) say('请先读取订阅。', 'wait');
+  else needNodes();
+};
 
 // ---- installation
 const ready = () => env.checks.every(c => c.ok || c.later);
@@ -752,8 +943,10 @@ function collect() {
     try { extra = JSON.parse(v('extra').trim() || '{}'); } catch { throw new Error(`节点 ${i + 1}：高级参数不是有效的 JSON。`); }
     return { origin: el.dataset.origin, name: v('name'), type: v('type'), server: v('server'), port: v('port').trim(), username: v('username'), password: v('password'), extra };
   });
-  const exit = kind() === 'subscription' ? { type: 'subscription', node: $('exitNode').value } : { type: F.xType.value, server: F.xServer.value, port: F.xPort.value.trim(), username: F.xUser.value, password: F.xPass.value };
-  return { subscription: sub ? { id: sub.id, node: kind() === 'subscription' ? '' : $('subNode').value } : null, nodes: sub ? [] : nodes, exit, egressIp: F.egress.value };
+  if (sub?.nodes && choice() && ![...sub.nodes, ...sub.groups].some(n => n.name === choice()))
+    throw new Error('选择的线路已不在订阅中，请重新选择。');
+  const exit = kind() === 'subscription' ? { type: 'subscription', node: wantedExit } : { type: F.xType.value, server: F.xServer.value, port: F.xPort.value.trim(), username: F.xUser.value, password: F.xPass.value };
+  return { subscription: sub ? { id: sub.id, node: kind() === 'subscription' ? '' : wantedNode } : null, nodes: sub ? [] : nodes, exit, egressIp: F.egress.value };
 }
 async function loadConfig() {
   const c = await api('config');
@@ -765,6 +958,7 @@ async function loadConfig() {
   wantedNode = c.subscription?.node ?? ''; wantedExit = c.exit?.type === 'subscription' ? c.exit.node : '';
   F.exitKind.value = wantedExit ? 'subscription' : 'proxy';
   showSubscription();
+  if ($('main').dataset.page === 'proxy') needNodes();
   const x = c.exit?.type === 'subscription' ? {} : c.exit || {};
   F.xType.value = x.type ?? 'socks5'; F.xServer.value = lastServer = x.server ?? ''; F.xPort.value = x.port ?? ''; F.xUser.value = x.username ?? '';
   F.xPass.value = ''; F.xPass.placeholder = x.hasPassword ? '已保存，留空则不变' : '';

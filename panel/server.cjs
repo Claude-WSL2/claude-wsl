@@ -34,6 +34,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
   let job = null;
   // Loaded subscriptions that are not saved yet, by the id that their page received. Every window has its own.
   const pending = new Map();
+  let measuring = false;
   const choose = input => {
     const id = input?.subscription?.id;
     if (!input?.subscription) return null;
@@ -390,6 +391,27 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
         if (pending.size > 4) pending.delete(pending.keys().next().value); // Up to 20 MB each.
       }, { closable: true });
       return { ...result, ...found, ...loaded, host: subscription.label(source || saved) };
+    },
+    'subscription-delay': async ({ id, version, names }) => {
+      if (!Array.isArray(names) || !names.length || names.length > 32 || new Set(names).size !== names.length ||
+          names.some(name => typeof name !== 'string' || !name || name === '.' || name === '..'))
+        throw new config.InputError('每次可测试 1 到 32 个节点。');
+      if (measuring || job?.running) throw new config.InputError('请等当前操作结束后再测试。');
+      const draft = choose({ subscription: { id } });
+      let content = draft?.content;
+      if (!content) {
+        const { dir } = config.paths(root);
+        const saved = subscription.readInfo(dir);
+        if (!/^subscription-[0-9a-f]{16}\.yaml$/.test(version) || saved?.file !== version) throw new config.InputError(CHANGED);
+        content = fs.readFileSync(path.join(dir, version));
+      }
+      if (subscription.fileName(content) !== version) throw new config.InputError(CHANGED);
+      measuring = true;
+      try {
+        return { delays: await subscription.measureDelays(system.proxyProgram(root), content, names) };
+      } catch {
+        throw new config.InputError('无法测试节点，请重新读取订阅后再试。');
+      } finally { measuring = false; }
     },
     'subscription-update': async () => {
       let found; // The page still lists the old nodes. It needs the new ones even if the start below fails.
