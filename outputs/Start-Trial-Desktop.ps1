@@ -166,7 +166,11 @@ function Get-TrialToken {
 function Test-TrialStopped {
     # True only when WSL answers that the distribution does not run.
     $result = Invoke-TrialWsl @('--list','--running','--quiet')
-    return $result.Code -eq 0 -and @($result.Out -split '\r?\n' | ForEach-Object { $_.Trim() }) -notcontains 'Claude-WSL'
+    if (@($result.Out -split '\r?\n' | ForEach-Object { $_.Trim() }) -contains 'Claude-WSL') { return $false }
+    if ($null -eq $result.Code -or $result.Code -eq 0) { return $result.Code -eq 0 }
+    # This list can fail just because nothing runs. The full list tells that from a broken WSL.
+    $result = Invoke-TrialWsl @('--list','--quiet')
+    return $result.Code -eq 0 -and @($result.Out -split '\r?\n' | ForEach-Object { $_.Trim() }) -contains 'Claude-WSL'
 }
 
 function Close-TrialSession([string]$Token) {

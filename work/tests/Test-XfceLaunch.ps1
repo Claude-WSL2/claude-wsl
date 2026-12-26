@@ -29,6 +29,7 @@ function Initialize-TrialWindow { }
 function Show-TrialWindow([switch]$Initial) { if ($Initial) { [bool]$test.WindowAfterStart } else { [bool]$test.Window } }
 function Show-TrialMessage([string]$Text, [string]$Title, [string]$Buttons = 'OK') { Note ("$Buttons $Title " + $Text.Replace("`n", ' ')); if ($Buttons -eq 'YesNo') { $test.Answer } else { 'OK' } }
 function Invoke-TrialWsl([string[]]$Arguments) {
+    if ($Arguments -contains '--list' -and $Arguments -notcontains '--running') { return [pscustomobject]@{Code=$(if ($test.Installed) { 0 } else { 1 }); Out=$test.Installed} }
     if ($Arguments -contains '--list') { return [pscustomobject]@{Code=[int]$test.ListExit; Out=$test.Running} }
     if ($Arguments -contains '/usr/bin/mkdir') { Note 'close'; $test.Token = ''; return [pscustomobject]@{Code=0; Out=''} }
     if ($test.Token -and !$test.Window) {
@@ -96,6 +97,7 @@ try {
     Test-Case 'no window: No leaves WSL alone' @{Token=$token; Answer='No'; Run=$null; Running='Claude-WSL'} 1 'Init', 'Run', 'YesNo', 'OK' '没有显示它的窗口'
     Test-Case 'no window: Yes restarts Claude-WSL once' @{Token=$token; Answer='Yes'} 0 'Init', 'Run', 'YesNo', 'Stop', 'Init', 'Run' '没有显示它的窗口'
     Test-Case 'stopping WSL is no failure' @{WindowAfterStart=$true; Run=1; Running='Ubuntu'} 0 'Init', 'Run'
+    Test-Case 'stopping the only distribution is no failure either' @{WindowAfterStart=$true; Run=1; ListExit=1; Installed='Claude-WSL'} 0 'Init', 'Run'
     Test-Case 'a crash with an open window is one' @{WindowAfterStart=$true; Run=74; Running='Claude-WSL'} 1 'Init', 'Run', 'OK' '运行中意外退出'
     $closed = 'Xephyr exited unexpectedly after ready: exit code 1'
     Test-Case 'closing the Xephyr window is quiet' @{WindowAfterStart=$true; Run=74; RunError=$closed; Running='Claude-WSL'} 0 'Init', 'Run'
