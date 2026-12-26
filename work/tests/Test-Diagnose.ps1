@@ -17,7 +17,7 @@ function Save($Path, [string]$Text) {
     [IO.File]::WriteAllText($file, $Text.Replace("`r", ''), $utf8)
 }
 
-function Write-SingleFile([string]$Path) {
+function Write-SingleFile([string]$Path, [switch]$ForTest) {
     $header = @'
 @echo off
 rem Claude-WSL: collect errors and states in one text file, without passwords. Double-click to run.
@@ -32,6 +32,12 @@ exit /b
 #PS1#
 
 '@
+    if ($ForTest) {
+        # Keep the single-file test in its own folder and off the user's desktop.
+        $near = '-Near $env:CLAUDE_WSL_NEAR'
+        if (!$header.Contains($near)) { throw 'Cannot isolate the single-file diagnostic test' }
+        $header = $header.Replace($near, $near + ' -OutputDirectory $env:CLAUDE_WSL_NEAR -NoOpen -NoStart')
+    }
     # cmd.exe needs CRLF and stumbles over a byte order mark.
     [IO.File]::WriteAllText($Path, (($header + [IO.File]::ReadAllText($script)) -replace '\r?\n', "`r`n"), $utf8)
 }
@@ -113,17 +119,15 @@ time="2026-12-25T10:00:07Z" level=error msg="get https://sub.airport.example/api
         $secrets = $secrets | Where-Object { $_ -ne '公司内网VPN' }
 
         Write-Output "`nthe single file, started like a double-click from a folder with spaces"
-        $downloads = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path
         $single = Join-Path $root 'Claude-WSL-诊断.cmd'
-        Write-SingleFile $single
+        Write-SingleFile $single -ForTest
         cmd.exe /d /c "`"$single`" <nul"
-        $file = @(Get-ChildItem -LiteralPath $downloads -Filter 'Claude-WSL-诊断-*.txt')
-        Confirm-That ($file.Count -eq 1) 'one report in the downloads folder'
+        $file = @(Get-ChildItem -LiteralPath $root -Filter 'Claude-WSL-诊断-*.txt')
+        Confirm-That ($file.Count -eq 1) 'one report in the temporary project folder'
         if ($file) {
             $second = [IO.File]::ReadAllText($file[0].FullName)
             Confirm-That $second.Contains('安装 Linux 环境：失败') 'it found the project folder by itself'
             $report += $second
-            Remove-Item -LiteralPath $file[0].FullName
         }
     } else {
         # 3. Stand-ins for Windows. They print private values wherever Windows would.
