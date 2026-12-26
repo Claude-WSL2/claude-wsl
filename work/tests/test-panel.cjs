@@ -701,3 +701,16 @@ test('the page has every element that its script looks up', () => {
   // The policy of the server blocks inline styles and handlers.
   assert.doesNotMatch(html, /<[^>]+\s(?:style|on[a-z]+)="/);
 });
+
+test('the penguin of the page at rest is the logo', () => {
+  const read = name => fs.readFileSync(path.join(project, 'panel', name), 'utf8');
+  const cells = new Map(), wanted = new Map();
+  const fill = (map, x, y, w, h, color) => { for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) map.set(`${x + i},${y + j}`, color); };
+  for (const [, ...v] of read('logo.svg').matchAll(/<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" fill="(#\w+)"/g))
+    fill(wanted, ...v.slice(0, 4).map(n => n / 16), v[4]);
+  const [, frame] = /id="penguin"[^>]*><g><g>(.*?)<\/g>/.exec(read('index.html'));
+  for (const [, color, d] of frame.matchAll(/fill="(#\w+)" d="([^"]+)"/g))
+    for (const [, ...v] of d.matchAll(/M(\d+) (\d+)h(\d+)v(\d+)/g)) fill(cells, ...v.map(Number), color);
+  assert.ok(wanted.size);
+  assert.deepEqual([...cells].sort(), [...wanted].sort());
+});
