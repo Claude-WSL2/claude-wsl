@@ -63,9 +63,9 @@
 
 | 想做什么 | 操作 |
 | --- | --- |
-| 在 Claude Code 里处理 Windows 项目 | 点“导入项目”，选择项目文件夹。导入的是 Linux 副本，修改不会自动写回 Windows |
-| 把项目带回 Windows | 点“导出项目”，将 ZIP 保存到 Windows 的“下载”文件夹 |
-| 把截图或文件交给 Claude Code | 点“粘贴截图或文件”，再到 Claude Code 中粘贴 Linux 路径。也可用[文件粘贴快捷键](#双向复制文件) |
+| 在 Claude Code 里处理 Windows 项目 | 在“导入项目”右侧点“选择”，再选项目文件夹。导入的是 Linux 副本，修改不会自动写回 Windows |
+| 把项目带回 Windows | 在“导出项目”右侧点“导出”，将 ZIP 保存到 Windows 的“下载”文件夹 |
+| 把截图或文件交给 Claude Code | 在“粘贴截图或文件”右侧点“粘贴”，再到 Claude Code 中粘贴 Linux 路径。也可用[文件粘贴快捷键](#双向复制文件) |
 | 使用完整桌面 | 安装 [Xfce 桌面组件](#组件)后点“Xfce 桌面”。参见[桌面与输入](#桌面与输入) |
 | 暂时断开网络 | 点“立即断网”。手动断网后不会自动恢复，点“恢复网络”或启动应用会重新核验出口 |
 | 结束本次使用 | 保存工作后点“全部停止”。这会关闭 Claude-WSL 内的所有程序，包括 tmux 任务 |
@@ -145,7 +145,7 @@ Claude Desktop 使用 Electron 的 `--password-store=basic`，本机保存的登
 
 ### Xfce 桌面和图标
 
-在控制面板点“**Xfce 桌面**”后按需打开应用。要查看下载目录，点“文件与下载”。
+在控制面板点“**Xfce 桌面**”或运行 `.\Claude-WSL.cmd trial`，启动时不会另开命令行窗口。要查看下载目录，点“文件与下载”。保存工作后，点桌面窗口右上角的 **×** 即可退出，桌面内的应用也会关闭。
 
 新窗口按控制面板所在屏幕的可用区域计算大小，默认最大为 1440×900。位置由 WSLg 决定，避免 Windows 强制居中导致鼠标点击错位。已有窗口会保留原布局。如果拔掉显示器后窗口只剩一条边，再点一次“Xfce 桌面”可尝试最大化找回窗口。
 
@@ -158,6 +158,8 @@ Claude Desktop 使用 Electron 的 `--password-store=basic`，本机保存的登
 再次点“Xfce 桌面”会尝试恢复已有窗口。启动期间请稍候。如果窗口一直没有出现，再点一次，启动器会在找不到可用窗口时询问是否重启当前 Xfce 会话。默认保留会话。确认重启会关闭桌面内的应用，未保存的工作可能丢失。其他 WSL 发行版不受影响。
 
 如果桌面意外退出，可在 Windows 的 `outputs/trial-desktop-launch-*.log` 和 Linux 的 `/run/claude-workspace/input-method/trial-desktop/desktop.log` 中查找 `Xephyr exited unexpectedly`。其中 `before ready` 表示启动时失败，`after ready` 表示桌面就绪后中断。该行会记录 Xephyr 的退出码或终止信号。`Run exit code` 是启动器的退出码。
+
+点 **×** 关闭已就绪的桌面时，日志里可能同时出现 `Xephyr exited unexpectedly after ready: exit code 1` 和 `Run exit code 74`。遇到这组记录，启动器会保留日志，不弹错误框。其他原因造成的相同断开也只记录日志。
 
 ### Xfce 中英文输入
 
