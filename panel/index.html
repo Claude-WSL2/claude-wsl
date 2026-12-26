@@ -5,109 +5,165 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Claude-WSL</title>
 <style nonce="__NONCE__">
-:root{color-scheme:light dark;--bg:#f3f5f6;--card:#fff;--ink:#182126;--dim:#5b6a72;--line:#d5dce0;--accent:#1f5f8b;--ok:#19704a;--bad:#a8322a;--wait:#8a5a00}
-@media(prefers-color-scheme:dark){:root{--bg:#12181b;--card:#1b2327;--ink:#e6ecef;--dim:#9aa9b1;--line:#344047;--accent:#7db8e0;--ok:#63c795;--bad:#f08b80;--wait:#e2b256}}
+:root{color-scheme:light dark;--bg:#f4f9fb;--card:#fff;--ink:#1f1e1d;--dim:#475963;--line:#c5dde7;--tile:#d3e8f1;--field:#fff;--edge:#7f97a3;--accent:#1f5f8b;--ok:#19704a;--bad:#a8322a;--wait:#8a5a00;--warn:#f6d5cc;--warn-ink:#8a2a14}
+@media(prefers-color-scheme:dark){:root{--bg:#12181b;--card:#1b262c;--ink:#e9f1f5;--dim:#a3b6c0;--line:#2f424d;--tile:#263842;--field:#1b262c;--edge:#5f7682;--accent:#7db8e0;--ok:#63c795;--bad:#f08b80;--wait:#e2b256;--warn:#4a2a24;--warn-ink:#ffc2b3}}
+/* The weather shows the state of the network: day, overcast or night. */
+body{--sky:#c2d2da;--sky-ink:#1f1e1d;--far:#d3dfe5;--snow:#e6eef2;--sea:#7f9fad;--wave:#9ab5c0;--ice:#fff;--ice2:#a9c0ca;--ice3:#8fa9b5;--ghost:#e6eef2}
+body[data-net=ok]{--sky:#a9d6e8;--far:#c6e4f0;--snow:#ddf0f7;--sea:#5c9fba;--wave:#7db8cf;--ice2:#8cbfd4;--ice3:#6fa9c1;--ghost:#f4f9fb}
+body[data-net=bad]{--sky:#1b2a35;--sky-ink:#fff;--far:#31495a;--snow:#3c586b;--sea:#101c24;--wave:#2a4252;--ice:#c9dce5;--ice2:#6a8fa1;--ice3:#4c6b7c;--ghost:#c9dce5}
 *{box-sizing:border-box}
-body{margin:0;height:100vh;display:grid;grid-template:minmax(0,1fr) auto/184px minmax(0,1fr);background:var(--bg);color:var(--ink);font:15px/1.6 "Segoe UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
-main{overflow:auto;padding:24px 28px 12px}main>*,form>*{max-width:820px}
-nav{grid-row:1/3;display:flex;flex-direction:column;gap:4px;padding:20px 12px;background:var(--card);border-right:1px solid var(--line);overflow:auto}
-nav>button{text-align:left;border-color:transparent;padding:9px 12px}nav>button[aria-current]{background:var(--bg);color:var(--accent);font-weight:600}
-nav footer{margin-top:auto;padding:0 12px;display:grid;gap:6px;justify-items:start}
+body{margin:0;height:100vh;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
+main{overflow:auto}
+nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px 24px;padding:14px 36px 10px;background:var(--sky);color:var(--sky-ink)}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;flex:1}
+.tabs button{background:transparent;color:inherit;font-size:15px}.tabs button[aria-current]{background:#fff;color:#1f1e1d}
+nav footer{display:flex;align-items:center;gap:12px;font-size:14px}
 [data-on]{display:none}[data-page=home] [data-on=home],[data-page=proxy] [data-on=proxy],[data-page=parts] [data-on=parts],[data-page=care] [data-on=care]{display:block}
-#moved{grid-column:1/-1;place-self:center;padding:20px;text-align:center;font-size:17px}
-h1{display:flex;align-items:center;gap:10px;font-size:17px;margin:0 8px 14px;font-weight:600;white-space:nowrap}h1 svg{flex:none}
-h2{font-size:17px;margin:0}
-section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:20px;margin-bottom:16px}
+#moved{place-self:center;padding:20px;text-align:center;font-size:17px}
+h1{font-size:18px;margin:0;font-weight:700;white-space:nowrap}
+h2{font-size:18px;margin:0;line-height:1.4}h3{font-size:15px;font-weight:600;margin:0}
+section{padding:0 36px;margin:24px 0;max-width:1240px}
 p{margin:0}.dim{color:var(--dim);font-size:13.5px}
-#verdict{font-size:26px;font-weight:600;line-height:1.3}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.wait{color:var(--wait)}
-.head{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
-.actions{display:flex;gap:8px;flex-wrap:wrap}
-button{font:inherit;padding:6px 14px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--ink);cursor:pointer}
-button:hover:not(:disabled){border-color:var(--accent)}
+.hero{position:relative;overflow:hidden;max-width:none;margin:0;padding:0 36px;background:var(--sky);color:var(--sky-ink)}
+.scene{position:absolute;left:0;bottom:0;width:2560px;height:400px}
+.day,.night,[data-net=ok] .cloudy,[data-net=bad] .cloudy,[data-net=bad] .whole{display:none}[data-net=ok] .day,[data-net=bad] .night{display:inline}
+.sun{fill:#f2b84b}.moon{fill:#e4f2f8}.star{fill:#8fb4c5}.far{fill:var(--far)}.snow{fill:var(--snow)}.sea{fill:var(--sea)}.wave{fill:var(--wave)}.ice{fill:var(--ice)}.ice2{fill:var(--ice2)}.ice3{fill:var(--ice3)}
+.front{position:relative;display:flex;gap:40px;min-height:330px}
+.penguin{flex:none;align-self:flex-end;width:208px;height:208px;margin:0 42px 58px 0}
+.say{flex:1;min-width:0;padding:32px 0 88px}
+#verdict{font-size:42px;font-weight:700;line-height:1.2}
+#why{max-width:500px;margin-top:8px;font-size:16px;overflow-wrap:anywhere}
+.band{position:sticky;top:0;z-index:1;padding:14px 36px 20px;background:var(--sky);color:var(--sky-ink)}.band h2{font-size:30px;line-height:1.3}
+.card>*{max-width:none}.card{max-width:1168px;margin:24px 36px;padding:18px 22px;background:var(--card);border:2px solid var(--line)}
+.head{display:flex;gap:12px 20px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.head>div:first-child{flex:1 1 260px}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+button{font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:6px 16px;border:0;background:var(--tile);color:var(--ink);cursor:pointer;clip-path:polygon(4px 0,calc(100% - 4px) 0,calc(100% - 4px) 4px,100% 4px,100% calc(100% - 4px),calc(100% - 4px) calc(100% - 4px),calc(100% - 4px) 100%,4px 100%,4px calc(100% - 4px),0 calc(100% - 4px),0 4px,4px 4px)}
+button:hover:not(:disabled){filter:brightness(.93)}
 button:disabled{opacity:.5;cursor:default}
-button.main{background:var(--accent);border-color:var(--accent);color:var(--card);font-weight:600}
-button.danger{color:var(--bad);border-color:currentColor}
-button.small{padding:2px 10px;font-size:13.5px}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 20px;margin:18px 0 0;padding-top:16px;border-top:1px solid var(--line)}
+button.main{background:#f2b84b;color:#1f1e1d;font-weight:700}
+button.stop{background:#1f1e1d;color:#fff}button.stop:hover:not(:disabled){filter:brightness(1.6)}
+button.danger{background:var(--warn);color:var(--warn-ink)}
+button.small{min-height:34px;padding:2px 12px;font-size:13.5px}
+button.link{min-height:32px;padding:0 6px;background:transparent;color:inherit;font-weight:400;text-decoration:underline;text-underline-offset:4px}
+.say button{min-height:48px;padding:6px 22px;font-size:16px}.say button:not(.main,.stop){background:var(--ghost);color:#1f1e1d}
+[data-net=bad] .say button.stop{background:#3c586b}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}button:focus-visible{outline-color:currentColor;outline-offset:-6px}
+.use{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:24px 44px}
+.launch{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.launch button{display:flex;align-items:center;gap:12px;min-height:56px;font-size:15px;text-align:left}
+.launch button.main{grid-column:1/-1;min-height:76px;padding-left:20px;gap:16px;background:#e58a6a;font-size:18px}
+.icon{flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.main .icon{width:28px;height:28px}
+.task{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:7px 0}.task>div:first-child{flex:1 1 200px}.task:has(>button[hidden]){display:none}
+[data-on=care] .task{max-width:900px;padding:18px 0;border-bottom:2px solid var(--line)}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 20px;margin:12px 0 0}
 dt{color:var(--dim)}dd{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-.node{border-top:1px solid var(--line);padding:16px 0 4px;margin-top:16px}
-.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-top:12px}
+.foot{padding-bottom:4px}.foot details:not([hidden]){border-top:2px solid var(--line);margin:0;padding-top:12px}
+.split{display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px 36px;max-width:960px;padding-bottom:26px;border-bottom:2px solid var(--line)}section:has(+.band) .split{border:0}.split h3{font-size:18px;font-weight:700}
+.split>div>.gap:first-child,.split>div>div:first-child>.gap:first-child{margin-top:0}
+.node{border-top:2px solid var(--line);padding:16px 0 4px;margin-top:16px}
+.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-top:14px}
 label{display:block;grid-column:span 2;font-size:13.5px;color:var(--dim)}
 label.wide{grid-column:span 3}label.full{grid-column:1/-1}
-input,select,textarea{display:block;width:100%;margin-top:3px;padding:7px 9px;font:inherit;font-size:15px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px}
+input,select,textarea{display:block;width:100%;min-height:42px;margin-top:4px;padding:7px 11px;font:inherit;font-size:15px;color:var(--ink);background:var(--field);border:2px solid var(--edge);border-radius:0}
+input[type=checkbox],input[type=radio]{width:18px;height:18px;min-height:0;margin:3px 0 0;flex:none;accent-color:var(--accent)}
+::placeholder{color:var(--dim);opacity:1}
 textarea{font:13px/1.5 Consolas,monospace;min-height:92px;resize:vertical}
-details{margin:12px 0}summary{cursor:pointer;color:var(--dim);font-size:13.5px}
-#message{margin:12px 28px 16px;max-width:820px;padding:12px 16px;background:var(--card);border:1px solid currentColor;border-radius:8px;overflow-wrap:anywhere}#message:empty{display:none}
+details{margin:12px 0}summary{cursor:pointer;color:var(--dim);font-size:13.5px}details p{margin-top:8px}
+#message{margin:12px 36px 16px;max-width:1168px;padding:12px 16px;background:var(--card);border:2px solid currentColor;overflow-wrap:anywhere}#message:empty{display:none}
 #steps{list-style:none;margin:12px 0 0;padding:0}#steps li{padding:3px 0;white-space:pre-wrap;overflow-wrap:anywhere}
-.launch{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:14px}
-.part{display:flex;gap:10px;padding:12px 0;border-top:1px solid var(--line);color:var(--ink);font-size:15px;cursor:pointer}
-.part:first-child{border-top:0}
-.part input{width:18px;height:18px;margin:3px 0 0;flex:none}
-.part small{display:block;color:var(--dim);font-size:13.5px}
-progress{width:100%;height:8px;margin-top:12px;accent-color:var(--accent)}
+.part{display:flex;gap:12px;max-width:900px;margin-bottom:10px;padding:14px 18px;background:var(--card);border:2px solid var(--line);color:var(--ink);font-size:15px;font-weight:600;cursor:pointer}
+.part:has(:checked){background:var(--tile);border-color:var(--tile)}
+.part small,.check small{display:block;color:var(--dim);font-size:13.5px;font-weight:400}
+#envList .part{max-width:none;margin:10px 0 0;font-weight:400}
+progress{width:100%;height:10px;margin-top:12px;accent-color:var(--accent)}
 pre{font:12.5px/1.5 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;margin:8px 0 0}
-dialog{max-width:520px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:22px}
+dialog{max-width:540px;border:4px solid var(--ink);background:var(--card);color:var(--ink);padding:22px}
 dialog::backdrop{background:#0008}dialog p{margin:10px 0}
-.check{display:flex;gap:10px;color:var(--ink);font-size:15px;margin:14px 0}.check input{width:18px;height:18px;margin:3px 0 0;flex:none}
-.row{display:flex;gap:10px;align-items:end}.row label{flex:1}.row button{height:40px;white-space:nowrap}
-.check small{display:block;color:var(--dim);font-size:13.5px}
-.end{justify-content:flex-end}.gap{margin-top:14px}
+.check{display:flex;gap:10px;color:var(--ink);font-size:15px;margin:14px 0}
+.kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}.kinds .check{margin:0;padding:12px 14px;border:2px solid var(--line);font-weight:600}.kinds .check:has(:checked){border-color:var(--ink);background:var(--card)}
+.row{display:flex;gap:10px;align-items:end}.row label{flex:1}.row button{height:42px;white-space:nowrap}
+.end{justify-content:flex-end}.gap{margin-top:14px}.note{margin-top:8px}
 [hidden]{display:none!important}
-@media(max-width:600px){body{display:block;height:auto}nav{flex-flow:row wrap;padding:8px}nav h1,nav footer{display:none}main{padding:16px}#message{position:sticky;bottom:12px;margin:0 16px}label,label.wide{grid-column:1/-1}}
+@media(max-height:560px){.front{min-height:250px;gap:24px}.penguin{width:160px;height:160px;margin-right:20px}.say{padding-top:18px}#verdict{font-size:32px}}
+@media(max-width:760px){#version{display:none}nav{gap:6px 16px}.tabs button{padding:6px 12px}section{padding:0 24px}.hero,.band,nav{padding-left:24px;padding-right:24px}.card,#message{margin-left:24px;margin-right:24px}.front{gap:20px}.penguin{margin-right:20px}#verdict{font-size:34px}.split{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.front{display:block}.penguin{display:none}.scene{opacity:.35}.front{min-height:0}.launch{grid-template-columns:1fr}label,label.wide{grid-column:1/-1}}
 </style>
 </head>
 <body>
 <p id="moved" hidden>Claude-WSL 现在有自己的窗口了，请在新窗口里操作。<br>这个网页可以关掉。</p>
+<svg hidden><symbol id="i-code" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM7 9l3 3-3 3M12 15h5"/></symbol><symbol id="i-desktop" viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4z"/></symbol><symbol id="i-browser" viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></symbol><symbol id="i-files" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol><symbol id="i-trial" viewBox="0 0 24 24"><path d="M3 4h18v12H3zM9 20h6M12 16v4"/></symbol></svg>
 <nav id="nav">
-  <h1><svg aria-hidden="true" width="32" height="32" viewBox="0 0 256 256"><g shape-rendering="crispEdges"><rect x="64" y="0" width="128" height="16" fill="#FFFFFF"></rect><rect x="48" y="16" width="32" height="16" fill="#FFFFFF"></rect><rect x="80" y="16" width="96" height="16" fill="#1F1E1D"></rect><rect x="176" y="16" width="32" height="16" fill="#FFFFFF"></rect><rect x="32" y="32" width="32" height="16" fill="#FFFFFF"></rect><rect x="64" y="32" width="128" height="16" fill="#1F1E1D"></rect><rect x="192" y="32" width="32" height="16" fill="#FFFFFF"></rect><rect x="32" y="48" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="48" width="32" height="16" fill="#1F1E1D"></rect><rect x="80" y="48" width="16" height="16" fill="#FAF9F5"></rect><rect x="96" y="48" width="64" height="16" fill="#1F1E1D"></rect><rect x="160" y="48" width="16" height="16" fill="#FAF9F5"></rect><rect x="176" y="48" width="32" height="16" fill="#1F1E1D"></rect><rect x="208" y="48" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="64" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="64" width="64" height="16" fill="#1F1E1D"></rect><rect x="112" y="64" width="32" height="16" fill="#F2B84B"></rect><rect x="144" y="64" width="64" height="16" fill="#1F1E1D"></rect><rect x="208" y="64" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="80" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="80" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="80" width="48" height="16" fill="#D97757"></rect><rect x="112" y="80" width="32" height="16" fill="#F2B84B"></rect><rect x="144" y="80" width="48" height="16" fill="#D97757"></rect><rect x="192" y="80" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="80" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="96" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="96" width="16" height="16" fill="#D97757"></rect><rect x="80" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="96" y="96" width="64" height="16" fill="#D97757"></rect><rect x="160" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="176" y="96" width="16" height="16" fill="#D97757"></rect><rect x="192" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="96" width="16" height="16" fill="#FFFFFF"></rect><rect x="16" y="112" width="32" height="16" fill="#FFFFFF"></rect><rect x="48" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="112" width="16" height="16" fill="#D97757"></rect><rect x="80" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="96" y="112" width="64" height="16" fill="#D97757"></rect><rect x="160" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="176" y="112" width="16" height="16" fill="#D97757"></rect><rect x="192" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="112" width="32" height="16" fill="#FFFFFF"></rect><rect x="0" y="128" width="32" height="16" fill="#FFFFFF"></rect><rect x="32" y="128" width="32" height="16" fill="#1F1E1D"></rect><rect x="64" y="128" width="128" height="16" fill="#D97757"></rect><rect x="192" y="128" width="32" height="16" fill="#1F1E1D"></rect><rect x="224" y="128" width="32" height="16" fill="#FFFFFF"></rect><rect x="0" y="144" width="16" height="16" fill="#FFFFFF"></rect><rect x="16" y="144" width="64" height="16" fill="#1F1E1D"></rect><rect x="80" y="144" width="96" height="16" fill="#FAF9F5"></rect><rect x="176" y="144" width="64" height="16" fill="#1F1E1D"></rect><rect x="240" y="144" width="16" height="16" fill="#FFFFFF"></rect><rect x="0" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="16" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="32" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="160" width="128" height="16" fill="#FAF9F5"></rect><rect x="192" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="224" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="240" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="0" y="176" width="48" height="16" fill="#FFFFFF"></rect><rect x="48" y="176" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="176" width="128" height="16" fill="#FAF9F5"></rect><rect x="192" y="176" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="176" width="48" height="16" fill="#FFFFFF"></rect><rect x="32" y="192" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="192" width="32" height="16" fill="#1F1E1D"></rect><rect x="80" y="192" width="96" height="16" fill="#FAF9F5"></rect><rect x="176" y="192" width="32" height="16" fill="#1F1E1D"></rect><rect x="208" y="192" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="208" width="48" height="16" fill="#FFFFFF"></rect><rect x="80" y="208" width="32" height="16" fill="#D97757"></rect><rect x="112" y="208" width="32" height="16" fill="#FFFFFF"></rect><rect x="144" y="208" width="32" height="16" fill="#D97757"></rect><rect x="176" y="208" width="48" height="16" fill="#FFFFFF"></rect><rect x="64" y="224" width="128" height="16" fill="#FFFFFF"></rect></g></svg>Claude-WSL</h1>
-  <button type="button" value="home">状态</button>
-  <button type="button" value="proxy">代理设置</button>
-  <button type="button" value="parts">安装内容</button>
-  <button type="button" value="care">维护</button>
-  <footer><span id="version" class="dim"></span><button type="button" class="small" id="check">检查更新</button></footer>
+  <h1>Claude-WSL</h1>
+  <div class="tabs">
+    <button type="button" value="home">状态</button>
+    <button type="button" value="proxy">代理设置</button>
+    <button type="button" value="parts">安装内容</button>
+    <button type="button" value="care">维护</button>
+  </div>
+  <footer><span id="version"></span><button type="button" class="link" id="check">检查更新</button></footer>
 </nav>
 <main id="main" data-page="home">
 
-<section data-on="home" id="news" hidden>
+<section data-on="home" class="hero" aria-labelledby="verdict">
+  <svg class="scene" aria-hidden="true" viewBox="0 0 320 50" shape-rendering="crispEdges"><g class="day"><path class="sun" d="M112 13h8v8h-8zM111 14h10v6h-10z"/><path class="snow" d="M86 11h12v2h-12zM89 10h6v1h-6zM150 14h14v2h-14zM154 13h7v1h-7z"/></g><g class="cloudy"><path class="snow" d="M84 11h16v2h-16zM88 10h8v1h-8zM104 15h20v2h-20zM109 14h10v1h-10zM150 12h18v2h-18zM196 16h14v2h-14z"/></g><g class="night"><path class="star" d="M8 14h1v1h-1zM22 11h1v1h-1zM34 12h1v1h-1zM52 10h1v1h-1zM68 9h1v1h-1zM80 11h1v1h-1zM97 15h1v1h-1zM110 11h1v1h-1zM121 17h1v1h-1zM104 22h1v1h-1zM140 13h1v1h-1zM158 18h1v1h-1zM175 11h1v1h-1zM192 15h1v1h-1zM210 12h1v1h-1zM232 17h1v1h-1zM255 11h1v1h-1z"/><path class="moon" d="M112 14h6v6h-6zM111 15h8v4h-8z"/></g><path class="far" d="M-4 41h22v1h-22zM-3 40h20v1h-20zM-2 39h18v1h-18zM-1 38h16v1h-16zM0 37h14v1h-14zM2 36h10v1h-10zM74 41h30v1h-30zM76 40h26v1h-26zM78 39h22v1h-22zM80 38h18v1h-18zM82 37h14v1h-14zM100 41h34v1h-34zM101 40h32v1h-32zM103 39h28v1h-28zM105 38h24v1h-24zM106 37h22v1h-22zM108 36h18v1h-18zM150 41h30v1h-30zM151 40h28v1h-28zM153 39h24v1h-24zM155 38h20v1h-20zM157 37h16v1h-16zM196 41h36v1h-36zM197 40h34v1h-34zM199 39h30v1h-30zM200 38h28v1h-28zM202 37h24v1h-24zM204 36h20v1h-20zM205 35h18v1h-18zM250 41h28v1h-28zM252 40h24v1h-24zM254 39h20v1h-20zM256 38h16v1h-16zM258 37h12v1h-12zM288 41h34v1h-34zM289 40h32v1h-32zM291 39h28v1h-28zM293 38h24v1h-24zM295 37h20v1h-20zM297 36h16v1h-16z"/><path class="snow" d="M3 35h8v1h-8zM4 34h6v1h-6zM5 33h4v1h-4zM84 36h10v1h-10zM86 35h6v1h-6zM110 35h14v1h-14zM111 34h12v1h-12zM113 33h8v1h-8zM115 32h4v1h-4zM159 36h12v1h-12zM161 35h8v1h-8zM163 34h4v1h-4zM207 34h14v1h-14zM209 33h10v1h-10zM210 32h8v1h-8zM212 31h4v1h-4zM260 36h8v1h-8zM262 35h4v1h-4zM299 35h12v1h-12zM301 34h8v1h-8zM303 33h4v1h-4z"/><path class="sea" d="M0 42h320v8h-320z"/><path class="wave" d="M50 44h8v1h-8zM70 46h12v1h-12zM92 44h10v1h-10zM112 47h9v1h-9zM60 48h7v1h-7zM100 48h5v1h-5zM140 45h12v1h-12zM170 47h9v1h-9zM205 44h10v1h-10zM240 46h12v1h-12z"/><g class="whole"><path class="ice" d="M0 41h46v3h-46z"/><path class="ice2" d="M0 44h45v2h-45z"/><path class="ice3" d="M0 46h40v1h-40z"/></g><g class="night"><path class="ice" d="M0 41h31v3h-31zM35 42h9v2h-9z"/><path class="ice2" d="M0 44h30v2h-30zM36 44h7v2h-7z"/><path class="ice3" d="M0 46h27v1h-27z"/></g></svg>
+  <div class="front">
+    <svg class="penguin" aria-hidden="true" viewBox="0 0 256 256"><g shape-rendering="crispEdges"><rect x="64" y="0" width="128" height="16" fill="#FFFFFF"></rect><rect x="48" y="16" width="32" height="16" fill="#FFFFFF"></rect><rect x="80" y="16" width="96" height="16" fill="#1F1E1D"></rect><rect x="176" y="16" width="32" height="16" fill="#FFFFFF"></rect><rect x="32" y="32" width="32" height="16" fill="#FFFFFF"></rect><rect x="64" y="32" width="128" height="16" fill="#1F1E1D"></rect><rect x="192" y="32" width="32" height="16" fill="#FFFFFF"></rect><rect x="32" y="48" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="48" width="32" height="16" fill="#1F1E1D"></rect><rect x="80" y="48" width="16" height="16" fill="#FAF9F5"></rect><rect x="96" y="48" width="64" height="16" fill="#1F1E1D"></rect><rect x="160" y="48" width="16" height="16" fill="#FAF9F5"></rect><rect x="176" y="48" width="32" height="16" fill="#1F1E1D"></rect><rect x="208" y="48" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="64" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="64" width="64" height="16" fill="#1F1E1D"></rect><rect x="112" y="64" width="32" height="16" fill="#F2B84B"></rect><rect x="144" y="64" width="64" height="16" fill="#1F1E1D"></rect><rect x="208" y="64" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="80" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="80" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="80" width="48" height="16" fill="#D97757"></rect><rect x="112" y="80" width="32" height="16" fill="#F2B84B"></rect><rect x="144" y="80" width="48" height="16" fill="#D97757"></rect><rect x="192" y="80" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="80" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="96" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="96" width="16" height="16" fill="#D97757"></rect><rect x="80" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="96" y="96" width="64" height="16" fill="#D97757"></rect><rect x="160" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="176" y="96" width="16" height="16" fill="#D97757"></rect><rect x="192" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="96" width="16" height="16" fill="#FFFFFF"></rect><rect x="16" y="112" width="32" height="16" fill="#FFFFFF"></rect><rect x="48" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="112" width="16" height="16" fill="#D97757"></rect><rect x="80" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="96" y="112" width="64" height="16" fill="#D97757"></rect><rect x="160" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="176" y="112" width="16" height="16" fill="#D97757"></rect><rect x="192" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="112" width="32" height="16" fill="#FFFFFF"></rect><rect x="0" y="128" width="32" height="16" fill="#FFFFFF"></rect><rect x="32" y="128" width="32" height="16" fill="#1F1E1D"></rect><rect x="64" y="128" width="128" height="16" fill="#D97757"></rect><rect x="192" y="128" width="32" height="16" fill="#1F1E1D"></rect><rect x="224" y="128" width="32" height="16" fill="#FFFFFF"></rect><rect x="0" y="144" width="16" height="16" fill="#FFFFFF"></rect><rect x="16" y="144" width="64" height="16" fill="#1F1E1D"></rect><rect x="80" y="144" width="96" height="16" fill="#FAF9F5"></rect><rect x="176" y="144" width="64" height="16" fill="#1F1E1D"></rect><rect x="240" y="144" width="16" height="16" fill="#FFFFFF"></rect><rect x="0" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="16" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="32" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="160" width="128" height="16" fill="#FAF9F5"></rect><rect x="192" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="224" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="240" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="0" y="176" width="48" height="16" fill="#FFFFFF"></rect><rect x="48" y="176" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="176" width="128" height="16" fill="#FAF9F5"></rect><rect x="192" y="176" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="176" width="48" height="16" fill="#FFFFFF"></rect><rect x="32" y="192" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="192" width="32" height="16" fill="#1F1E1D"></rect><rect x="80" y="192" width="96" height="16" fill="#FAF9F5"></rect><rect x="176" y="192" width="32" height="16" fill="#1F1E1D"></rect><rect x="208" y="192" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="208" width="48" height="16" fill="#FFFFFF"></rect><rect x="80" y="208" width="32" height="16" fill="#D97757"></rect><rect x="112" y="208" width="32" height="16" fill="#1F1E1D"></rect><rect x="144" y="208" width="32" height="16" fill="#D97757"></rect><rect x="176" y="208" width="48" height="16" fill="#FFFFFF"></rect><rect x="64" y="224" width="128" height="16" fill="#FFFFFF"></rect></g></svg>
+    <div class="say">
+      <div aria-live="polite"><p id="verdict">正在读取状态…</p><p id="why"></p></div>
+      <div class="actions gap" id="netActions" hidden>
+        <button type="button" id="start" class="main">恢复网络</button>
+        <button type="button" id="close" class="stop">立即断网</button>
+        <button type="button" id="stop">全部停止</button>
+      </div>
+      <div class="actions gap" id="beginRow" hidden><button type="button" class="main" id="begin"></button></div>
+    </div>
+  </div>
+</section>
+
+<section data-on="home" class="card" id="news" hidden>
   <div class="head"><div><p id="newsText"></p><p class="dim" id="newsHint"></p></div><button type="button" class="main" id="newsGo"></button></div>
 </section>
 
-<section data-on="home" id="old" hidden>
+<section data-on="home" class="card" id="old" hidden>
   <div class="head"><div><p>找到了以前用的 Claude-WSL</p><p class="dim" id="oldText"></p></div><div class="actions"><button type="button" class="main" id="adopt">沿用旧版设置</button><button type="button" id="dropFirst">卸载旧版…</button></div></div>
 </section>
 
-<section data-on="home" aria-labelledby="verdict">
-  <div class="head">
-    <div aria-live="polite"><p id="verdict">正在读取状态…</p><p id="why" class="dim"></p></div>
-    <div class="actions" id="netActions" hidden>
-      <button id="start">恢复网络</button>
-      <button id="close" class="danger">立即断网</button>
-      <button id="stop">全部停止</button>
-    </div>
-  </div>
-  <div class="actions gap" id="beginRow" hidden><button type="button" class="main" id="begin"></button></div>
-  <div id="launch" class="launch" hidden></div>
-<p id="xfceStatus" class="dim" role="status" hidden></p>
-<p id="importHint" class="dim" hidden>在 Xfce 中直接粘贴截图可得到图片。用面板导入截图或文件会保存到 ~/Downloads/Imports，并尝试复制 Linux 路径。导入项目则保存在 ~/projects。</p>
-  <p class="dim" id="pasteHint" hidden>文件粘贴试用：在资源管理器复制文件或文件夹，切到 Linux 窗口按 Ctrl+V，终端按 Ctrl+Shift+V。剪切会在校验成功后由资源管理器移除原件。</p>
-  <details id="factsBox" hidden><summary>检测详情</summary><dl id="facts"></dl></details>
-</section>
-
-<section data-on="home" id="job" hidden aria-live="polite">
+<section data-on="home" class="card" id="job" hidden aria-live="polite">
   <h2 id="jobTitle"></h2><ul id="steps"></ul>
   <progress id="bar" max="100" hidden aria-label="下载进度"></progress>
   <p id="now" class="dim"></p>
   <details id="logBox" hidden><summary>查看详细记录</summary><pre id="log"></pre></details>
 </section>
 
-<section data-on="home" id="env" hidden><h2>先准备好这台电脑</h2><div id="envList"></div></section>
+<section data-on="home" class="card" id="env" hidden><h2>先准备好这台电脑</h2><div id="envList"></div></section>
+
+<section data-on="home" id="use" hidden>
+  <div class="use">
+    <div>
+      <h2>打开</h2>
+      <div id="launch" class="launch"></div>
+      <p id="xfceStatus" class="dim gap" role="status" hidden></p>
+    </div>
+    <div>
+      <h2>搬运文件</h2>
+      <div id="move"></div>
+      <details><summary>粘贴和导入说明</summary>
+        <p id="importHint" class="dim" hidden>在 Xfce 中直接粘贴截图可得到图片。用面板导入截图或文件会保存到 ~/Downloads/Imports，并尝试复制 Linux 路径。导入项目则保存在 ~/projects。</p>
+        <p class="dim">文件粘贴试用：在资源管理器复制文件或文件夹，切到 Linux 窗口按 Ctrl+V，终端按 Ctrl+Shift+V。剪切会在校验成功后由资源管理器移除原件。</p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<section data-on="home" class="foot"><details id="factsBox" hidden><summary>检测详情</summary><dl id="facts"></dl></details></section>
 
 <form id="form" novalidate>
-<section data-on="proxy">
-  <h2>代理订阅</h2>
-  <p class="dim">和 Clash Verge 里用的是同一种订阅链接，在机场网站上复制。</p>
+<header data-on="proxy" class="band"><div class="head"><div><h2>代理设置</h2><p id="route"></p></div><div id="proxyActions" hidden><button class="main" id="apply">保存并应用</button></div></div></header>
+<section data-on="proxy"><div class="split">
+  <div><h3>代理订阅</h3><p class="dim">和 Clash Verge 里用的是同一种订阅链接，在机场网站上复制。</p></div>
+  <div>
   <div id="subEdit">
     <div class="row gap"><label>订阅链接<input id="subUrl" autocomplete="off" spellcheck="false" placeholder="https://"></label><button type="button" id="subLoad">读取订阅</button></div>
     <p class="dim gap">在 Clash Verge 里自己加过策略组或脚本？订阅链接里没有这些内容，请直接导入配置：</p>
@@ -122,29 +178,36 @@ dialog::backdrop{background:#0008}dialog p{margin:10px 0}
     <div id="nodes"></div>
     <div class="actions gap"><button type="button" id="add">添加节点</button></div>
   </details>
-</section>
-<section data-on="proxy">
-  <h2>固定 IP（最终出口）</h2>
-  <p class="dim" id="route"></p>
+  </div>
+</div></section>
+<section data-on="proxy"><div class="split">
+  <div><h3>固定 IP</h3><p class="dim">Claude 最后从这里连到网站。</p></div>
+  <div>
+  <div class="kinds">
   <label class="check"><input type="radio" name="exitKind" value="proxy" checked><span>我单独买了固定 IP 代理<small>例如静态住宅 IP，供应商会给地址、端口、用户名和密码。</small></span></label>
   <label class="check"><input type="radio" name="exitKind" value="subscription"><span>订阅里的节点或策略组就是固定 IP<small>例如自己的 VPS。选策略组时，组里所有线路都要从同一个 IP 出去，某条线路断了会自动换下一条。</small></span></label>
+  </div>
   <div class="grid" id="exitProxy">
     <label class="full">快速填写：粘贴供应商给的整串信息，会自动拆开<input id="paste" autocomplete="off" spellcheck="false" placeholder="例如 203.0.113.8:1080:用户名:密码"></label>
-    <label class="wide">代理地址（IP）<input name="xServer" inputmode="decimal" autocomplete="off"></label>
-    <label class="wide">端口<input name="xPort" inputmode="numeric" autocomplete="off"></label>
+    <label>代理地址（IP）<input name="xServer" inputmode="decimal" autocomplete="off"></label>
+    <label>端口<input name="xPort" inputmode="numeric" autocomplete="off"></label>
+    <label>类型<select name="xType"><option value="socks5">SOCKS5</option><option value="http">HTTP</option></select></label>
     <label class="wide">用户名（没有则留空）<input name="xUser" autocomplete="off"></label>
     <label class="wide">密码<input name="xPass" type="password" autocomplete="new-password"></label>
-    <label class="wide">类型<select name="xType"><option value="socks5">SOCKS5</option><option value="http">HTTP</option></select></label>
   </div>
   <label class="gap" id="exitNodeRow" hidden>固定 IP 节点或策略组<select id="exitNode"></select></label>
-  <label class="gap">最终出口 IP（网站看到的地址）<input name="egress" inputmode="decimal" autocomplete="off"></label>
-  <p class="dim">单独买的固定 IP，通常就是上面填的代理地址。每 5 秒核对一次，实际出口与这里不一致会立即断网。</p>
-  <div class="actions gap" id="proxyActions" hidden><button class="main" id="apply">保存并应用</button></div>
+  </div>
+</div></section>
+<section data-on="proxy"><div class="split">
+  <div><h3>最终出口 IP</h3><p class="dim">用来核对网络是否走对。</p></div>
+  <div>
+  <label>最终出口 IP（网站看到的地址）<input name="egress" inputmode="decimal" autocomplete="off"></label>
+  <p class="dim note">单独买的固定 IP，通常就是上面填的代理地址。每 5 秒核对一次，实际出口与这里不一致会立即断网。</p>
   <div class="actions gap" id="nextRow" hidden><button type="button" class="main" id="next">下一步：选择安装内容</button></div>
-</section>
+  </div>
+</div></section>
+<header data-on="parts" class="band"><h2>安装内容</h2><p id="partsHint"></p></header>
 <section data-on="parts">
-  <h2>安装内容</h2>
-  <p class="dim" id="partsHint"></p>
   <div id="parts"></div>
   <div class="actions gap">
     <button type="button" class="main" id="install" hidden>开始安装</button>
@@ -153,16 +216,13 @@ dialog::backdrop{background:#0008}dialog p{margin:10px 0}
     <button type="button" id="shortcut">创建桌面快捷方式</button>
   </div>
 </section>
+<header data-on="care" class="band"><h2>维护</h2><p>出错时先生成诊断报告，再把报告发给帮你的人。</p></header>
 <section data-on="care">
-  <h2>维护</h2>
-  <p class="dim">出错时点“生成诊断报告”。报告保存在“下载”文件夹，密码、订阅链接和公网 IP 会自动去掉，不会上传。</p>
-  <div class="actions gap">
-    <button type="button" id="diagnose">生成诊断报告</button>
-    <button type="button" id="updateApps" hidden>更新应用和系统补丁</button>
-    <button type="button" id="drop">卸载旧版…</button>
-    <button type="button" id="reinstall" class="danger" hidden>删除并重新安装…</button>
-    <button type="button" id="uninstall" class="danger" hidden>卸载…</button>
-  </div>
+  <div class="task"><div><h3>诊断报告</h3><p class="dim">保存在“下载”文件夹，密码、订阅链接和公网 IP 会自动去掉，不会上传。</p></div><button type="button" id="diagnose">生成诊断报告</button></div>
+  <div class="task"><div><h3>应用和系统补丁</h3><p class="dim">更新 Ubuntu 安全补丁、Node.js、Firefox 和 Claude Desktop。请先保存工作。</p></div><button type="button" id="updateApps" hidden>更新应用和系统补丁</button></div>
+  <div class="task"><div><h3>旧版 Claude-WSL</h3><p class="dim">移除以前解压在其他文件夹里的旧版程序。</p></div><button type="button" id="drop">卸载旧版…</button></div>
+  <div class="task"><div><h3>重新安装</h3><p class="dim">先备份项目、登录状态、Git 和 SSH 设置，其他文件会永久丢失。</p></div><button type="button" id="reinstall" class="danger" hidden>删除并重新安装…</button></div>
+  <div class="task"><div><h3>卸载 Claude-WSL</h3><p class="dim">删除 Linux 环境、代理设置、防火墙规则和桌面快捷方式。</p></div><button type="button" id="uninstall" class="danger" hidden>卸载…</button></div>
 </section>
 </form>
 
@@ -259,7 +319,8 @@ function say(text, kind = '') {
   clearTimeout(hide);
   if (kind === 'ok') hide = setTimeout(() => say(''), 6000);
 }
-function verdict(text, kind, why = '') { $('verdict').textContent = text; $('verdict').className = kind; $('why').textContent = why; }
+// The kind also sets the weather of the scene and of the header on every page.
+function verdict(text, kind, why = '') { $('verdict').textContent = text; document.body.dataset.net = kind; $('why').textContent = why; }
 function probeText(p) { return new URL(p.endpoint).hostname + '：' + (p.ip || '无响应') + (p.ok ? '' : '（不符）'); }
 
 function showStatus(s) {
@@ -350,11 +411,13 @@ function buttons(s = last) {
   $('updateApps').disabled = $('uninstall').disabled = $('adopt').disabled = $('dropFirst').disabled = $('drop').disabled = locked || !env;
   $('newsGo').disabled = $('check').disabled = locked;
   $('subLoad').disabled = $('verge').disabled = $('pick').disabled = $('subUpdate').disabled = locked;
-  $('launch').hidden = !usable;
+  $('use').hidden = !usable;
+  // Closing by hand also stops an automatic recovery, so only a network that was closed by hand hides it.
+  $('start').hidden = Boolean(s?.protected);
+  $('close').hidden = s?.distro !== 'running' || s.guard?.reason === 'manual_close';
   $('importHint').hidden = !usable || !env?.installed?.includes('desktop');
   $('xfceStatus').hidden = !usable || !env?.installed?.includes('desktop');
-  $('pasteHint').hidden = !usable;
-  for (const b of $('launch').children) b.disabled = locked;
+  for (const b of $('use').querySelectorAll('button')) b.disabled = locked;
 }
 
 // ---- subscription. id: what this window loaded, or the saved one. version: of the nodes. sub: { id, version, host, saved, refreshable, nodes, groups }
@@ -431,9 +494,20 @@ const unknown = () => Boolean(env) && env.distro !== 'missing' && !env.installed
 const REPAIR = { 'WSL 2': ['wsl', '自动安装 WSL'], 'WSL 网络模式': ['nat', '改为 NAT 模式'] };
 const LAUNCH = [
   ['code', '启动 Claude Code', 'core', 'main'], ['desktop', 'Claude Desktop', 'gui'], ['browser', '浏览器', 'gui'], ['files', '文件管理器', 'gui'],
-  ['trial', 'Xfce 桌面', 'desktop'], ['import-project', '导入项目', 'core'], ['import-files', '导入文件', 'core'], ['import-folder', '导入文件夹', 'core'],
-  ['paste', '粘贴截图或文件', 'core'], ['export', '导出项目', 'core'],
+  ['trial', 'Xfce 桌面', 'desktop'],
 ];
+// Title, hint, then the buttons: action, text, and a full name for screen readers.
+const MOVE = [
+  ['导入项目', '把 Windows 里的项目复制到 ~/projects', ['import-project', '选择', '导入项目']],
+  ['导入文件或文件夹', '保存到 ~/Downloads/Imports', ['import-files', '文件', '导入文件'], ['import-folder', '文件夹', '导入文件夹']],
+  ['粘贴截图或文件', '把剪贴板内容交给 Claude Code', ['paste', '粘贴', '粘贴截图或文件']],
+  ['导出项目', '打包成 ZIP，存到 Windows 的“下载”', ['export', '导出', '导出项目']],
+];
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  svg.setAttribute('class', 'icon'); svg.setAttribute('aria-hidden', 'true'); use.setAttribute('href', '#i-' + name); svg.append(use);
+  return svg;
+}
 function button(text, kind, action) {
   const b = document.createElement('button');
   b.type = 'button'; b.textContent = text; b.className = kind; b.onclick = action;
@@ -469,6 +543,17 @@ async function watchXfce() {
     if (!opening || state.session === 'unknown' || (state.session === 'ready' && state.clipboard !== 'waiting')) return;
   }
 }
+async function launch(name) {
+  if (name === 'trial') {
+    const center = [Math.round(window.screenX + window.outerWidth / 2), Math.round(window.screenY + window.outerHeight / 2)];
+    if ((await act('open', { name, center }))?.ok) {
+      $('xfceStatus').textContent = 'Xfce · 正在查找窗口或检查网络…';
+      watchXfce();
+    }
+    return;
+  }
+  if ((await act('open', { name }))?.ok) say(name === 'paste' || name === 'export' ? '请看弹出的窗口。' : name.startsWith('import') ? '请在弹出的窗口中选择。导入后的位置会显示在黑色窗口里，看完按任意键关闭。' : '正在打开，第一次可能需要半分钟。', 'ok');
+}
 async function loadEnvironment() {
   try { env = await api('environment'); } catch (e) { return say(e.message, 'bad'); }
   showXfce(env.xfce);
@@ -498,17 +583,18 @@ async function loadEnvironment() {
     box.onchange = () => follow(c.name, box.checked);
     return label;
   }));
-  $('launch').replaceChildren(...LAUNCH.filter(l => !have ? l[2] === 'core' : have.includes(l[2])).map(([name, text, , kind]) => button(text, kind || '', async () => {
-    if (name === 'trial') {
-      const center = [Math.round(window.screenX + window.outerWidth / 2), Math.round(window.screenY + window.outerHeight / 2)];
-      if ((await act('open', { name, center }))?.ok) {
-        $('xfceStatus').textContent = 'Xfce · 正在查找窗口或检查网络…';
-        watchXfce();
-      }
-      return;
-    }
-    if ((await act('open', { name }))?.ok) say(name === 'paste' || name === 'export' ? '请看弹出的窗口。' : name.startsWith('import') ? '请在弹出的窗口中选择。导入后的位置会显示在黑色窗口里，看完按任意键关闭。' : '正在打开，第一次可能需要半分钟。', 'ok');
-  })));
+  $('launch').replaceChildren(...LAUNCH.filter(l => !have ? l[2] === 'core' : have.includes(l[2])).map(([name, text, , kind]) => {
+    const b = button(text, kind || '', () => launch(name));
+    b.prepend(icon(name));
+    return b;
+  }));
+  $('move').replaceChildren(...MOVE.map(([title, hint, ...actions]) => {
+    const row = document.createElement('div'), text = document.createElement('div'), h = document.createElement('h3'), p = document.createElement('p'), group = document.createElement('div');
+    row.className = 'task'; p.className = 'dim'; group.className = 'actions'; h.textContent = title; p.textContent = hint;
+    group.append(...actions.map(([name, label, full]) => { const b = button(label, '', () => launch(name)); b.setAttribute('aria-label', full); return b; }));
+    text.append(h, p); row.append(text, group);
+    return row;
+  }));
   last ? showStatus(last) : buttons();
 }
 const box = name => $('parts').querySelector(`[value=${name}]`);
