@@ -300,6 +300,10 @@ work/tests/setup-resume.sh /path/to/ubuntu-24.04-wsl-amd64.wsl   # 安装中断�
 
 为了省时间，推送到分支时只运行和改动有关的测试，由 `work/tests/select-tests.py` 决定。推送到 `main`、拉取请求、在 Actions 页面手动运行，或者提交说明里带有 `[full]` 时，运行全部测试。合并到 `main` 之前请先用 `[full]` 运行一次。
 
+同仓库中已开启自动合并、目标为 `main` 的非草稿 PR 会在主线更新后自动同步，另有每 15 分钟一次的定时检查。同步有冲突时仍需手动解决。每次同步都会触发正常的 PR 全量测试，所有必需检查通过后才会合并。
+
+维护者可用 `node .github/sync-auto-merge.cjs` 预览，用 `node --test work/tests/test-sync-auto-merge.cjs` 测试筛选逻辑。云端同步使用组织私有 GitHub App，限本仓库的 Contents 和 Pull requests 读写权限。将 App 的 Client ID 存入仓库变量 `SYNC_APP_CLIENT_ID`，工作负载联合策略仅信任 `main` 上 `.github/workflows/auto-merge.yml` 的 `push`、`schedule` 和 `workflow_dispatch` 事件。移除该变量即可暂停同步。
+
 </details>
 
 ## 安全
