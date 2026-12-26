@@ -18,14 +18,31 @@ try {
     & $assist refresh-icon
     if (Test-Path -LiteralPath $link) { throw 'Recreated a deleted shortcut' }
 
+    # Removing the old installation may redirect its shortcut before the new panel exists.
+    $shortcut = $shell.CreateShortcut($link)
+    $shortcut.TargetPath = Join-Path $copy 'old.cmd'
+    $shortcut.Save()
+    & $assist shortcut
+    & $assist refresh-icon
+    $shortcut = $shell.CreateShortcut($link)
+    $fallback = (Join-Path $env:SystemRoot 'System32\wsl.exe') + ',0'
+    if ($shortcut.TargetPath -ne (Join-Path $copy 'Claude-WSL.cmd') -or $shortcut.IconLocation -ne $fallback) {
+        throw 'Failed to redirect the shortcut without a panel icon'
+    }
+
     $dlls = 'Core','WinForms' | ForEach-Object { Join-Path $root "panel/webview2/Microsoft.Web.WebView2.$_.dll" }
     foreach ($dll in $dlls) { $null = [Reflection.Assembly]::LoadFrom($dll) }
     Add-Type -Path (Join-Path $root 'outputs/Window.cs') -ReferencedAssemblies (@('System.Core','System.Drawing','System.Windows.Forms') + $dlls)
     $stream = [IO.File]::Create($source)
     try { [Drawing.SystemIcons]::Information.Save($stream) } finally { $stream.Dispose() }
-    & $assist shortcut
+    & $assist refresh-icon
     $shortcut = $shell.CreateShortcut($link)
     $first = $shortcut.IconLocation
+    if ($first -eq $fallback) { throw 'Fallback icon not upgraded' }
+    Remove-Item -LiteralPath $link
+    & $assist shortcut
+    $shortcut = $shell.CreateShortcut($link)
+    if ($shortcut.IconLocation -ne $first) { throw 'Shortcut icon differs on creation' }
     $shortcut.Arguments = 'keep'
     $shortcut.IconLocation = "$source,0"
     $shortcut.Save()

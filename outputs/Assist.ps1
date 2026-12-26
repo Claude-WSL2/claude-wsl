@@ -74,6 +74,14 @@ function Set-PanelShortcut([switch]$Refresh) {
         $shortcut.WorkingDirectory = $root
         $shortcut.WindowStyle = 7
     }
+    # Setup can redirect an old shortcut before the new panel has been copied.
+    if (!(Test-Path -LiteralPath $source -PathType Leaf)) {
+        if (!$Refresh) {
+            $shortcut.IconLocation = "$wsl,0"
+            $shortcut.Save()
+        }
+        return
+    }
     # Explorer can keep the old pixels indefinitely when only the file contents change.
     $hash = (Get-FileHash -LiteralPath $source).Hash
     $icon = Join-Path $folder ("logo-" + $hash.Substring(0, 16) + ".ico")
