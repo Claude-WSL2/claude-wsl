@@ -706,3 +706,13 @@ test('removing an old copy requires a choice when multiple folders exist', () =>
   $('drop').onclick();
   assert.equal($('dropFolder').value, env.oldFolders[0]);
 });
+
+test('the page has every element that its script looks up', () => {
+  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
+  const ids = [...html.matchAll(/\sid="([^"$]+)"/g)].map(m => m[1]);
+  assert.equal(new Set(ids).size, ids.length, 'duplicate id');
+  const missing = [...html.matchAll(/\$\('([^']+)'\)/g)].map(m => m[1]).filter(id => !ids.includes(id));
+  assert.deepEqual([...new Set(missing)], []);
+  // The policy of the server blocks inline styles and handlers.
+  assert.doesNotMatch(html, /<[^>]+\s(?:style|on[a-z]+)="/);
+});
