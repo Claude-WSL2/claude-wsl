@@ -60,6 +60,44 @@ async function fixture(t, overrides = {}, prepare = () => {}) {
   return { dir, calls, jobs, request, json };
 }
 
+test('shortcut changes are limited to known apps and locations, never arbitrary launch commands', async t => {
+  const writes = [];
+  const f = await fixture(t, {
+    shortcuts: async (_, changes) => {
+      if (changes) writes.push(changes);
+      return { ...ok, out: '{"desktop.code":true,"menu.shell":null}' };
+    },
+  });
+  const request = changes => f.request('/api/shortcuts', { changes });
+  assert.deepEqual((await f.request('/api/shortcuts')).json(), { 'desktop.code': true, 'menu.shell': null });
+  for (const bad of [[], [1], ['add.desktop.code --help'], ['add.desktop.code,add.menu.shell'], ['add.desktop.maintenance'],
+    ['add.desktop.code', 'drop.desktop.code'], ['add.unknown.panel'], ['drop.menu.unknown'], 'add.menu.code']) {
+    assert.equal((await request(bad)).status, 400);
+  }
+  for (const missing of ['desktop', 'browser', 'files', 'trial']) {
+    assert.equal((await request(['add.menu.' + missing])).json().ok, false);
+  }
+  const allowed = ['add.menu.shell', 'add.desktop.code', 'drop.desktop.files'];
+  assert.equal((await request(allowed)).json().ok, true);
+  assert.deepEqual(writes, [allowed]);
+});
+
+test('shortcuts use the saved component list without starting a stopped guest', async t => {
+  const writes = [];
+  const f = await fixture(t, {
+    distro: async () => 'stopped',
+    guestState: async () => { throw new Error('Unexpected guest start'); },
+    shortcuts: async (_, edits) => { writes.push(edits); return ok; },
+  });
+  const save = changes => f.request('/api/shortcuts', { changes });
+  assert.equal((await save(['add.desktop.panel'])).json().ok, true);
+  assert.equal((await save(['add.desktop.code'])).json().ok, false);
+  fs.writeFileSync(path.join(f.dir, '../components.json'), '["core","gui","desktop"]');
+  const edits = ['add.menu.trial', 'add.desktop.desktop', 'add.menu.browser', 'add.menu.files'];
+  assert.equal((await save(edits)).json().ok, true);
+  assert.deepEqual(writes, [['add.desktop.panel'], edits]);
+});
+
 test('apply closes the gate before changing anything and reopens last', async t => {
   const f = await fixture(t);
   fs.writeFileSync(path.join(f.dir, 'node.json'), '{"name":"old","type":"socks5","server":"198.51.100.9","port":1}');

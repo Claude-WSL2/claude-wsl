@@ -11,18 +11,21 @@ try {
     $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $assist))
     [IO.File]::WriteAllText((Join-Path $copy 'Claude-WSL.cmd'), '')
     Copy-Item -LiteralPath (Join-Path $root 'outputs/Download.ps1') -Destination (Join-Path $copy 'outputs')
-    $script = [IO.File]::ReadAllText((Join-Path $root 'outputs/Assist.ps1'))
-    $stub = $script.Replace("[Environment]::GetFolderPath('Desktop')", '$root')
+    Copy-Item -LiteralPath (Join-Path $root 'outputs/Assist.ps1') -Destination $assist
+    $links = Join-Path $copy 'outputs\Shortcuts.ps1'
+    $script = [IO.File]::ReadAllText((Join-Path $root 'outputs/Shortcuts.ps1'))
+    $stub = $script.Replace("[Environment]::GetFolderPath('Desktop')", '$root').Replace("[Environment]::GetFolderPath('Programs')", '(Join-Path $root "Programs")')
     if ($stub -eq $script -or $stub.Contains('GetFolderPath')) { throw 'Desktop not redirected' }
-    [IO.File]::WriteAllText($assist, $stub, [Text.Encoding]::UTF8)
+    [IO.File]::WriteAllText($links, $stub, [Text.Encoding]::UTF8)
     & $assist refresh-icon
     if (Test-Path -LiteralPath $link) { throw 'Recreated a deleted shortcut' }
 
     # Removing the old installation may redirect its shortcut before the new panel exists.
     $shortcut = $shell.CreateShortcut($link)
-    $shortcut.TargetPath = Join-Path $copy 'old.cmd'
+    $oldFolder = Join-Path $copy 'old version'
+    $shortcut.TargetPath = Join-Path $oldFolder 'Claude-WSL.cmd'
     $shortcut.Save()
-    & $assist shortcut
+    & $links redirect -Previous $oldFolder
     & $assist refresh-icon
     $shortcut = $shell.CreateShortcut($link)
     $fallback = (Join-Path $env:SystemRoot 'System32\wsl.exe') + ',0'
@@ -84,6 +87,62 @@ try {
     $shortcut.Save()
     & $assist refresh-icon
     if ($shell.CreateShortcut($link).IconLocation -ne "$source,0") { throw 'Changed another installation' }
+    # Keep the foreign panel shortcut in place throughout. All fourteen slots
+    # live under $copy, including the simulated current user's Programs folder.
+    Copy-Item -LiteralPath (Join-Path $root 'panel/icons') -Destination (Join-Path $copy 'panel') -Recurse
+    $state = & $links list | ConvertFrom-Json
+    if ($null -ne $state.'desktop.panel' -or $false -ne $state.'menu.code') { throw 'Unexpected initial state' }
+    $failed = $false
+    try { & $links apply -Changes 'add.menu.code,add.desktop.panel' } catch { $failed = $true }
+    if (!$failed -or (Test-Path -LiteralPath (Join-Path $copy 'Programs'))) { throw 'Name collision not caught before changes' }
+    $ids = 'desktop','code','browser','files','shell','trial'
+    $edits = @('add.menu.panel') + @($ids | ForEach-Object { "add.desktop.$_", "add.menu.$_" })
+    & $links apply -Changes ($edits -join ',')
+    $state = & $links list | ConvertFrom-Json
+    $menu = Join-Path $copy 'Programs\Claude-WSL'
+    $icons = @()
+    foreach ($id in $ids) {
+        if (!$state."menu.$id" -or !$state."desktop.$id") { throw "Missing $id" }
+        $file = Get-ChildItem -LiteralPath $menu -Filter '*.lnk' | Where-Object { $shell.CreateShortcut($_.FullName).IconLocation -like "*\$id.ico,0" }
+        if (@($file).Count -ne 1) { throw "Missing icon for $id" }
+        if ($file.Name -match '[^\x20-\x7e]') { throw "Shortcut name depends on the system code page: $id" }
+        $entry = $shell.CreateShortcut($file.FullName)
+        $ico = $entry.IconLocation -replace ',0$',''
+        $image = New-Object Drawing.Icon($ico)
+        $image.Dispose()
+        $icons += (Get-FileHash -LiteralPath $ico).Hash
+        if ($id -in 'shell','code') {
+            if ($entry.TargetPath -ne (Join-Path $copy 'Claude-WSL.cmd') -or $entry.Arguments -ne $id -or $entry.WindowStyle -ne 1) { throw "Terminal shortcut $id" }
+        } elseif ($entry.TargetPath -notlike '*\powershell.exe' -or $entry.Arguments -notlike "*-WindowStyle Hidden*Start-App.ps1* $id") {
+            throw "GUI shortcut $id"
+        }
+    }
+    if (($icons | Sort-Object -Unique).Count -ne 6) { throw 'Expected six distinct app icons' }
+    # Run the exact app dispatch against stubs, without touching WSL or the user's desktop.
+    $start = Join-Path $copy 'outputs\Start-App.ps1'
+    Copy-Item -LiteralPath (Join-Path $root 'outputs/Start-App.ps1') -Destination $start
+    [IO.File]::WriteAllText((Join-Path $copy 'outputs\Start-Claude-WSL.ps1'), 'param($Mode,$Command) "$Mode $Command".Trim(); exit 0')
+    [IO.File]::WriteAllText((Join-Path $copy 'outputs\Start-Trial-Desktop.ps1'), 'param([switch]$Detach) "trial $Detach"; exit 0')
+    $expected = @{ desktop='Run /usr/local/bin/claude-desktop'; files='Run /usr/local/bin/claude-files'; browser='Browser'; trial='trial True' }
+    foreach ($id in $expected.Keys) {
+        if ((& $start $id) -ne $expected[$id]) { throw "Wrong launcher for $id" }
+    }
+    & $links apply -Changes 'drop.desktop.code'
+    & $assist refresh-icon
+    $state = & $links list | ConvertFrom-Json
+    if ($state.'desktop.code' -ne $false -or !$state.'menu.code') { throw 'Independent removal or refresh failed' }
+    $file = Join-Path $menu 'Claude-WSL - Claude Code.lnk'
+    $entry = $shell.CreateShortcut($file)
+    $entry.TargetPath = Join-Path $oldFolder 'Claude-WSL.cmd'
+    $entry.Save()
+    & $links redirect -Previous $oldFolder
+    if (!(& $links list | ConvertFrom-Json).'menu.code') { throw 'Old shortcut was not redirected' }
+    $entry = $shell.CreateShortcut($file)
+    $entry.Arguments = 'code personal'
+    $entry.Save()
+    & $links remove
+    if (!(Test-Path -LiteralPath $link) -or !(Test-Path -LiteralPath $file) -or
+        @(Get-ChildItem -LiteralPath $copy -Recurse -Filter '*.lnk').Count -ne 2) { throw 'Removed unrelated links or left owned links' }
     Write-Output 'Window and desktop icon updates passed.'
 } finally {
     if ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($copy)) -eq [IO.Path]::GetTempPath().TrimEnd('\') -and

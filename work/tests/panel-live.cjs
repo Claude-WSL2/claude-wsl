@@ -35,7 +35,7 @@ async function main() {
     assert.equal((await call('status')).body.protected, true);
     assert.deepEqual((await call('environment')).body.installed, ['core']);
     console.log('ok   one click installs everything and verifies the fixed IP');
-    await step('desktop shortcut', 'shortcut', {});
+    await step('desktop shortcut', 'shortcuts', { changes: ['add.desktop.panel'] });
     assert.ok(fs.existsSync(path.join(os.homedir(), 'Desktop', 'Claude-WSL.lnk')));
     const marker = path.join(os.tmpdir(), 'claude wsl opened.txt');
     require('../../panel/system.cjs').open(path.join(__dirname, '../..'), `help > "${marker}"`);
