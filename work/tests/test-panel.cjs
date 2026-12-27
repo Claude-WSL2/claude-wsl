@@ -720,7 +720,7 @@ test('the page has every element that its script looks up', () => {
   assert.doesNotMatch(html, /<[^>]+\s(?:style|on[a-z]+)="/);
 });
 
-function penguinFixture() {
+function penguinFixture(storage = new Map()) {
   const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
   const [, width, height] = /<canvas id="penguin" width="(\d+)" height="(\d+)"/.exec(html).map(Number);
   const pixels = new Map(), listeners = {};
@@ -734,20 +734,29 @@ function penguinFixture() {
   };
   const canvas = { width, height, dataset: {}, getContext: () => ctx };
   const media = { matches: false, addEventListener(_, listener) { this.change = listener; } };
+  const elements = { penguin: canvas };
   const env = {
-    $: id => id === 'penguin' ? canvas : { replaceChildren() {} }, inWindow: false, go() {},
-    document: { addEventListener(name, fn) { listeners[name] = fn; } },
+    $: id => elements[id] ??= { replaceChildren() {} }, inWindow: false, go() {},
+    document: { addEventListener(name, fn) { listeners[name] = fn; }, createElement: () => ({ append() {} }) },
+    sessionStorage: { getItem: k => storage.get(k), setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) },
+    busy: false, env: null, setupSeen: false, buttons() {}, poll() {}, say() {}, verdict() {},
+    setInterval() {}, clearInterval() {},
     matchMedia: () => media, performance: { now: () => now },
     IntersectionObserver: class { constructor(fn) { observe = fn; } observe() {} },
     setTimeout(fn) { tick = fn; return fn; }, clearTimeout(fn) { if (tick === fn) tick = null; },
   };
   const script = html.slice(html.indexOf('function createPenguin('), html.indexOf('const form =')) +
-    html.slice(html.indexOf('const QUIET ='), html.indexOf('let last = null;'));
+    html.slice(html.indexOf('function showStatus('), html.indexOf('let last = null;')) +
+    html.slice(html.indexOf('let update = null, running;'), html.indexOf('async function loadUpdate(')) +
+    html.slice(html.indexOf('async function act('), html.indexOf("$('start').onclick =")) +
+    'update = { available: true, latest: { sha: "next" } }; showUpdate();';
   require('node:vm').runInNewContext(script, env);
   const visible = value => observe([{ isIntersecting: value }]);
   visible(true);
   return {
     pixels, media, visible, listeners, job: env.showJob, move: () => canvas.dataset.move,
+    status: version => env.showStatus({ version, distro: 'missing' }),
+    update(api) { env.api = api; return elements.newsGo.onclick(); },
     advance(ms) { now += ms; tick?.(); },
   };
 }
@@ -820,6 +829,56 @@ test('jobs interrupt the greeting and only a new successful install or update tr
   done('更新订阅', true);
   done('更新', true, true);
   assert.equal(f.move(), 'jump', 'completed before the first poll');
+});
+
+test('a greeting pauses off screen and a jump queued in the background gets its full duration', () => {
+  const f = penguinFixture();
+  f.advance(600);
+  const greeting = new Map(f.pixels);
+  f.visible(false);
+  f.advance(5000);
+  f.visible(true);
+  assert.equal(f.move(), 'wave');
+  assert.deepEqual(f.pixels, greeting);
+  f.visible(false);
+  f.advance(1000);
+  f.job({ title: '安装', ok: true, steps: [] }, true);
+  f.advance(8000);
+  f.visible(true);
+  f.advance(880);
+  assert.equal(f.move(), 'jump');
+  assert.ok(f.pixels.has('20,1'));
+  f.advance(2320);
+  assert.equal(f.move(), 'idle');
+});
+
+test('a fast program update types before the first poll and celebrates only on the new version', async () => {
+  const storage = new Map(), f = penguinFixture(storage);
+  f.status('old');
+  f.advance(4000);
+  let finish;
+  const request = f.update(() => new Promise(resolve => { finish = resolve; }));
+  assert.equal(f.move(), 'type');
+  f.status('old');
+  assert.equal(f.move(), 'type', 'an older status response must not interrupt typing');
+  finish({ title: '更新程序', ok: true, steps: [] });
+  await request;
+  assert.equal(f.move(), 'idle');
+  const other = penguinFixture(new Map(storage));
+  other.status('other');
+  assert.equal(other.move(), 'wave');
+  const next = penguinFixture(storage);
+  next.status('next');
+  assert.equal(next.move(), 'jump');
+  next.advance(3200);
+  next.status('next');
+  assert.equal(next.move(), 'idle');
+  const reopened = penguinFixture(storage);
+  reopened.status('next');
+  assert.equal(reopened.move(), 'wave');
+  await reopened.update(async () => ({ title: '更新程序', ok: false, steps: [{ state: 'failed' }] }));
+  assert.equal(storage.size, 0);
+  assert.equal(reopened.move(), 'idle');
 });
 
 test('subscription cards show nested policies in order without listing hidden relays twice', () => {

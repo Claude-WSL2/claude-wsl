@@ -554,6 +554,7 @@ function createPenguin(canvas) {
     [200, { eye: 'shut' }], [203, {}]];
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let visible = false, timer, move = 'wave', started = performance.now(), touched = started;
+  let paused = started;
   function play(next) {
     if (next === move) return;
     if (next === 'idle' && move !== 'wave') touched = performance.now();
@@ -563,8 +564,14 @@ function createPenguin(canvas) {
   }
   function tick() {
     clearTimeout(timer);
-    if (!visible || document.hidden) return;
-    const now = performance.now(), elapsed = now - started;
+    const now = performance.now();
+    if (!visible || document.hidden) { paused ??= now; return; }
+    // A greeting or a completed job can arrive before WebView2 shows the page.
+    if (paused !== null) {
+      started += now - Math.max(paused, started);
+      paused = null;
+    }
+    const elapsed = now - started;
     if ((move === 'wave' || move === 'jump') && elapsed >= 3200) return play('idle');
     if (move === 'idle' && now - touched >= 60000) return play('sleep');
     canvas.dataset.move = reduced.matches ? 'still' : move;
@@ -643,6 +650,7 @@ function probeText(p) { return new URL(p.endpoint).hostname + '：' + (p.ip || '
 function showStatus(s) {
   // Another version answers after an update.
   if (running !== undefined && running !== (s.version ?? null)) return location.reload();
+  if (running === undefined) welcomeVersion(s.version);
   running = s.version ?? null;
   // A tab that is still open from a version without its own window.
   $('moved').hidden = !s.window || inWindow; $('nav').hidden = $('main').hidden = !$('moved').hidden;
@@ -688,8 +696,17 @@ const QUIET = ['读取订阅', '更新订阅', '创建桌面快捷方式'];
 const CHEER = ['安装', '继续安装', '重新安装', '更新', '安装应用', '更新应用和系统补丁'];
 const TYPING = [...CHEER, '更新程序', '安装 WSL'];
 // A slow first status read should not cut the greeting short. Background polls stay quiet.
-const loading = setTimeout(() => penguin('walk'), 3200);
-let active = '', connecting = false, starting = false;
+const loading = setTimeout(() => { if (!document.hidden) penguin('walk'); }, 3200);
+let active = '', connecting = false, pendingMove = '';
+// A program update restarts the server. Celebrate once in the new page, not in the one being replaced.
+function welcomeVersion(version) {
+  let expected;
+  try {
+    expected = sessionStorage.getItem('penguinUpdate');
+    sessionStorage.removeItem('penguinUpdate');
+  } catch {}
+  if (version && expected === version) penguin('jump');
+}
 function showJob(job, direct = false) {
   const now = job?.running ? job.title : '';
   // A short job may finish in the POST itself. A later poll of that result must not replay the jump.
@@ -700,9 +717,9 @@ function showJob(job, direct = false) {
     active = now;
   }
   if (TYPING.includes(now)) penguin('type');
-  else if ((now && !QUIET.includes(now)) || starting) penguin('walk');
+  else if (now && !QUIET.includes(now)) penguin('walk');
   else if (success) penguin('jump');
-  else penguin(connecting ? 'walk' : 'idle');
+  else penguin(pendingMove || (connecting ? 'walk' : 'idle'));
   $('job').hidden = !job;
   if (!job) return;
   $('jobTitle').textContent = job.title + (job.running ? '：进行中' : job.ok ? '：完成' : '：失败');
@@ -1162,8 +1179,12 @@ function showUpdate() {
   $('newsHint').textContent = program ? '代理设置和 Linux 里的文件都会保留，正在运行的 Claude 不受影响。' : '程序已是新版，Linux 里还是旧版。更新会关闭 Claude-WSL 里正在运行的程序，请先保存工作。';
   $('newsGo').textContent = program ? '更新程序' : '更新 Linux 环境';
   $('newsGo').onclick = program ? async () => {
+    const target = update.latest.sha;
     const r = await act('update-project');
-    if (r) r.ok ? say('更新完成，正在重新打开界面……', 'wait') : say(r.steps.at(-1).detail, 'bad');
+    if (!r) return;
+    if (!r.ok) return say(r.steps.at(-1).detail, 'bad');
+    try { sessionStorage.setItem('penguinUpdate', target); } catch {}
+    say('更新完成，正在重新打开界面……', 'wait');
   } : () => $('update').click();
 }
 async function loadUpdate(now) {
@@ -1320,15 +1341,19 @@ async function poll(fresh = false) {
 async function act(name, data = {}) {
   if (busy) return;
   busy = true; buttons(); say('');
-  starting = name === 'start';
-  if (starting) penguin('walk');
+  // Short requests may finish before the first one-second status poll.
+  pendingMove = ['install', 'apps', 'update-apps', 'update-project'].includes(name) ? 'type' : name === 'start' ? 'walk' : '';
+  if (pendingMove) penguin(pendingMove);
   const timer = setInterval(poll, 1000);
   try {
     const r = await api(name, data);
+    pendingMove = '';
     if (r.steps) { showJob(r, true); if (!QUIET.includes(r.title)) go('home'); }
     return r;
-  } catch (e) { say(e.message, 'bad'); }
-  finally { clearInterval(timer); starting = false; busy = false; buttons(); poll(); }
+  } catch (e) {
+    if (pendingMove) penguin('idle');
+    say(e.message, 'bad');
+  } finally { clearInterval(timer); pendingMove = ''; busy = false; buttons(); poll(); }
 }
 $('start').onclick = () => act('start');
 $('close').onclick = async () => {
