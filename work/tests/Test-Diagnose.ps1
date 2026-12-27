@@ -204,6 +204,8 @@ dpkg_problems=0
 nft_table=yes
 xfce_missing=
 wslg=yes
+disk_writable=no
+disk_free_mb=950000
 x11_socket=no
 x11_source=yes
 x11_answer=silent
@@ -284,7 +286,7 @@ exec sleep 100`
 
         Write-Output "`nalready running"
         Save 'System32/running' ''
-        Test-Run 'running' @('收集前正在运行：是', '图形显示（WSLg）卡住了', '中途退出过 3 次', '处于较慢的 COPY MODE', 'weston terminated by signal 11', 'Xephyr exited unexpectedly',
+        Test-Run 'running' @('收集前正在运行：是', '图形显示（WSLg）卡住了', 'Linux 的磁盘写不进去', '磁盘可以写入：否', '中途退出过 3 次', '处于较慢的 COPY MODE', 'weston terminated by signal 11', 'Xephyr exited unexpectedly',
             'trial-desktop-launch-20261226-1.log', '预期是 <公网IP-', '出口：断开，原因 核验没有通过（egress_check_failed）')
         Confirm-That (([IO.File]::ReadAllText($calls)) -notmatch 'terminate|remove|/bin/true') 'a running distribution keeps running'
         Remove-Item -LiteralPath $runningFlag

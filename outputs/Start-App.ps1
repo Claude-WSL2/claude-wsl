@@ -10,6 +10,7 @@ try {
         'files'   { & $launcher -Mode Run -Command '/usr/local/bin/claude-files' }
         'trial'   { & (Join-Path $PSScriptRoot 'Start-Trial-Desktop.ps1') -Detach }
     }
+    if ($LASTEXITCODE -eq 80) { . (Join-Path $PSScriptRoot 'Disk-Space.ps1'); throw (Get-ReadOnlyMessage) }
     if ($LASTEXITCODE) { throw "启动器退出，代码 $LASTEXITCODE。请在控制面板检查安装内容和网络状态。" }
 } catch {
     Add-Type -AssemblyName System.Windows.Forms

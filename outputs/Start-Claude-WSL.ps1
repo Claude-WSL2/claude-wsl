@@ -142,6 +142,15 @@ if ($Mode -eq 'Claude' -and $env:CLAUDE_WSL_ARGS) {
     $Command = @($words | Select-Object -Skip 1)
 }
 
+if ($Mode -ne 'Stop') {
+    . (Join-Path $PSScriptRoot 'Disk-Space.ps1')
+    $taskSpace = Get-SpaceProblem
+    if ($taskSpace) {
+        # A shell may be needed to save work, and running tasks need their network.
+        if ($Mode -notin 'Shell', 'Init') { throw (Get-SpaceMessage $taskSpace) }
+        Write-Warning "$taskSpace。Linux 里新保存的内容可能丢失，请先清理 Windows 的这个盘。"
+    }
+}
 $taskLock = Open-ProxyLock
 try {
     if ($Mode -eq 'Stop') {

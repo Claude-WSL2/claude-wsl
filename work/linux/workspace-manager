@@ -119,6 +119,22 @@ fi
 flock -u 9
 exec 9>&-
 
+# When the Windows drive behind the virtual disk is full, Linux still reports free space. Only a write that
+# has to reach the disk shows it. Soon after, the whole disk is read-only until Claude-WSL is restarted.
+check_disk() {
+    local probe
+    if probe=$(mktemp /var/tmp/claude-wsl-probe.XXXXXX 2>/dev/null); then
+        if dd if=/dev/zero of="$probe" bs=64k count=1 conv=fsync status=none 2>/dev/null; then
+            rm -f -- "$probe"
+            return
+        fi
+        rm -f -- "$probe" 2>/dev/null || true
+    fi
+    printf 'Linux 的磁盘写不进去了，通常是因为它所在的 Windows 盘已经写满。请在 Windows 里至少腾出 5 GB，再在 Claude-WSL 界面点“全部停止”，然后重新打开。最近保存的内容可能没有写进去。\n' >&2
+    # A shell stays available to look at the files.
+    [[ "$1" == warn ]] || exit 80
+}
+
 case "$action" in
     init)
         printf 'Isolation ready: loopback only, proxy 127.0.0.1:3128, DNS 127.0.0.1:53.\n'
@@ -141,6 +157,12 @@ case "$action" in
             printf '这个应用还没有安装（%s）。请在 Claude-WSL 界面点“重新安装应用”，或运行 .\\Claude-WSL install-apps。\n' "$needed" >&2
             exit 1
         fi
+        case "$action $* " in
+            shell\ *|offline\ *|run\ /usr/local/libexec/claude-clipboard-terminal\ *\ /bin/bash\ *) check_disk warn ;;
+            # Claude Desktop comes with "env" in front when Windows shows its file dialogs.
+            browser\ *|run\ /usr/local/libexec/claude-clipboard-terminal\ *|run\ /usr/bin/env\ *\ /usr/local/bin/claude-desktop\ *|\
+            run\ /usr/local/bin/claude-*|run\ /usr/local/bin/codex-desktop-isolated\ *) check_disk stop ;;
+        esac
         exec ip netns exec "$namespace" unshare --mount --fork \
             /bin/bash -c '
                 mount --make-rprivate /
