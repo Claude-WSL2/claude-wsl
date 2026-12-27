@@ -146,9 +146,12 @@ async function withProvider(exe, content, helpers, inspect) {
 function readContent(exe, content) {
   return withProvider(exe, content, { groups: [] }, nodes => {
     // Inline provider entries can contain credentials. Only their labels belong on the cards.
-    const policies = [...groups.parse(content).groups].map(([name, g]) => {
+    const parsed = groups.parse(content);
+    const policies = [...parsed.groups].map(([name, g]) => {
       const members = [...g.members, ...g.payload.map(p => String(p.name))];
-      return { name, type: g.type, count: members.length, members, hidden: g.hidden };
+      const latencyTarget = groups.latencyTarget(parsed.groups, name);
+      return { name, type: g.type, count: members.length, members, hidden: g.hidden,
+        ...(latencyTarget ? { latencyTarget } : {}) };
     });
     return { nodes, groups: policies };
   });
@@ -206,6 +209,8 @@ async function refresh(dir, exe, fallback) {
   if (!info?.url && !info?.path) return null;
   const content = info.url ? await download(info.url, fallback) : readFile(info.path);
   const found = await readContent(exe, content);
+  if (info.latencyGroup && !found.groups.some(g => g.name === info.node && g.latencyTarget === info.latencyGroup))
+    throw new Error('自动选线的策略组已变化，已保留原订阅。请重新选择线路。');
   const wanted = [info.node, info.exitNode].filter(Boolean);
   const missing = wanted.find(name => ![...found.nodes, ...found.groups].some(n => n.name === name));
   if (missing) throw new Error(`新的订阅里没有“${missing}”，已保留原来的节点。请重新选择。`);

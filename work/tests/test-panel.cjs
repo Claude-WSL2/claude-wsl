@@ -638,6 +638,67 @@ proxy-groups:
   for (const other of ['', 'dm1lc3M6Ly9hYmM=', 'a: [']) assert.equal(groups.parse(Buffer.from(other)).groups.size, 0);
 });
 
+test('the latency checkbox follows the selected group and never applies to a fixed node or subscription exit', () => {
+  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
+  const script = html.slice(html.indexOf('let latencyGroup;'), html.indexOf('function chooseLine(')) +
+    html.slice(html.indexOf('function collect()'), html.indexOf('async function loadConfig()'));
+  const elements = { byLatency: {}, latencyRow: {}, latencyHint: {}, nodes: { children: [] }, policies: { querySelectorAll: () => [] } };
+  const ctx = {
+    $: id => elements[id], F: { xType: {}, xServer: {}, xPort: { value: '1080' }, xUser: {}, xPass: {}, egress: {} },
+    sub: { groups: [{ name: 'Outer', latencyTarget: 'Auto' }], nodes: [{ name: 'A' }] },
+    wantedNode: 'Outer', wantedExit: 'A', kind: () => 'proxy', choice: () => ctx.wantedNode,
+    updateSelection: () => ctx.showLatency(),
+  };
+  require('node:vm').runInNewContext(script, ctx);
+  ctx.showLatency();
+  assert.equal(elements.latencyRow.hidden, false);
+  assert.equal(elements.byLatency.checked, false);
+  elements.byLatency.checked = true;
+  elements.byLatency.onchange();
+  assert.equal(ctx.collect().latencyGroup, 'Auto');
+  ctx.wantedNode = 'A';
+  ctx.showLatency();
+  assert.equal(elements.latencyRow.hidden, true);
+  assert.equal(ctx.collect().latencyGroup, undefined);
+  ctx.wantedNode = 'Outer';
+  ctx.kind = () => 'subscription';
+  ctx.showLatency();
+  assert.equal(elements.latencyRow.hidden, true);
+  assert.equal(ctx.collect().latencyGroup, undefined);
+});
+
+test('latency routing persists only for the chosen fallback before a separate exit', async t => {
+  const f = await fixture(t);
+  const config = require('../../panel/config.cjs');
+  const content = Buffer.from(`proxies:
+  - {name: A, type: socks5, dialer-proxy: Relay}
+  - {name: B, type: socks5}
+  - {name: C, type: socks5}
+proxy-groups:
+  - {name: Main, type: select, proxies: [Auto, B]}
+  - {name: Auto, type: fallback, proxies: [A, B], interval: 60, expected-status: 204}
+  - {name: Relay, type: fallback, proxies: [B, C]}
+`);
+  const pending = { name: 'test.yaml', content, nodes: [], groups: [{ name: 'Main' }] };
+  const save = (patch, source) => config.stage(path.join(f.dir, '../..'),
+    { ...input(), nodes: [], subscription: { node: 'Main' }, ...patch }, true, source);
+  save({}, pending);
+  const before = generate(f.dir);
+  save({ latencyGroup: 'Auto' });
+  assert.equal((await f.request('/api/config')).json().latencyGroup, 'Auto');
+  const after = generate(f.dir);
+  const policy = c => c['proxy-groups'].find(g => g.name === 'Auto');
+  assert.deepEqual(policy(after), { ...policy(before), type: 'url-test', interval: 10, tolerance: 300 });
+  assert.equal(after['proxy-groups'].find(g => g.name === 'Relay').type, 'fallback');
+  for (const key of ['proxies', 'rules', 'dns', 'proxy-providers']) assert.deepEqual(after[key], before[key]);
+  assert.throws(() => save({ latencyGroup: 'Relay' }), /未通过/);
+  assert.throws(() => save({ latencyGroup: 'Auto', exit: { type: 'subscription', node: 'Main' } }), /单独设置/);
+  assert.equal(policy(generate(f.dir)).type, 'url-test');
+  save({});
+  assert.deepEqual(policy(generate(f.dir)), policy(before));
+  assert.equal(f.json('subscription.json').latencyGroup, undefined);
+});
+
 test('the first visible group keeps its policy and only the relays needed by its members', async t => {
   const f = await fixture(t);
   const content = Buffer.from(`
