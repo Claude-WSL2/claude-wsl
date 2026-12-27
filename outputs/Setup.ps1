@@ -404,7 +404,7 @@ function Get-RemovalPlan([string]$Folder) {
     $private = 'applied-config.json','approved-exit.pin','binding.json','cache.db','config.yaml','exit.json',
         'launcher.lock','mihomo.exe','stderr.log','stdout.log','subscription.json','upstreams.json','node.json'
     $names = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'program-files.list') -Encoding UTF8)
-    $names += 'Start-Claude-WSL.cmd','runtime/components.json','runtime/guest-version','runtime/old-folders.json','runtime/panel-jobs.json'
+    $names += 'Start-Claude-WSL.cmd','runtime/components.json','runtime/guest-version','runtime/old-folders.json','runtime/panel-jobs.json','runtime/update-notes-read'
     $names += 'Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll' | ForEach-Object { "runtime/window/$_" }
     $window = Join-Path $Folder 'runtime\window'
     if (Test-Path -LiteralPath $window -PathType Container) {
