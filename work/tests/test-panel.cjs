@@ -720,6 +720,70 @@ test('the page has every element that its script looks up', () => {
   assert.doesNotMatch(html, /<[^>]+\s(?:style|on[a-z]+)="/);
 });
 
+test('navigation switches immediately, restores each scroll position and still refreshes proxy data', () => {
+  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
+  const pages = ['home', 'proxy', 'parts', 'care'].map(value => ({
+    value, hasAttribute() { return this.current; }, setAttribute() { this.current = true; },
+    removeAttribute() { this.current = false; }, focus() { focused = this.value; },
+  }));
+  let focused, loads = 0, routes = 0;
+  const tabs = { querySelectorAll: () => pages, querySelector: () => null };
+  const main = { dataset: { page: 'home' }, scrollTop: 0 };
+  const source = html.slice(html.indexOf('const reduceMotion ='), html.indexOf("$('begin').onclick"));
+  require('node:vm').runInNewContext(source, {
+    $: id => id === 'main' ? main : { querySelector: () => tabs, getAnimations: () => [] },
+    document: {}, window: { addEventListener() {} }, matchMedia: () => ({ matches: true, addEventListener() {} }),
+    performance, needNodes() { loads++; }, refreshRoute() { routes++; },
+  });
+  const press = key => tabs.onkeydown({ key, target: pages.find(b => b.current), preventDefault() {} });
+  main.scrollTop = 141;
+  press('ArrowRight');
+  assert.equal(main.dataset.page, 'proxy');
+  assert.equal(focused, 'proxy');
+  assert.equal(main.scrollTop, 0);
+  main.scrollTop = 280;
+  press('End');
+  assert.equal(main.dataset.page, 'care');
+  press('ArrowRight');
+  assert.equal(main.scrollTop, 141);
+  pages[1].onclick();
+  assert.equal(main.scrollTop, 280);
+  assert.equal(loads, 2);
+  assert.equal(routes, 2);
+  press('Home');
+  assert.deepEqual(pages.filter(b => b.current).map(b => b.value), ['home']);
+});
+
+test('one undo restores the whole dependency change and leaves unrelated or installed components alone', () => {
+  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
+  const components = Object.entries(JSON.parse(fs.readFileSync(path.join(project, 'work/rebuild/guest/components.json'))))
+    .map(([name, component]) => ({ name, ...component }));
+  const boxes = Object.fromEntries(components.map(({ name }) => [name, { value: name, checked: false }]));
+  boxes.core.checked = boxes.core.disabled = true;
+  boxes.ssh.checked = true;
+  const parts = { querySelector: selector => boxes[selector.slice(7, -1)] };
+  const source = html.slice(html.indexOf('const box = name =>'), html.indexOf('const chosen ='));
+  const context = { $: () => parts, env: { components }, busy: false, last: null,
+    document: { addEventListener() {} }, reduceMotion: { matches: true } };
+  require('node:vm').runInNewContext(source, context);
+  const toggle = input => { input.checked = !input.checked; context.changePart(input); };
+  const press = key => parts.onkeydown({ key, ctrlKey: true, preventDefault() {} });
+  const selected = () => ['core', 'gui', 'desktop', 'apps', 'ssh'].filter(name => boxes[name].checked);
+  toggle(boxes.apps);
+  assert.deepEqual(selected(), ['core', 'gui', 'desktop', 'apps', 'ssh']);
+  toggle(boxes.gui);
+  assert.deepEqual(selected(), ['core', 'ssh']);
+  press('z');
+  assert.deepEqual(selected(), ['core', 'gui', 'desktop', 'apps', 'ssh']);
+  press('y');
+  assert.deepEqual(selected(), ['core', 'ssh']);
+  press('z');
+  press('z');
+  toggle(boxes.desktop);
+  press('y');
+  assert.deepEqual(selected(), ['core', 'gui', 'desktop', 'ssh']);
+});
+
 function penguinFixture() {
   const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
   const [, width, height] = /<canvas id="penguin" width="(\d+)" height="(\d+)"/.exec(html).map(Number);
