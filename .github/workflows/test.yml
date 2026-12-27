@@ -41,7 +41,11 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2  # Include the base of the PR merge commit for the announcement check.
       - run: node --test work/tests/test-panel.cjs
+        env:
+          PANEL_NOTES_BASE: ${{ github.base_ref == 'main' && github.event.pull_request.base.sha || '' }}
       - run: node --test work/tests/test-sync-auto-merge.cjs
       - run: python3 work/tests/test-import.py
       - run: python3 work/tests/test-clipboard-files.py

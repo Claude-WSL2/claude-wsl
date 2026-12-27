@@ -40,6 +40,7 @@ panel/logo.ico
 panel/logo.svg
 panel/server.cjs
 panel/system.cjs
+panel/updates.json
 panel/webview2/LICENSE
 panel/webview2/Microsoft.Web.WebView2.Core.dll
 panel/webview2/Microsoft.Web.WebView2.WinForms.dll

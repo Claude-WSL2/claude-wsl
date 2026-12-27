@@ -19,6 +19,16 @@ function readVersion(root) {
   const found = /^([0-9a-f]{40}) (\d{4}-\d\d-\d\d)/.exec(text);
   return found && { sha: found[1], date: found[2] };
 }
+// The archive date can repeat, and Git checkouts have no version.txt substitution.
+// Keep the same snapshot until the updater restarts this process.
+function readNotes(root) {
+  try {
+    const editions = JSON.parse(fs.readFileSync(path.join(root, 'panel/updates.json'), 'utf8'));
+    if (!Array.isArray(editions) || !editions[0]?.items?.length) return null;
+    const id = createHash('sha256').update(JSON.stringify(editions[0])).digest('hex');
+    return { id, editions };
+  } catch { return null; } // A damaged announcement must not block the panel.
+}
 // Identifies the Linux files, so that the page can tell when the distribution has older ones.
 function guestDigest(root) {
   const hash = createHash('sha256');
@@ -66,6 +76,15 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
     return distro;
   };
   const version = readVersion(root);
+  const notes = readNotes(root);
+  // WebView2 profiles are temporary. A read receipt belongs to this installation.
+  const receipt = path.join(root, 'runtime', 'update-notes-read');
+  function announcements() {
+    if (!notes) return null;
+    let read;
+    try { read = fs.readFileSync(receipt, 'utf8'); } catch {}
+    return { ...notes, unread: read !== notes.id };
+  }
   // Phases of Setup.ps1 that begin once the Linux files are in place.
   const DEPLOYED = ['核验固定 IP', '安装应用'];
   const guestFile = path.join(root, 'runtime', 'guest-version');
@@ -263,6 +282,11 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
   }
 
   const actions = {
+    'updates-read': input => {
+      if (!notes || input?.id !== notes.id) throw new config.InputError('更新公告已变化，请重新打开。');
+      fs.writeFileSync(receipt, notes.id);
+      return { ok: true };
+    },
     validate: async input => { requireBinary(); config.stage(root, input, false, choose(input)); return { ok: true }; },
     apply: async input => {
       requireBinary();
@@ -513,6 +537,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       if (req.method === 'GET' && name === 'environment') return send(200, await environment());
       if (req.method === 'GET' && name === 'xfce') return send(200, await xfceStatus(await system.distro()));
       if (req.method === 'GET' && name === 'update') return send(200, await checkUpdate(false));
+      if (req.method === 'GET' && name === 'updates') return send(200, announcements());
       if (req.method === 'GET' && name === 'config') return send(200, config.publicView(config.paths(root).dir));
       if (req.method === 'GET' && name === 'active-route') return send(200, await subscription.activeRoute(config.paths(root).dir));
       if (req.method === 'POST' && Object.hasOwn(actions, name)) return send(200, await actions[name](await body(req, name === 'subscription' ? 24 * 1024 * 1024 : 262144)));
