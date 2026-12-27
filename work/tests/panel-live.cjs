@@ -64,9 +64,9 @@ async function main() {
   await wait(200);
   const loaded = (await call('subscription', { url: `http://127.0.0.1:${feed.address().port}/sub?token=SECRET` })).body;
   assert.deepEqual(loaded.nodes?.map(n => n.name), ['🇭🇰 香港 01', '🇯🇵 日本 (02)', '断线'], JSON.stringify(loaded));
-  assert.deepEqual(loaded.groups, [{ name: '自动 Auto', type: 'fallback', count: 2 }]);
+  assert.deepEqual(loaded.groups, [{ name: '自动 Auto', type: 'fallback', count: 2, members: ['断线', '🇯🇵 日本 (02)'], hidden: false }]);
   const through = { ...config, nodes: [], exit: { ...config.exit, password: '' } };
-  await step('subscription, fastest node, fixed exit', 'apply', { ...through, subscription: { id: loaded.id, node: '' } });
+  await step('subscription, default fallback group, fixed exit', 'apply', { ...through, subscription: { id: loaded.id, node: '' } });
   await step('subscription, chosen node with a host name, fixed exit', 'apply', { ...through, subscription: { id: loaded.id, node: '🇯🇵 日本 (02)' } });
   assert.doesNotMatch(JSON.stringify((await call('config')).body), /SECRET/);
   await step('a node of the subscription is the fixed exit', 'apply', { ...through, subscription: { id: loaded.id, node: '' }, exit: { type: 'subscription', node: '🇭🇰 香港 01' } });
