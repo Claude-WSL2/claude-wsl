@@ -8,9 +8,18 @@
 :root{color-scheme:light dark;--bg:#f4f9fb;--card:#fff;--ink:#1f1e1d;--dim:#475963;--line:#c5dde7;--tile:#d3e8f1;--field:#fff;--edge:#7f97a3;--accent:#1f5f8b;--ok:#19704a;--bad:#a8322a;--wait:#8a5a00;--warn:#f6d5cc;--warn-ink:#8a2a14}
 @media(prefers-color-scheme:dark){:root{--bg:#12181b;--card:#1b262c;--ink:#e9f1f5;--dim:#a3b6c0;--line:#2f424d;--tile:#263842;--field:#1b262c;--edge:#5f7682;--accent:#7db8e0;--ok:#63c795;--bad:#f08b80;--wait:#e2b256;--warn:#4a2a24;--warn-ink:#ffc2b3}}
 /* The weather shows the state of the network: day, overcast or night. */
-body{--sky:#c2d2da;--sky-ink:#1f1e1d;--far:#d3dfe5;--snow:#e6eef2;--sea:#7f9fad;--wave:#9ab5c0;--ice:#fff;--ice2:#a9c0ca;--ice3:#8fa9b5;--ghost:#e6eef2}
-body[data-net=ok]{--sky:#a9d6e8;--far:#c6e4f0;--snow:#ddf0f7;--sea:#5c9fba;--wave:#7db8cf;--ice2:#8cbfd4;--ice3:#6fa9c1;--ghost:#f4f9fb}
-body[data-net=bad]{--sky:#1b2a35;--sky-ink:#fff;--far:#31495a;--snow:#3c586b;--sea:#101c24;--wave:#2a4252;--ice:#c9dce5;--ice2:#6a8fa1;--ice3:#4c6b7c;--ghost:#c9dce5}
+body{--sky:#c2d2da;--sky-ink:#1f1e1d;--ghost:#e6eef2}
+body[data-net=ok]{--sky:#a9d6e8;--ghost:#f4f9fb}
+body[data-net=bad]{--sky:#1b2a35;--sky-ink:#fff;--ghost:#c9dce5}
+/* Only the status page shares the illustrated sky with the navigation bar. */
+body:has(main[data-page=home]){--sky:#d4e3ea;--sky-ink:#173247;--mist:#e8f0f4;--far:#c3d6e1;--ridge:#9eb8c7;--ridge2:#94aebe;--lightface:#c6d7e1;--snow:#f1f6fa;--sea:#7f9fad;--wave:#9ab5c0;--ice:#fff;--ice2:#a9c0ca;--ice3:#8fa9b5}
+body[data-net=ok]:has(main[data-page=home]){--sky:#bce4f5;--mist:#e7f8ff;--far:#a6d4e8;--ridge:#83bdda;--ridge2:#77b3d1;--lightface:#d0effb;--snow:#f2fbff;--sea:#69b1ce;--wave:#97d3e8;--ice2:#b2ddf0;--ice3:#7dc0dc}
+body[data-net=bad]:has(main[data-page=home]){--sky:#1b3149;--sky-ink:#fff;--far:#284660;--ridge:#375e80;--ridge2:#2a4b67;--lightface:#5c89ac;--snow:#97bbd4;--sea:#152c42;--wave:#3a607d;--ice:#d2eafa;--ice2:#699abb;--ice3:#457894}
+@media(prefers-color-scheme:dark){
+  body:has(main[data-page=home]){--sky:#30485a;--sky-ink:#f4fafd;--mist:#475f70;--far:#446174;--ridge:#4d7185;--ridge2:#47677a;--lightface:#68869a;--snow:#9bb3c3;--sea:#254051;--wave:#4b7184;--ice:#bed7e5;--ice2:#6d94a8;--ice3:#557c91}
+  body[data-net=ok]:has(main[data-page=home]){--sky:#1f4b66;--mist:#376582;--far:#295978;--ridge:#3e789b;--ridge2:#376989;--lightface:#659eba;--snow:#a7d5eb;--sea:#193f57;--wave:#37728f;--ice:#c7eafa;--ice2:#729fb8;--ice3:#487591}
+  body[data-net=bad]:has(main[data-page=home]){--sky:#15253b}
+}
 *{box-sizing:border-box}
 body{margin:0;height:100vh;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
 main{overflow:auto}
@@ -26,9 +35,33 @@ section{padding:0 36px;margin:24px 0;max-width:1240px}
 p{margin:0}.dim{color:var(--dim);font-size:13.5px}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.wait{color:var(--wait)}
 .hero{position:relative;overflow:hidden;max-width:none;margin:0;padding:0 36px;background:var(--sky);color:var(--sky-ink)}
-.scene{position:absolute;left:0;bottom:0;width:2560px;height:400px}
-.day,.night,[data-net=ok] .cloudy,[data-net=bad] .cloudy,[data-net=bad] .whole{display:none}[data-net=ok] .day,[data-net=bad] .night{display:inline}
-.sun{fill:#f2b84b}.moon{fill:#e4f2f8}.star{fill:#8fb4c5}.far{fill:var(--far)}.snow{fill:var(--snow)}.sea{fill:var(--sea)}.wave{fill:var(--wave)}.ice{fill:var(--ice)}.ice2{fill:var(--ice2)}.ice3{fill:var(--ice3)}
+/* The mountains span the window. The ice shelf stays under the penguin's feet. */
+.weather,.scene,.disc,.shelf{position:absolute;pointer-events:none}
+.weather,.scene,.shelf{left:0;bottom:0}
+.weather{width:100%;height:100%}
+.scene{width:100%;height:310px}
+.shelf{width:368px;height:72px}
+.disc{right:8%;top:9%;width:64px;height:64px}
+.day,.night,[data-net=ok] .cloudy,[data-net=bad] .cloudy,[data-net=bad] .whole{opacity:0}[data-net=ok] .day,[data-net=bad] .night{opacity:1}
+.moon{fill:#e4f2f8}.star{fill:#8fb4c5}.mist{fill:var(--mist)}.sea{fill:var(--sea)}.wave{fill:var(--wave)}.ice{fill:var(--ice)}.ice2{fill:var(--ice2)}.ice3{fill:var(--ice3)}
+@media(prefers-reduced-motion:no-preference){
+  body{--weather-fade:560ms ease-in-out}
+  /* Switch text contrast halfway through the sky fade. */
+  nav,.hero,.band{transition:background-color var(--weather-fade),color 560ms steps(2,jump-none)}
+  .scene{transition:width var(--weather-fade),height var(--weather-fade)}
+  .scene path,.shelf path,.weather path{transition:fill var(--weather-fade)}
+  .day,.night,.cloudy,.whole{transition:opacity var(--weather-fade)}
+  /* The sun and moon share a position. Fade one out before the other appears. */
+  .disc .day,.disc .night{transition:opacity 240ms ease-in-out}
+  [data-net=ok] .disc .day,[data-net=bad] .disc .night{transition-delay:240ms}
+}
+/* Leave room for the extra line of text and recovery controls when offline. */
+@media(max-width:995px){.weather{display:none}.disc{right:5%;top:6%;width:52px;height:52px}.scene{height:254px}}
+@media(max-width:870px){.disc{right:4%;top:5%;width:44px;height:44px}.scene{height:221px}body:not([data-net=ok]) .scene{height:190px}}
+@media(max-height:560px){.shelf{width:296px;height:68px}.scene{height:210px}.disc{width:48px;height:48px;top:5%}}
+@media(max-width:760px){.scene{height:185px;width:111%}body:not([data-net=ok]) .scene{height:132px;width:100%}.disc{width:38px;height:38px;right:4%;top:5%}}
+@media(max-height:560px){body:not([data-net=ok]) .scene{height:133px}}
+@media(max-width:600px){.shelf,.disc{display:none}}
 .front{position:relative;display:flex;gap:40px;min-height:330px}
 .penguin{flex:none;align-self:flex-end;width:208px;height:208px;margin:0 42px 58px 0}
 .say{flex:1;min-width:0;padding:32px 0 88px}
@@ -140,7 +173,32 @@ dialog::backdrop{background:#0008}dialog p{margin:10px 0}
 <main id="main" data-page="home">
 
 <section data-on="home" class="hero" aria-labelledby="verdict">
-  <svg class="scene" aria-hidden="true" viewBox="0 0 320 50" shape-rendering="crispEdges"><g class="day"><path class="sun" d="M112 13h8v8h-8zM111 14h10v6h-10z"/><path class="snow" d="M86 11h12v2h-12zM89 10h6v1h-6zM150 14h14v2h-14zM154 13h7v1h-7z"/></g><g class="cloudy"><path class="snow" d="M84 11h16v2h-16zM88 10h8v1h-8zM104 15h20v2h-20zM109 14h10v1h-10zM150 12h18v2h-18zM196 16h14v2h-14z"/></g><g class="night"><path class="star" d="M8 14h1v1h-1zM22 11h1v1h-1zM34 12h1v1h-1zM52 10h1v1h-1zM68 9h1v1h-1zM80 11h1v1h-1zM97 15h1v1h-1zM110 11h1v1h-1zM121 17h1v1h-1zM104 22h1v1h-1zM140 13h1v1h-1zM158 18h1v1h-1zM175 11h1v1h-1zM192 15h1v1h-1zM210 12h1v1h-1zM232 17h1v1h-1zM255 11h1v1h-1z"/><path class="moon" d="M112 14h6v6h-6zM111 15h8v4h-8z"/></g><path class="far" d="M-4 41h22v1h-22zM-3 40h20v1h-20zM-2 39h18v1h-18zM-1 38h16v1h-16zM0 37h14v1h-14zM2 36h10v1h-10zM74 41h30v1h-30zM76 40h26v1h-26zM78 39h22v1h-22zM80 38h18v1h-18zM82 37h14v1h-14zM100 41h34v1h-34zM101 40h32v1h-32zM103 39h28v1h-28zM105 38h24v1h-24zM106 37h22v1h-22zM108 36h18v1h-18zM150 41h30v1h-30zM151 40h28v1h-28zM153 39h24v1h-24zM155 38h20v1h-20zM157 37h16v1h-16zM196 41h36v1h-36zM197 40h34v1h-34zM199 39h30v1h-30zM200 38h28v1h-28zM202 37h24v1h-24zM204 36h20v1h-20zM205 35h18v1h-18zM250 41h28v1h-28zM252 40h24v1h-24zM254 39h20v1h-20zM256 38h16v1h-16zM258 37h12v1h-12zM288 41h34v1h-34zM289 40h32v1h-32zM291 39h28v1h-28zM293 38h24v1h-24zM295 37h20v1h-20zM297 36h16v1h-16z"/><path class="snow" d="M3 35h8v1h-8zM4 34h6v1h-6zM5 33h4v1h-4zM84 36h10v1h-10zM86 35h6v1h-6zM110 35h14v1h-14zM111 34h12v1h-12zM113 33h8v1h-8zM115 32h4v1h-4zM159 36h12v1h-12zM161 35h8v1h-8zM163 34h4v1h-4zM207 34h14v1h-14zM209 33h10v1h-10zM210 32h8v1h-8zM212 31h4v1h-4zM260 36h8v1h-8zM262 35h4v1h-4zM299 35h12v1h-12zM301 34h8v1h-8zM303 33h4v1h-4z"/><path class="sea" d="M0 42h320v8h-320z"/><path class="wave" d="M50 44h8v1h-8zM70 46h12v1h-12zM92 44h10v1h-10zM112 47h9v1h-9zM60 48h7v1h-7zM100 48h5v1h-5zM140 45h12v1h-12zM170 47h9v1h-9zM205 44h10v1h-10zM240 46h12v1h-12z"/><g class="whole"><path class="ice" d="M0 41h46v3h-46z"/><path class="ice2" d="M0 44h45v2h-45z"/><path class="ice3" d="M0 46h40v1h-40z"/></g><g class="night"><path class="ice" d="M0 41h31v3h-31zM35 42h9v2h-9z"/><path class="ice2" d="M0 44h30v2h-30zM36 44h7v2h-7z"/><path class="ice3" d="M0 46h27v1h-27z"/></g></svg>
+  <svg class="weather" viewBox="0 0 256 60" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true">
+    <g class="day"><path class="mist" d="M166 6h7V4h9v2h4v2h6v2h-32V8h6zM242 19h4v-3h8v3h2v3h-20v-2h6z"/></g>
+    <g class="cloudy"><path class="mist" d="M163 7h8v-3h14v3h10v2h6v3h-43V9h5zM208 13h9v-3h7V7h17v3h7v4h8v3h-53v-2h5z"/></g>
+    <g class="night"><path class="star" d="M6 6h1v1H6zM49 8h1v1h-1zM131 2h1v1h-1zM168 11h2v2h-2zM193 5h1v1h-1zM212 22h1v1h-1zM242 11h1v1h-1zM251 6h1v1h-1zM165 15h1v1h-1zM53 21h1v1h-1zM181 25h1v1h-1zM209 13h1v1h-1z"/></g>
+  </svg>
+  <svg class="scene" viewBox="0 0 256 60" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true">
+    <path fill="var(--far)" d="M0 40h6v-3h5v-3h6v3h5v2h5v4h8v4h92v-3h7v-2h6v-2h5v-3h5v-2h7v2h6v3h6v2h12v5h35v-7h17v-5h8v-4h4v-3h7v2h4v20H0z"/>
+    <path fill="var(--ridge)" d="M130 50v-3h11v-2h7v-2h9v-3h7v-2h4v-3h4v-3h5v-3h4v-3h4v-2h7v3h4v3h4v4h4v3h5v3h5v3h22v7z"/>
+    <path fill="var(--lightface)" d="M147 47h6v-3h4v-4h7v-2h4v-3h4v-3h5v-3h4v-3h4v-2h5v4h-3v5h-4v4h-4v5h-4v5h-3v3h-25z"/>
+    <path fill="var(--snow)" d="M164 38h4v-3h4v-3h5v-3h4v-3h4v-2h7v3h4v3h4v4h4v3h-5v-2h-5v-3h-4v3h-5v-2h-5v3h-4v-2h-4v4z"/>
+    <path fill="var(--ridge2)" d="M192 50v-3h8v-3h6v-3h7v-3h6v-3h4v-3h5v-3h6v3h5v3h4v3h4v3h9v9z"/>
+    <path fill="var(--lightface)" d="M200 47v-3h6v-3h7v-3h6v-3h4v-3h5v-3h5v3h-3v3h-3v5h-4v4h-4v4h-5v2h-19v-3z"/>
+    <path fill="var(--snow)" d="M213 38h6v-3h4v-3h5v-3h6v3h5v3h4v3h-5v-2h-5v-2h-3v3h-5v-1h-3v2z"/>
+    <path fill="var(--snow)" d="M0 44h8v2h15v4H0zM118 49h10v-2h8v-2h10v2h7v2h9v1h-44zM169 49h10v-2h12v-2h11v2h10v3h-43zM221 48h9v-2h7v-2h5v-2h9v-3h5v11h-35z"/>
+    <path class="sea" d="M0 50h256v10H0z"/>
+    <path class="wave" d="M0 50h256v1H0zM67 55h17v1H67zM96 52h11v1H96zM122 57h16v1h-16zM160 53h11v1h-11zM183 58h12v1h-12zM220 55h13v1h-13zM246 52h10v1h-10zM40 58h19v1H40z"/>
+    <path fill="var(--snow)" d="M95 52h11v1H95zM148 54h9v1h-9zM207 52h9v1h-9zM235 57h7v1h-7z"/>
+  </svg>
+  <svg class="disc" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+    <g class="day"><path fill="#f4b447" d="M5 0h6v1h2v2h2v2h1v6h-1v2h-2v2h-2v1H5v-1H3v-2H1v-2H0V5h1V3h2V1h2z"/><path fill="#ffcf68" d="M5 0h6v1h2v2h2v2h1v5h-2v2h-3v1H3v-1H2v-1H0V5h1V3h2V1h2z"/></g>
+    <path class="night moon" d="M5 0h5v1H8v2H6v5h2v2h2v1h4v-1h2v2h-2v2h-2v1h-2v1H5v-1H3v-2H1v-2H0V5h1V3h2V1h2z"/>
+  </svg>
+  <svg class="shelf" viewBox="0 0 68 12" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true">
+    <g class="whole"><path class="ice3" d="M0 4h65v4H53v1H0z"/><path class="ice2" d="M0 3h67v3H58v1H0z"/><path class="ice" d="M0 0h46v1h16v1h6v2H0z"/></g>
+    <g class="night"><path class="ice3" d="M0 4h44v5H0zM51 5h12v3H51z"/><path class="ice2" d="M0 3h45v4H0zM51 4h14v2H51z"/><path class="ice" d="M0 0h47v2h-2v2H0zM50 2h12v1h5v2H50z"/></g>
+  </svg>
   <div class="front">
     <svg class="penguin" aria-hidden="true" viewBox="0 0 256 256"><g shape-rendering="crispEdges"><rect x="64" y="0" width="128" height="16" fill="#FFFFFF"></rect><rect x="48" y="16" width="32" height="16" fill="#FFFFFF"></rect><rect x="80" y="16" width="96" height="16" fill="#1F1E1D"></rect><rect x="176" y="16" width="32" height="16" fill="#FFFFFF"></rect><rect x="32" y="32" width="32" height="16" fill="#FFFFFF"></rect><rect x="64" y="32" width="128" height="16" fill="#1F1E1D"></rect><rect x="192" y="32" width="32" height="16" fill="#FFFFFF"></rect><rect x="32" y="48" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="48" width="32" height="16" fill="#1F1E1D"></rect><rect x="80" y="48" width="16" height="16" fill="#FAF9F5"></rect><rect x="96" y="48" width="64" height="16" fill="#1F1E1D"></rect><rect x="160" y="48" width="16" height="16" fill="#FAF9F5"></rect><rect x="176" y="48" width="32" height="16" fill="#1F1E1D"></rect><rect x="208" y="48" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="64" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="64" width="64" height="16" fill="#1F1E1D"></rect><rect x="112" y="64" width="32" height="16" fill="#F2B84B"></rect><rect x="144" y="64" width="64" height="16" fill="#1F1E1D"></rect><rect x="208" y="64" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="80" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="80" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="80" width="48" height="16" fill="#D97757"></rect><rect x="112" y="80" width="32" height="16" fill="#F2B84B"></rect><rect x="144" y="80" width="48" height="16" fill="#D97757"></rect><rect x="192" y="80" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="80" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="96" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="96" width="16" height="16" fill="#D97757"></rect><rect x="80" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="96" y="96" width="64" height="16" fill="#D97757"></rect><rect x="160" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="176" y="96" width="16" height="16" fill="#D97757"></rect><rect x="192" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="96" width="16" height="16" fill="#FFFFFF"></rect><rect x="16" y="112" width="32" height="16" fill="#FFFFFF"></rect><rect x="48" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="112" width="16" height="16" fill="#D97757"></rect><rect x="80" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="96" y="112" width="64" height="16" fill="#D97757"></rect><rect x="160" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="176" y="112" width="16" height="16" fill="#D97757"></rect><rect x="192" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="112" width="32" height="16" fill="#FFFFFF"></rect><rect x="0" y="128" width="32" height="16" fill="#FFFFFF"></rect><rect x="32" y="128" width="32" height="16" fill="#1F1E1D"></rect><rect x="64" y="128" width="128" height="16" fill="#D97757"></rect><rect x="192" y="128" width="32" height="16" fill="#1F1E1D"></rect><rect x="224" y="128" width="32" height="16" fill="#FFFFFF"></rect><rect x="0" y="144" width="16" height="16" fill="#FFFFFF"></rect><rect x="16" y="144" width="64" height="16" fill="#1F1E1D"></rect><rect x="80" y="144" width="96" height="16" fill="#FAF9F5"></rect><rect x="176" y="144" width="64" height="16" fill="#1F1E1D"></rect><rect x="240" y="144" width="16" height="16" fill="#FFFFFF"></rect><rect x="0" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="16" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="32" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="160" width="128" height="16" fill="#FAF9F5"></rect><rect x="192" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="224" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="240" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="0" y="176" width="48" height="16" fill="#FFFFFF"></rect><rect x="48" y="176" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="176" width="128" height="16" fill="#FAF9F5"></rect><rect x="192" y="176" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="176" width="48" height="16" fill="#FFFFFF"></rect><rect x="32" y="192" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="192" width="32" height="16" fill="#1F1E1D"></rect><rect x="80" y="192" width="96" height="16" fill="#FAF9F5"></rect><rect x="176" y="192" width="32" height="16" fill="#1F1E1D"></rect><rect x="208" y="192" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="208" width="48" height="16" fill="#FFFFFF"></rect><rect x="80" y="208" width="32" height="16" fill="#D97757"></rect><rect x="112" y="208" width="32" height="16" fill="#1F1E1D"></rect><rect x="144" y="208" width="32" height="16" fill="#D97757"></rect><rect x="176" y="208" width="48" height="16" fill="#FFFFFF"></rect><rect x="64" y="224" width="128" height="16" fill="#FFFFFF"></rect></g></svg>
     <div class="say">
