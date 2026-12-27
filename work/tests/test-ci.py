@@ -76,6 +76,18 @@ class TestCI(unittest.TestCase):
                     ":000000 100644 a b A\0README.md\0", ":100644 100644 a b M\0work/linux/guide.md\0"):
             self.assertFalse(ci["changes"](lambda *args: raw, "a..b")[1])
 
+    def test_independent_announcement(self):
+        note = "panel/updates/2026-12-27-170335-notes.json"
+        self.assertEqual(select([note, "README.md"]), light)
+        self.assertEqual(select([note, "panel/server.cjs"]), select(["panel/server.cjs"]))
+        def quick(header, name=note):
+            raw = ":100644 100644 a b M\0README.md\0" + header + "\0" + name + "\0"
+            return ci["changes"](lambda *args: raw, "a..b")[1]
+        self.assertTrue(quick(":000000 100644 a b A"))
+        self.assertFalse(quick(":100644 100644 a b M"))
+        self.assertFalse(quick(":000000 120000 a b A"))
+        self.assertFalse(quick(":000000 100644 a b A", "panel/updates/other.json"))
+
     def test_queue_prefix(self):
         main, first, head = "a"*40, "b"*40, "c"*40
         event = {"merge_group": {"base_ref": "refs/heads/main", "base_sha": first, "head_sha": head}}
