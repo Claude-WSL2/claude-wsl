@@ -5,12 +5,6 @@ on:
   pull_request:
     branches: [main]
     types: [opened, reopened, ready_for_review, synchronize, edited]
-  push:
-    branches: [main]
-  # Catch auto-merge enabled after a push, and merges made by GITHUB_TOKEN.
-  schedule:
-    - cron: '7,22,37,52 * * * *'
-  workflow_dispatch:
 
 permissions: {}
 
@@ -46,35 +40,4 @@ jobs:
           author=$(jq -r '.user.login' <<<"$pr")
           permission=$(gh api "$repo/collaborators/$author/permission" --jq .permission)
           [[ "$permission" == admin ]] || exit 0
-          gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --auto --merge --match-head-commit "$HEAD_SHA"
-
-  sync:
-    if: >-
-      github.repository == 'Claude-WSL2/claude-wsl' &&
-      github.ref == 'refs/heads/main' &&
-      contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name) &&
-      vars.SYNC_APP_CLIENT_ID != ''
-    concurrency:
-      group: sync-auto-merge-main
-      cancel-in-progress: false
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-          sparse-checkout: .github
-      # Only this workflow on main may use the App. Its updates trigger normal PR checks.
-      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        id: app
-        with:
-          client-id: ${{ vars.SYNC_APP_CLIENT_ID }}
-          permission-contents: write
-          permission-pull-requests: write
-      - name: Update out-of-date auto-merge branches
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-        run: node .github/sync-auto-merge.cjs --apply
+          gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --auto --squash --match-head-commit "$HEAD_SHA"

@@ -1,0 +1,21 @@
+name: Verified test downloads
+description: Reuse Ubuntu and mihomo downloads by content digest.
+inputs:
+  kind:
+    description: linux, resume or wsl
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: versions
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        KIND: ${{ inputs.kind }}
+      run: python "$GITHUB_ACTION_PATH/assets.py" "$KIND"
+    - uses: actions/cache@v5
+      with:
+        path: ${{ runner.temp }}/assets
+        key: downloads-v1-${{ inputs.kind }}-${{ steps.versions.outputs.key }}
+    - shell: bash
+      run: python "$GITHUB_ACTION_PATH/assets.py" fetch
