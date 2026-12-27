@@ -373,6 +373,7 @@ def app_exec(arguments):
         if not (argument.startswith('/') or argument.startswith('file://') or argument.startswith(role+'://')):
             fail('Only local paths and application links are accepted.')
     env=os.environ.copy();env.update(application_environment())
+    env.pop('XCURSOR_SIZE',None)  # The nested Xfce display manages its own pointer.
     env.update(GALLIUM_DRIVER='d3d12',GDK_BACKEND='x11',XDG_CURRENT_DESKTOP='XFCE',XDG_SESSION_TYPE='x11',ELECTRON_OZONE_PLATFORM_HINT='x11')
     env.pop('WAYLAND_DISPLAY',None);env.pop('SESSION_MANAGER',None)
     executable='/usr/lib/claude-desktop/claude-desktop' if role=='claude' else '/usr/bin/chatgpt'

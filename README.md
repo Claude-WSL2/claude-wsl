@@ -148,6 +148,12 @@
 
 Claude Desktop 使用 Electron 的 `--password-store=basic`，本机保存的登录凭据不再受系统密钥环保护。请妥善保管 Linux 用户目录和个人备份，避免在共享账户中使用。
 
+### 独立窗口的鼠标指针
+
+更新 Windows 程序和 Linux 环境后，完全退出应用再打开。独立窗口按 Windows 指针大小和启动时鼠标所在屏幕的缩放比例选择指针尺寸，扣除 WSLg 已应用的缩放。无法确认 WSLg 比例时只采用基础尺寸。实际大小取决于 Linux 指针主题，窗口移到另一块屏幕后不会实时调整。
+
+如需手动指定尺寸，可在启动前在 Windows PowerShell 设置 `$env:XCURSOR_SIZE = '24'`，再从同一终端运行 `.\Claude-WSL.cmd browser` 等命令。用 `Remove-Item Env:XCURSOR_SIZE` 恢复自动选择。Xfce 桌面沿用自己的设置。
+
 ### Xfce 桌面和图标
 
 在控制面板点“**Xfce 桌面**”或运行 `.\Claude-WSL.cmd trial`，启动时不会另开命令行窗口。要查看下载目录，点“文件与下载”。保存工作后，点桌面窗口右上角的 **×** 即可退出，桌面内的应用也会关闭。

@@ -27,6 +27,7 @@ outputs/program-files.list
 outputs/Resume-Codex-Claude-Conversation.ps1
 outputs/Setup.ps1
 outputs/Start-Claude-WSL.ps1
+outputs/Wslg-Pointer.ps1
 outputs/Start-Codex-Desktop.ps1
 outputs/Start-Cursor-Claude-WSL.ps1
 outputs/Start-Cursor-Linux-WSL.ps1
@@ -228,6 +229,7 @@ work/tests/test-xfce-desktop.py
 work/tests/Test-ProxyRestart.ps1
 work/tests/test-ci.py
 work/tests/Test-Syntax.ps1
+work/tests/Test-WslgPointer.ps1
 work/tests/Test-Update.ps1
 work/tests/Test-Window.ps1
 work/tests/Test-Windows.ps1

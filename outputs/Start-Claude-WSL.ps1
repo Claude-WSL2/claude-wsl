@@ -238,9 +238,18 @@ if (($interactive -or $gui) -and $env:CLAUDE_NO_FILE_PASTE -ne '1') {
         }
     }
 }
+$savedWslEnv = $env:WSLENV
+$savedPointer = $env:CLAUDE_WSLG_POINTER
 try {
+    if ($gui -or ($Mode -eq 'Run' -and $Command[0] -in '/usr/local/bin/codex-desktop-isolated','/usr/local/bin/claude-open-file')) {
+        . (Join-Path $PSScriptRoot 'Wslg-Pointer.ps1')
+        $env:CLAUDE_WSLG_POINTER = Get-LaunchPointerSize
+        $env:WSLENV = (@($savedWslEnv, 'CLAUDE_WSLG_POINTER/u') | Where-Object { $_ }) -join ':'
+    }
     & wsl.exe -d Claude-WSL -u root --exec /usr/local/sbin/claude-workspace $taskAction $taskGateway @taskLinuxCommand
     exit $LASTEXITCODE
 } finally {
+    $env:WSLENV = $savedWslEnv
+    $env:CLAUDE_WSLG_POINTER = $savedPointer
     if ($filePaste) { $filePaste.Dispose() }
 }
