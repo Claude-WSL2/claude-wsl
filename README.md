@@ -298,10 +298,13 @@ work/tests/setup-resume.sh /path/to/ubuntu-24.04-wsl-amd64.wsl   # 安装中断�
 
 在 Windows 上另外运行 `powershell.exe -NoProfile -File .\work\tests\Test-ProxyRestart.ps1` 和 `Test-Window.ps1`。GitHub Actions 还会在真实的 Windows 和 WSL 2 上运行 `Test-Windows.ps1`，覆盖安装、面板、隔离、导入、应用安装和更新。它会改动系统，只适合一次性机器。
 
-为了省时间，拉取请求只运行和改动有关的测试，由 `work/tests/select-tests.py` 决定。推送到 `main`、合并队列、在 Actions 页面手动运行，或者提交说明里带有 `[full]` 时，运行全部测试。拉取请求会通过 `pr-gate` 汇总已选择的检查，跳过与改动无关的任务。合并队列会在最新的 `main` 临时合并提交上再次验证。
+每个 PR 聚焦一个主题。超过 500 行增删时，请在 PR 里说明拆分方式或需要一起提交的原因。测试随实现一起提交。草稿不会自动入队。
 
-同仓库中已开启自动合并、目标为 `main` 的非草稿 PR 会在必需检查通过后进入合并队列。队列会按最新的 `main` 验证一个或多个临时合并提交，再使用 squash 合并。发生真实冲突时仍需手动解决，主线更新不会要求所有分支反复同步。
-
+- 功能分支推送不重复跑 CI。PR 用共同祖先到分支最新提交的差异选测。用 `python work/tests/select-tests.py panel/index.html` 预览。文档和面板页面只跑 Linux 快检，面板服务端仍覆盖 Windows 和 WSL 新装。
+- 工作流、安装、部署清单、更新和网络隔离改动跑全量。最新提交说明含 `[full]` 或添加 `ci:full` 也可强制全量。风险标签提示涉及的模块，不能用低风险标签跳过路径选中的任务。
+- `pr-gate` 核对计划与结果，失败、取消、缺失或意外跳过都会阻止通过。同仓库指定管理员的非草稿 PR 自动开启合并。队列在最新主线上对临时合并提交做全量测试，通过后 squash 合并并删除来源分支。只有真实冲突需要手动解决。
+- 主线推送、每天 UTC 03:17 和手动运行 test 都执行全量。Ubuntu 和 mihomo 按上游摘要缓存，使用前复核。首次失败后 CI health 对同仓库的失败任务重试一次。若队列已移除 PR，修复后重新入队。持续失败的测试仍阻塞合并。
+- 每天 UTC 04:47 在 Actions 的 CI health 摘要查看最近 20 次运行的耗时分位数、失败率和超过 14 天未更新的 PR。排查反复失败的任务时保留原检查。
 
 </details>
 
