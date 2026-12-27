@@ -563,6 +563,8 @@ async function main() {
   };
   if (oldPort) {
     await listen(server, Number(oldPort));
+    // An in-place update restarts only this server, so Window.ps1 may not run again.
+    system.assist(root, 'refresh-icon').catch(() => {});
     if (window) return follow(window);
     // Versions before the window kept the page in the browser.
     console.log('\n程序已更新，界面换成了独立窗口。关掉那个窗口后，这个窗口也会关闭。');
