@@ -181,6 +181,14 @@ Windows 与 Xfce 可以双向复制文字和图片。单次复制失败时可重
 
 直接在支持图片的应用中粘贴截图可得到图片。用控制面板的“粘贴截图或文件”会把文件保存到 `~/Downloads/Imports` 并尝试复制 Linux 路径。如果剪贴板被占用，导入窗口中仍会显示已保存的路径。
 
+## 从 Windows 拖放到 Claude Desktop（试用）
+
+更新 Windows 程序和 Linux 环境后，关闭并重新运行 `Claude-WSL.cmd desktop`，打开独立的 WSLg 窗口。在 Windows 资源管理器中选中一个或多个本地文件，用鼠标左键拖到 Claude 聊天区，看到 Claude 的拖放提示后松手。窗口移动、调整大小或换到不同缩放的屏幕时，会自动跟踪位置。
+
+- 悬停时会把文件名交给隔离环境，拖出窗口可取消。松手并确认目标后才复制内容到 `~/Downloads/Imports` 下的批次目录。Windows 原件保留。Claude 可能立即上传附件，请先确认当前对话和文件。拖放不会发送消息。
+- 一次最多拖入 64 个普通文件，实际数量、格式和大小还受 Claude 限制。文件夹请先压缩。只支持独立窗口，多个 Claude 窗口无法区分时会拒绝拖放。未看到附件时请先检查对话和导入目录，再尝试 **Ctrl+C** 和 **Ctrl+V**。
+- 启动前在 Windows 设置 `CLAUDE_NO_DESKTOP_DROP=1` 可单独关闭拖放。`CLAUDE_NO_FILE_PASTE=1` 同时关闭文件粘贴和拖放。
+
 ## 双向复制文件
 
 文件粘贴功能仍在试用。先更新 Windows 程序和 Linux 环境，再重新打开 Xfce 或独立窗口。建议先用 **Ctrl+C** 复制。**从 Windows 剪切到 Linux 可能移走原件**，从 Xfce 粘贴到 Windows 则始终复制。

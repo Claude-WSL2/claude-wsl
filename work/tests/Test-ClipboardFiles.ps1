@@ -2,6 +2,7 @@
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).ProviderPath
 $source = Get-Content -LiteralPath (Join-Path $root 'outputs/Clipboard-Files.cs') -Encoding UTF8 -Raw
+$source += Get-Content -LiteralPath (Join-Path $root 'outputs/Desktop-Drop.cs') -Encoding UTF8 -Raw
 $source += @"
 namespace ClaudeFilePaste {
     using System;
@@ -84,6 +85,19 @@ try {
     if ([ClaudeFilePaste.Host]::Matches('terminal','abc','windowsterminal','Claude-WSL [xyz]')) { throw 'Wrong session' }
     if ([ClaudeFilePaste.Host]::Matches('gui','none','msrdc','Mozilla Firefox (Other)')) { throw 'Wrong distribution' }
     if (![ClaudeFilePaste.Host]::Matches('gui','none','msrdc','Claude (Claude-WSL)')) { throw 'Missing WSLg window' }
+    $drop = [ClaudeFilePaste.DesktopDrop]
+    if (!$drop::Matches('msrdc','RAIL_WINDOW','Claude (Claude-WSL)') -or
+        $drop::Matches('msrdc','RAIL_WINDOW','Claude (Ubuntu)') -or
+        $drop::Matches('notepad','RAIL_WINDOW','Claude (Claude-WSL)') -or
+        $drop::Matches('msrdc','Other','Claude (Claude-WSL)') -or
+        $drop::Matches('msrdc','RAIL_WINDOW','Firefox (Claude-WSL)')) { throw 'Wrong drop target' }
+    foreach ($scale in 1,1.25,1.5,1.75,2) {
+        $frame = [Drawing.Rectangle]::new(-1800,-240,800*$scale,640*$scale)
+        $point = [Drawing.Point]::new((-1800 + 200*$scale),(-240 + 480*$scale))
+        if ($drop::Position($frame,$point) -ne '25000 75000') { throw 'DPI conversion' }
+        if ($drop::Position($frame,[Drawing.Point]::new($frame.Right,50))) { throw 'Outside frame' }
+    }
+    Assert-Rejected { [ClaudeFilePaste.Batch]::new($files,$true).Run('127.0.0.1','drop','none') }
     [ClaudeFilePaste.TestShell]::Test()
     Write-Output 'File paste checks passed.'
 } finally {

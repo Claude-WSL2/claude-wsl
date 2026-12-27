@@ -234,7 +234,13 @@ if (($interactive -or $gui) -and $env:CLAUDE_NO_FILE_PASTE -ne '1') {
                 $taskLinuxCommand = @($terminal, $fileSession) + $taskLinuxCommand
             }
         } else {
-            $filePaste = Start-FilePasteHost $taskGateway gui
+            $drop = $false
+            if ($Mode -eq 'Run' -and $Command[0] -eq '/usr/local/bin/claude-desktop' -and
+                $env:CLAUDE_NO_DESKTOP_DROP -ne '1') {
+                & wsl.exe -d Claude-WSL -u claude --exec /usr/bin/test -r /usr/local/libexec/claude-desktop-drop
+                $drop = $LASTEXITCODE -eq 0
+            }
+            $filePaste = Start-FilePasteHost $taskGateway gui -DesktopDrop:$drop
         }
     }
 }
@@ -242,5 +248,5 @@ try {
     & wsl.exe -d Claude-WSL -u root --exec /usr/local/sbin/claude-workspace $taskAction $taskGateway @taskLinuxCommand
     exit $LASTEXITCODE
 } finally {
-    if ($filePaste) { $filePaste.Dispose() }
+    foreach ($hostProcess in $filePaste) { $hostProcess.Dispose() }
 }

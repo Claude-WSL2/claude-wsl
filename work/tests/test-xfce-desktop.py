@@ -348,6 +348,67 @@ def clipboard():
                     raise AssertionError(errors)
 
 
+def desktop_drop():
+    """Drive real XDND on the private X server, substituting GTK for Claude."""
+    from gi.repository import Gdk, Gtk
+    window = Gtk.Window()
+    window.set_default_size(500, 400)
+    window.move(0, 0)
+    window.drag_dest_set(Gtk.DestDefaults.ALL, [Gtk.TargetEntry.new('text/uri-list', 0, 1)],
+                         Gdk.DragAction.COPY)
+    received = []
+    window.connect('drag-data-received', lambda w, ctx, x, y, data, *args: received.append(data.get_uris()))
+    window.show_all()
+    xid = window.get_window().get_xid()
+    window.get_display().sync()
+    driver = r"""
+import base64, os, runpy, sys
+from pathlib import Path
+src = runpy.run_path(sys.argv[1])
+files = runpy.run_path(sys.argv[2])
+src['gui']['configure'] = lambda mode: None
+Drop = src['Drop']
+Drop.identify = lambda self: ((int(sys.argv[3]), os.getpid(), 'Claude'), (0,0,500,400), (0,0,500,400))
+with Drop() as drop:
+    with os.fdopen(0, 'rb', buffering=0) as stream:
+        try:
+            drop.hover(stream, Path.home(), files['line'], files['relative'], files['BATCH'])
+        except ValueError:
+            assert sys.argv[4] == 'cancel' and drop.entered and not any(p.exists() for p in drop.paths)
+        else:
+            assert sys.argv[4] == 'drop'
+            drop.paths[0].parent.mkdir(parents=True)
+            for path in drop.paths:
+                path.write_text('sample')
+            drop.deliver(drop.paths)
+"""
+    batch = '20261227-120000-' + 'a' * 32
+    names = ['first #.txt', '中文.txt']
+    wire = f'hover {batch} 2\n'.encode() + b''.join(base64.b64encode(n.encode()) + b'\n' for n in names)
+    try:
+        for action in ('cancel', 'drop'):
+            cmd = [sys.executable, '-B', '-c', driver, str(LINUX / 'claude-desktop-drop'),
+                   str(LINUX / 'claude-clipboard-files'), str(xid), action]
+            with subprocess.Popen(cmd, stdin=subprocess.PIPE) as peer:
+                try:
+                    peer.stdin.write(wire + (b'move' if action == 'cancel' else b'drop') + b' 50000 50000\n')
+                    peer.stdin.close()
+                    until = time.monotonic() + 8
+                    while peer.poll() is None and time.monotonic() < until:
+                        while Gtk.events_pending():
+                            Gtk.main_iteration_do(False)
+                        time.sleep(.005)
+                    assert peer.poll() == 0
+                finally:
+                    if peer.poll() is None:
+                        peer.kill()
+            if action == 'cancel':
+                assert not received
+        assert received == [[(Path.home() / 'Downloads/Imports' / batch / n).as_uri() for n in names]]
+    finally:
+        window.destroy()
+
+
 def test(root):
     import gi
     gi.require_version('Gtk', '3.0')
@@ -355,6 +416,7 @@ def test(root):
     from gi.repository import Gtk
     assert Gtk.init_check()[0]
     (root / 'netns-id').write_text(os.readlink('/proc/self/ns/net'))
+    desktop_drop()
     installation(root)
     icons(root)
     claude_storage(root)

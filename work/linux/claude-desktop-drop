@@ -1,0 +1,233 @@
+"""Single-use XDND source for a standalone Claude Desktop projected by WSLg."""
+import ctypes as C
+from pathlib import Path
+import os
+import runpy
+import select
+import time
+
+gui = runpy.run_path(str(Path(__file__).with_name('claude-clipboard-target')))
+U, I, P, L = C.c_ulong, C.c_int, C.c_void_p, C.c_long
+HEADER = [('type', I), ('serial', U), ('sent', I), ('display', P)]
+
+
+class Client(C.Structure):
+    _fields_ = HEADER + [('window', U), ('message', U), ('format', I), ('data', L * 5)]
+
+
+class Request(C.Structure):
+    _fields_ = HEADER + [('owner', U), ('requestor', U), ('selection', U),
+                         ('target', U), ('prop', U), ('time', U)]
+
+
+class Notify(C.Structure):
+    _fields_ = HEADER + Request._fields_[5:]
+
+
+class Property(C.Structure):
+    _fields_ = HEADER + [('window', U), ('atom', U), ('time', U), ('state', I)]
+
+
+class Event(C.Union):
+    _fields_ = [('kind', I), ('client', Client), ('request', Request), ('notify', Notify),
+                ('prop', Property), ('pad', L * 24)]
+
+
+class Attributes(C.Structure):
+    _fields_ = [(s, I) for s in ('x', 'y', 'width', 'height', 'border', 'depth')] + [
+        ('visual', P), ('root', U), ('cls', I), ('gravity', I), ('win_gravity', I),
+        ('backing', I), ('planes', U), ('pixel', U), ('save', I), ('colormap', U),
+        ('installed', I), ('map_state', I), ('masks', L * 3), ('override', I), ('screen', P)]
+
+
+def require(ok):
+    if not ok:
+        raise ValueError('Unconfirmed Claude Desktop drop')
+
+
+def file_names(names):
+    """Predict unique() in the empty batch directory without creating any files."""
+    used = set()
+    for name in names:
+        require('/' not in name)
+        path = Path(name)
+        n, leaf = 1, name
+        while leaf in used:
+            n += 1
+            leaf = f'{path.stem} ({n}){path.suffix}'
+        require(len(leaf.encode()) <= 255)
+        used.add(leaf)
+        yield leaf
+
+
+def position(frame, point):
+    x, y, width, height = frame
+    u, v = point
+    require(0 <= u < 100000 and 0 <= v < 100000)
+    # Xwayland and Windows may use different origins, including negative ones.
+    return x + width * u // 100000, y + height * v // 100000
+
+
+class Drop(gui['Display']):
+    def __init__(self):
+        gui['configure']('gui')
+        super().__init__()
+        self.x.XCreateSimpleWindow.restype = U
+        self.x.XGetSelectionOwner.restype = U
+        self.fd = self.x.XConnectionNumber(self.d)
+        self.atoms = {}
+        self.entered = False
+        self.source = self.x.XCreateSimpleWindow(self.d, U(self.root), 0, 0, 1, 1, 0, 0, 0)
+        self.x.XSelectInput(self.d, U(self.source), L(1 << 22))  # PropertyChangeMask
+        self.selection = self.atom('XdndSelection')
+        self.uri = self.atom('text/uri-list')
+        self.copy = self.atom('XdndActionCopy')
+        self.window, self.pid, self.title = self.identify()[0]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        if self.entered:
+            self.send('XdndLeave')
+        self.x.XCloseDisplay(self.d)  # Also clears our selection, never a newer owner's.
+
+    def atom(self, name):
+        if name not in self.atoms:
+            self.atoms[name] = self.x.XInternAtom(self.d, name.encode(), 0)
+        return self.atoms[name]
+
+    def visible(self, parent):
+        root, other, children, count = U(), U(), C.POINTER(U)(), C.c_uint()
+        require(self.x.XQueryTree(self.d, U(parent), C.byref(root), C.byref(other),
+                                  C.byref(children), C.byref(count)))
+        try:
+            for w in children[:count.value] if count.value else ():
+                a = Attributes()
+                if (self.x.XGetWindowAttributes(self.d, U(w), C.byref(a)) and
+                        a.map_state == 2 and a.width >= 240 and a.height >= 180):
+                    yield w, (a.x, a.y, a.width, a.height)
+        finally:
+            if children:
+                self.x.XFree(children)
+
+    def identify(self):
+        # WSLg projects a reparented frame. XDND belongs to its Electron child.
+        found = []
+        for frame, bounds in self.visible(self.root):
+            for w, size in self.visible(frame):
+                cls = (self.prop(w, 'WM_CLASS') or '').rstrip('\0').lower()
+                if cls != 'com.anthropic.claude\0com.anthropic.claude' or self.prop(w, 'XdndAware') != 5:
+                    continue
+                pid = self.prop(w, '_NET_WM_PID')
+                proc = Path('/proc', str(pid))
+                title = self.prop(w, '_NET_WM_NAME') or self.prop(w, 'WM_NAME')
+                require(title and proc.stat().st_uid == os.getuid() and
+                        (proc / 'exe').readlink() == Path('/usr/lib/claude-desktop/claude-desktop') and
+                        (proc / 'ns/net').readlink() == Path('/proc/self/ns/net').readlink())
+                found.append(((w, pid, title), bounds, size))
+        require(len(found) == 1)
+        return found[0]
+
+    def current(self):
+        return (self.identify()[0] == (self.window, self.pid, self.title) and
+                self.x.XGetSelectionOwner(self.d, U(self.selection)) == self.source)
+
+    def timestamp(self):
+        # Get server time on our own unmapped window, without touching the clipboard.
+        e = Event()
+        self.x.XChangeProperty(self.d, U(self.source), U(self.selection), U(31), 8, 0, b'', 0)
+        self.x.XWindowEvent(self.d, U(self.source), L(1 << 22), C.byref(e))
+        return e.prop.time
+
+    def send(self, name, *values):
+        e = Event()
+        e.client = Client(33, 0, 1, self.d, self.window, self.atom(name), 32,
+                          (L * 5)(self.source, *values))
+        require(self.x.XSendEvent(self.d, U(self.window), 0, L(0), C.byref(e)))
+        self.x.XFlush(self.d)
+
+    def reply(self, r):
+        require(r.owner == self.source and r.selection == self.selection and self.current())
+        prop = 0
+        if r.prop and r.target == self.uri:
+            self.x.XChangeProperty(self.d, U(r.requestor), U(r.prop), U(self.uri), 8, 0,
+                                   self.payload, len(self.payload))
+            prop = r.prop
+        elif r.prop and r.target == self.atom('TARGETS'):
+            self.x.XChangeProperty(self.d, U(r.requestor), U(r.prop), U(4), 32, 0, C.byref(U(self.uri)), 1)
+            prop = r.prop
+        e = Event()
+        e.notify = Notify(31, 0, 1, self.d, r.requestor, r.selection, r.target, prop, r.time)
+        self.x.XSendEvent(self.d, U(r.requestor), 0, L(0), C.byref(e))
+        self.x.XFlush(self.d)
+
+    def wait(self, name, seconds):
+        until = time.monotonic() + seconds
+        e = Event()
+        while time.monotonic() < until:
+            if not self.x.XPending(self.d):
+                select.select([self.fd], [], [], max(0, until - time.monotonic()))
+                continue
+            self.x.XNextEvent(self.d, C.byref(e))
+            if e.kind == 30:  # SelectionRequest, sometimes sent before the first status
+                self.reply(e.request)
+            elif e.kind == 29:  # SelectionClear
+                raise ValueError('Another drag started')
+            elif (e.kind == 33 and e.client.window == self.source and e.client.format == 32
+                  and e.client.message == self.atom(name) and e.client.data[0] == self.window):
+                action = e.client.data[4 if name == 'XdndStatus' else 2]
+                return bool(e.client.data[1] & 1) and action == self.copy
+        return False
+
+    def move(self):
+        identity, frame, child = self.identify()
+        require(identity == (self.window, self.pid, self.title))
+        x, y = position(frame, self.point)
+        left, top, width, height = child
+        if not (left <= x - frame[0] < left + width and top <= y - frame[1] < top + height):
+            return False  # Pointer passing through the WSLg shadow or title bar.
+        self.send('XdndPosition', 0, ((x & 65535) << 16) | (y & 65535), self.timestamp(), self.copy)
+        return self.wait('XdndStatus', .45)
+
+    def accept(self):
+        # Electron may reject the first position while it resolves the URI list.
+        for _ in range(5):
+            if self.move():
+                return
+            time.sleep(.035)
+        raise ValueError('Drop refused')
+
+    def hover(self, stream, home, line, relative, pattern):
+        cmd, self.batch, count = line(stream, first=True).split()
+        require(cmd == 'hover' and pattern.fullmatch(self.batch) and 1 <= int(count) <= 64)
+        names = file_names(relative(line(stream)) for _ in range(int(count)))
+        self.paths = [home / 'Downloads/Imports' / self.batch / n for n in names]
+        self.payload = ''.join(p.as_uri() + '\r\n' for p in self.paths).encode('ascii')
+        require(not self.x.XGetSelectionOwner(self.d, U(self.selection)))
+        self.x.XSetSelectionOwner(self.d, U(self.selection), U(self.source), self.timestamp())
+        require(self.current())
+        self.send('XdndEnter', 5 << 24, self.uri, 0, 0)
+        self.entered = True
+        deadline = time.monotonic() + 65
+        while time.monotonic() < deadline:
+            require(select.select([stream], [], [], 3)[0])
+            # Collapse motion queued while the target was handling a previous position.
+            while True:
+                action, x, y = line(stream).split()
+                require(action in ('move', 'drop'))
+                self.point = int(x), int(y)
+                if action == 'drop':
+                    self.accept()
+                    return
+                if not select.select([stream], [], [], 0)[0]:
+                    break
+            self.move()
+        raise TimeoutError('Drag expired')
+
+    def deliver(self, paths):
+        require(paths == self.paths and self.current() and all(p.is_file() for p in paths))
+        self.accept()
+        self.send('XdndDrop', 0, self.timestamp())
+        self.entered = False
+        require(self.wait('XdndFinished', 5))

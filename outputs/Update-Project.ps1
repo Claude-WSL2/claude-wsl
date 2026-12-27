@@ -56,6 +56,8 @@ try {
             'outputs/Start-Claude-WSL.ps1' = 'Clipboard-Files.ps1'
             'outputs/Clipboard-Files.ps1' = 'Clipboard-Files.cs'
             'outputs/Clipboard-Files.cs' = 'claude-clipboard-files'
+            'outputs/Desktop-Drop.cs' = 'class DesktopDrop'
+            'work/linux/claude-clipboard-files' = 'claude-desktop-drop'
         }
     }
     $issues = @()
@@ -80,10 +82,10 @@ try {
         $manifest = [IO.File]::ReadAllText((Join-Path $source 'work/rebuild/guest/files.json')) | ConvertFrom-Json
     } catch { throw "${cancel}无法解析安装清单 work/rebuild/guest/files.json。" }
     $program = [IO.File]::ReadAllLines((Join-Path $source 'outputs/program-files.list'))
-    foreach ($name in 'outputs/Clipboard-Files.cs','outputs/Clipboard-Files.ps1') {
+    foreach ($name in 'outputs/Clipboard-Files.cs','outputs/Clipboard-Files.ps1','outputs/Desktop-Drop.cs') {
         if ($name -cnotin $program) { $issues += "程序清单缺少 $name" }
     }
-    foreach ($name in 'claude-clipboard-files','claude-clipboard-target','claude-clipboard-terminal',
+    foreach ($name in 'claude-clipboard-files','claude-clipboard-target','claude-clipboard-terminal','claude-desktop-drop',
             'claude-trial-desktop','claude-trial-session','claude-clipboard-bridge','claude_trial_launch.py',
             'claude-trial-app','claude-browser','claude-desktop-isolated','claude-open-file','claude-files',
             'claude-restore-icons','claude-restore-icons.desktop','icon-trial-terminal.desktop','icon-trial-files.desktop',

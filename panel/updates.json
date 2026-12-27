@@ -1,0 +1,14 @@
+[
+  {
+    "date": "2026-12-27",
+    "items": [
+      {
+        "icon": "files",
+        "title": "从资源管理器拖放文件到 Claude Desktop",
+        "summary": "可一次拖入多个文件，窗口移到不同缩放的屏幕后也能继续拖放。",
+        "detail": "更新 Windows 程序和 Linux 环境，重新打开独立的 Claude Desktop 窗口。把本地文件拖到聊天区，看到提示后松手。Windows 原件会保留，Claude 可能立即上传附件。暂不支持文件夹和 Xfce 内的窗口。",
+        "trial": true
+      }
+    ]
+  }
+]
