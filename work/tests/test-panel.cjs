@@ -9,6 +9,14 @@ const { spawnSync } = require('node:child_process');
 const project = path.join(__dirname, '../..');
 const { createPanel, listen } = require('../../panel/server.cjs');
 
+test('the inline scripts in the panel compile', () => {
+  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
+  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+  assert.ok(scripts.length);
+  const { Script } = require('node:vm');
+  for (const [, source] of scripts) new Script(source, { filename: 'panel/index.html' });
+});
+
 const ok = { code: 0, out: '', err: '' };
 const input = () => ({
   nodes: [

@@ -19,9 +19,11 @@ concurrency:
 jobs:
   select:
     timeout-minutes: 5
-    # Pull requests run only the tests affected by their diff. Main, merge
-    # queue, and manual runs execute the full suite.
+    # Only a verified docs/page-only queue prefix can skip integration.
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       risk: ${{ steps.select.outputs.risk }}
       reason: ${{ steps.select.outputs.reason }}
@@ -34,6 +36,8 @@ jobs:
         with:
           fetch-depth: 0
       - id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 work/tests/select-tests.py --ci | tee -a "$GITHUB_OUTPUT"
   linux:
     timeout-minutes: 12
@@ -45,6 +49,14 @@ jobs:
       - run: node --test work/tests/test-panel.cjs
       - run: python3 work/tests/test-import.py
       - run: python3 work/tests/test-clipboard-files.py
+      - run: python3 -B work/rebuild/guest/deploy.py check-sources
+  integration:
+    needs: select
+    if: needs.select.outputs.reason != 'pr-quick' && needs.select.outputs.reason != 'queue-quick'
+    timeout-minutes: 12
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
       - run: pwsh -NoProfile -File work/tests/Test-Diagnose.ps1
       - run: pwsh -NoProfile -File work/tests/Test-XfceLaunch.ps1
       - uses: ./.github/actions/test-assets
@@ -54,7 +66,6 @@ jobs:
           gunzip -c "$RUNNER_TEMP/assets/mihomo.gz" > "$RUNNER_TEMP/mihomo"
           chmod +x "$RUNNER_TEMP/mihomo"
           node work/tests/test-mihomo.cjs "$RUNNER_TEMP/mihomo"
-      - run: python3 -B work/rebuild/guest/deploy.py check-sources
   guest:
     timeout-minutes: 30
     needs: select
@@ -185,7 +196,7 @@ jobs:
     timeout-minutes: 5
     name: pr-gate
     if: ${{ always() }}
-    needs: [select, linux, guest, resume, windows, wsl]
+    needs: [select, linux, integration, guest, resume, windows, wsl]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
