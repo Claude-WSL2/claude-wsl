@@ -23,6 +23,37 @@ def record(index, name, content=None):
     return f'F {index} {len(content)} {encoded}\n'.encode() + content + f'H {h}\n'.encode()
 
 
+class DesktopDrop(unittest.TestCase):
+    bridge = runpy.run_path(str(LINUX / 'claude-desktop-drop'))
+
+    def test_projection(self):
+        position = self.bridge['position']
+        self.assertEqual(position((-760, 80, 720, 540), (25000, 75000)), (-580, 485))
+        self.assertEqual(position((1280, -140, 1440, 1000), (25000, 75000)), (1640, 610))
+        for point in [(-1, 0), (0, 100000)]:
+            with self.assertRaises(ValueError):
+                position((0, 0, 100, 100), point)
+
+    def test_hover_matches_published_paths(self):
+        names = ['截图 #1.txt', '截图 #1.txt', '截图 #1 (2).txt', '截图 #1.txt']
+        with tempfile.TemporaryDirectory() as root:
+            home = Path(root)
+            wire = b''.join(record(i, n, bytes([i])) for i, n in enumerate(names))
+            paths = files['store'](io.BytesIO(wire + b'E\n'), home, 'imports', BATCH, 4, lambda: True)
+            self.assertEqual(list(self.bridge['file_names'](names)), [p.name for p in paths])
+            self.assertEqual([p.read_bytes() for p in paths], [bytes([i]) for i in range(4)])
+        with self.assertRaises(ValueError):
+            list(self.bridge['file_names'](['a/b']))
+
+    def test_delayed_acceptance_and_refusal(self):
+        drop = self.bridge['Drop'].__new__(self.bridge['Drop'])
+        with patch.object(drop, 'move', side_effect=[False, True]) as move:
+            drop.accept()
+            self.assertEqual(move.call_count, 2)
+        with patch.object(drop, 'move', return_value=False), self.assertRaises(ValueError):
+            drop.accept()
+
+
 class Files(unittest.TestCase):
     def setUp(self):
         home = tempfile.TemporaryDirectory()

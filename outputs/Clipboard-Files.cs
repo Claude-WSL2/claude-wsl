@@ -35,6 +35,8 @@ namespace ClaudeFilePaste
         public volatile string Phase = "正在确认粘贴位置";
         public Func<bool> StillActive = delegate { return true; };
         public Func<string, string, bool> AcceptTarget;
+        // The drop handler runs on the transfer worker after both ends identify Claude.
+        internal Action<Stream> Hover { get; set; }
         string managerPrefix;
 
         sealed class Entry
@@ -159,6 +161,7 @@ namespace ClaudeFilePaste
                   "文件名包含控制字符或路径过长");
             Entry e = new Entry { Source = source, Name = name, Index = index,
                                   Folder = (Attributes(source) & FileAttributes.Directory) != 0 };
+            Check(Hover == null || !e.Folder, "请拖入文件，文件夹请先压缩");
             Inspect(e, false);
             list.Add(e);
             if (e.Folder)
@@ -329,8 +332,9 @@ namespace ClaudeFilePaste
         public void Run(string gateway, string mode, string token)
         {
             Check(System.Net.IPAddress.Parse(gateway).AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork &&
-                  Regex.IsMatch(mode, @"\A(trial|remote|terminal|gui)\z") &&
+                  Regex.IsMatch(mode, @"\A(trial|remote|terminal|gui|drop)\z") &&
                   Regex.IsMatch(token, @"\A([a-f0-9]{32}|none)\z"), "无效的会话");
+            Check((mode == "drop") == (Hover != null) && (Hover == null || !cut), "无效的拖放操作");
             using (var peer = new Process())
             {
                 peer.StartInfo = new ProcessStartInfo {
@@ -364,6 +368,12 @@ namespace ClaudeFilePaste
                     }
                     Prepare();
                     Stream stream = peer.StandardInput.BaseStream;
+                    if (Hover != null)
+                    {
+                        Check(Target == "attachment", "请拖到 Claude Desktop");
+                        Hover(stream);
+                        Read(peer, "accepted");
+                    }
                     Write(stream);
                     Read(peer, "staged");
                     Line(stream, "publish " + Id);

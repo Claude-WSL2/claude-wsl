@@ -271,10 +271,24 @@ def paste_terminal(before, paths):
 
 
 def run(mode, token):
-    """Do not read any file bytes until both sides have checked the target."""
     require(os.geteuid() != 0 and os.readlink('/proc/self/ns/net') == (STATE / 'netns-id').read_text().strip())
     os.umask(0o077)
-    if mode == 'terminal':
+    if mode == 'drop':
+        import runpy
+        bridge = runpy.run_path(str(Path(__file__).with_name('claude-desktop-drop')))
+        # One thread owns the X connection and the selection until Drop/Leave.
+        with bridge['Drop']() as drop:
+            transfer(mode, token, drop)
+    else:
+        transfer(mode, token)
+
+
+def transfer(mode, token, drop=None):
+    """Do not read any file bytes until both sides have checked the target."""
+    if drop is not None:
+        target, title = 'attachment', drop.title
+        current, deliver = drop.current, drop.deliver
+    elif mode == 'terminal':
         state = terminal_state(token)
         target, title = 'terminal', ''
         current = lambda: state == terminal_state(token)
@@ -291,7 +305,13 @@ def run(mode, token):
     stream = sys.stdin.buffer
     folder = gui.folder if target == 'manager' else None
     message(status='ready', version=VERSION, target=target, title=title, folder=str(folder) if folder else None)
+    if drop is not None:
+        # No buffered read-ahead while selecting between X events and pointer updates.
+        drop.hover(stream.raw, Path.home(), line, relative, BATCH)
+        message(status='accepted', id=drop.batch)
     version, batch, action, count = line(stream, first=True).split(' ')
+    if drop is not None:
+        require(action == 'copy' and batch == drop.batch and int(count) == len(drop.paths))
     require(version == VERSION and action in ('copy', 'cut') and current())
     destination = 'desktop' if target == 'desktop' else ('saved' if action == 'cut' else 'imports')
     def publish_allowed():
