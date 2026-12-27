@@ -46,6 +46,7 @@ jobs:
       - run: python3 work/tests/test-import.py
       - run: python3 work/tests/test-clipboard-files.py
       - run: pwsh -NoProfile -File work/tests/Test-Diagnose.ps1
+      - run: pwsh -NoProfile -File work/tests/Test-XfceLaunch.ps1
       - name: Routes through policy groups and chained nodes with the real mihomo
         env:
           GH_TOKEN: ${{ github.token }}
@@ -95,6 +96,9 @@ jobs:
       - name: Xfce window recovery and archive updates
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-XfceUpdate.ps1
+      - name: Xfce launcher decisions and messages
+        shell: cmd
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-XfceLaunch.ps1
       - name: Windows file paste and simulated Shell acknowledgement
         shell: cmd
         run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File work\tests\Test-ClipboardFiles.ps1
