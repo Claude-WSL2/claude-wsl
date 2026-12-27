@@ -34,4 +34,4 @@ print("\n### Review before merging\n")
 cutoff = datetime.now(timezone.utc) - timedelta(days=14)
 for pr in api("pulls?state=open&base=main&per_page=100"):
     if date(pr["updated_at"]) < cutoff:
-        print(f"- [#{pr['number']}]({pr['html_url']}) ¡¤ check base and intent after 14 inactive days")
+        print(f"- [#{pr['number']}]({pr['html_url']}) - check base and intent after 14 inactive days")

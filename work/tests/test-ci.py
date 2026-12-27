@@ -56,8 +56,10 @@ class TestCI(unittest.TestCase):
         message = "docs"
         pr["labels"] = [{"name": "ci:full"}]
         self.assertEqual(plan(event, git)[0], full)
+        def failed_diff(*args):
+            raise subprocess.CalledProcessError(1, args)
         with self.assertRaises(subprocess.CalledProcessError):
-            plan(event, lambda *a: subprocess.check_output(["git", "rev-parse", "--verify", "refs/invalid/test"] , stderr=subprocess.PIPE))
+            plan(event, failed_diff)
 
     def test_gate(self):
         self.assertFalse(check(jobs(light), False)[1])

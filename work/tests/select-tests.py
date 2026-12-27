@@ -44,7 +44,7 @@ def plan(event, git):
         risk = "panel"
     elif tests["windows"]:
         risk = "windows"
-    if tests["guest"] or tests["wsl"]:
+    if tests["guest"] or any(f.startswith("work/linux/") for f in files):
         risk = "wsl"
     if any(re.search(INSTALL, f) for f in files):
         risk = "install"
@@ -54,7 +54,9 @@ def plan(event, git):
     reason = "paths"
     if "[full]" in git("log", "-1", "--format=%B", head):
         reason = "[full]"
-    elif labels & {"ci:full", "risk:network", "risk:install", "risk:wsl"}:
+    elif labels & {"ci:full", "risk:network", "risk:install"}:
+        reason = "label"
+    elif "risk:wsl" in labels and not tests["wsl"]:
         reason = "label"
     if reason != "paths":
         tests = select(["full"])

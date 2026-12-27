@@ -40,6 +40,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+      - run: python3 -m py_compile .github/ci-health.py .github/actions/test-assets/assets.py
       - run: python3 work/tests/test-ci.py
       - run: node --test work/tests/test-panel.cjs
       - run: python3 work/tests/test-import.py
@@ -208,6 +209,7 @@ jobs:
         run: |
           case "$RISK" in low|panel|windows|wsl|install|network) ;; *) exit 1 ;; esac
           issue="repos/$GITHUB_REPOSITORY/issues/$NUMBER"
-          if ! gh api "$issue/labels" --jq '.[].name' | grep -q '^risk:'; then
+          labels=$(gh api "$issue/labels" --jq '.[].name')
+          if ! grep -q '^risk:' <<<"$labels"; then
             gh api "$issue/labels" -f "labels[]=risk:$RISK" --silent
           fi
