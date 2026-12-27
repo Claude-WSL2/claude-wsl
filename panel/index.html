@@ -63,7 +63,8 @@ p{margin:0}.dim{color:var(--dim);font-size:13.5px}
 @media(max-height:560px){body:not([data-net=ok]) .scene{height:133px}}
 @media(max-width:600px){.shelf,.disc{display:none}}
 .front{position:relative;display:flex;gap:40px;min-height:330px}
-.penguin{flex:none;align-self:flex-end;width:208px;height:208px;margin:0 42px 58px 0}
+.penguin{flex:none;align-self:flex-end;width:208px;aspect-ratio:32/43;margin:0 42px 58px 0;position:relative}
+.penguin canvas{position:absolute;left:-25%;width:150%;image-rendering:pixelated;pointer-events:none}
 .say{flex:1;min-width:0;padding:32px 0 88px}
 #verdict{font-size:42px;font-weight:700;line-height:1.2}
 #why{max-width:500px;margin-top:8px;font-size:16px;overflow-wrap:anywhere}
@@ -152,9 +153,10 @@ dialog::backdrop{background:#0008}dialog p{margin:10px 0}
 #picker{container-type:inline-size}
 @container (min-width:470px){.policyGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 [hidden]{display:none!important}
-@media(max-height:560px){.front{min-height:250px;gap:24px}.penguin{width:160px;height:160px;margin-right:20px}.say{padding-top:18px}#verdict{font-size:32px}}
 @media(max-width:840px){#version{display:none}}
-@media(max-width:760px){nav{gap:6px 16px}.tabs button{padding:6px 12px}section{padding:0 24px}.hero,.band,nav{padding-left:24px;padding-right:24px}.card,#message{margin-left:24px;margin-right:24px}.front{gap:20px}.penguin{margin-right:20px}#verdict{font-size:34px}.split{grid-template-columns:minmax(0,1fr)}}
+@media(max-height:560px),(max-width:760px){.penguin{width:160px;margin-right:20px}}
+@media(max-height:560px){.front{min-height:250px;gap:24px}.say{padding-top:18px}#verdict{font-size:32px}}
+@media(max-width:760px){nav{gap:6px 16px}.tabs button{padding:6px 12px}section{padding:0 24px}.hero,.band,nav{padding-left:24px;padding-right:24px}.card,#message{margin-left:24px;margin-right:24px}.front{gap:20px}#verdict{font-size:34px}.split{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:620px){nav{justify-content:space-between;padding-inline:14px}.tabs{order:1;flex-basis:100%}.tabs button{padding-inline:8px}}
 @media(max-width:600px){.front{display:block}.penguin{display:none}.scene{opacity:.35}.front{min-height:0}.launch{grid-template-columns:1fr}label,label.wide{grid-column:1/-1}}
 /* Update bulletin */
@@ -258,7 +260,7 @@ dialog::backdrop{background:#0008}dialog p{margin:10px 0}
     <g class="night"><path class="ice3" d="M0 4h44v5H0zM51 5h12v3H51z"/><path class="ice2" d="M0 3h45v4H0zM51 4h14v2H51z"/><path class="ice" d="M0 0h47v2h-2v2H0zM50 2h12v1h5v2H50z"/></g>
   </svg>
   <div class="front">
-    <svg class="penguin" aria-hidden="true" viewBox="0 0 256 256"><g id="penguinLogo" shape-rendering="crispEdges"><rect x="64" y="0" width="128" height="16" fill="#FFFFFF"></rect><rect x="48" y="16" width="32" height="16" fill="#FFFFFF"></rect><rect x="80" y="16" width="96" height="16" fill="#1F1E1D"></rect><rect x="176" y="16" width="32" height="16" fill="#FFFFFF"></rect><rect x="32" y="32" width="32" height="16" fill="#FFFFFF"></rect><rect x="64" y="32" width="128" height="16" fill="#1F1E1D"></rect><rect x="192" y="32" width="32" height="16" fill="#FFFFFF"></rect><rect x="32" y="48" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="48" width="32" height="16" fill="#1F1E1D"></rect><rect x="80" y="48" width="16" height="16" fill="#FAF9F5"></rect><rect x="96" y="48" width="64" height="16" fill="#1F1E1D"></rect><rect x="160" y="48" width="16" height="16" fill="#FAF9F5"></rect><rect x="176" y="48" width="32" height="16" fill="#1F1E1D"></rect><rect x="208" y="48" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="64" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="64" width="64" height="16" fill="#1F1E1D"></rect><rect x="112" y="64" width="32" height="16" fill="#F2B84B"></rect><rect x="144" y="64" width="64" height="16" fill="#1F1E1D"></rect><rect x="208" y="64" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="80" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="80" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="80" width="48" height="16" fill="#D97757"></rect><rect x="112" y="80" width="32" height="16" fill="#F2B84B"></rect><rect x="144" y="80" width="48" height="16" fill="#D97757"></rect><rect x="192" y="80" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="80" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="96" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="96" width="16" height="16" fill="#D97757"></rect><rect x="80" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="96" y="96" width="64" height="16" fill="#D97757"></rect><rect x="160" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="176" y="96" width="16" height="16" fill="#D97757"></rect><rect x="192" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="96" width="16" height="16" fill="#FFFFFF"></rect><rect x="16" y="112" width="32" height="16" fill="#FFFFFF"></rect><rect x="48" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="112" width="16" height="16" fill="#D97757"></rect><rect x="80" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="96" y="112" width="64" height="16" fill="#D97757"></rect><rect x="160" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="176" y="112" width="16" height="16" fill="#D97757"></rect><rect x="192" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="112" width="32" height="16" fill="#FFFFFF"></rect><rect x="0" y="128" width="32" height="16" fill="#FFFFFF"></rect><rect x="32" y="128" width="32" height="16" fill="#1F1E1D"></rect><rect x="64" y="128" width="128" height="16" fill="#D97757"></rect><rect x="192" y="128" width="32" height="16" fill="#1F1E1D"></rect><rect x="224" y="128" width="32" height="16" fill="#FFFFFF"></rect><rect x="0" y="144" width="16" height="16" fill="#FFFFFF"></rect><rect x="16" y="144" width="64" height="16" fill="#1F1E1D"></rect><rect x="80" y="144" width="96" height="16" fill="#FAF9F5"></rect><rect x="176" y="144" width="64" height="16" fill="#1F1E1D"></rect><rect x="240" y="144" width="16" height="16" fill="#FFFFFF"></rect><rect x="0" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="16" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="32" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="160" width="128" height="16" fill="#FAF9F5"></rect><rect x="192" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="224" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="240" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="0" y="176" width="48" height="16" fill="#FFFFFF"></rect><rect x="48" y="176" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="176" width="128" height="16" fill="#FAF9F5"></rect><rect x="192" y="176" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="176" width="48" height="16" fill="#FFFFFF"></rect><rect x="32" y="192" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="192" width="32" height="16" fill="#1F1E1D"></rect><rect x="80" y="192" width="96" height="16" fill="#FAF9F5"></rect><rect x="176" y="192" width="32" height="16" fill="#1F1E1D"></rect><rect x="208" y="192" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="208" width="48" height="16" fill="#FFFFFF"></rect><rect x="80" y="208" width="32" height="16" fill="#D97757"></rect><rect x="112" y="208" width="32" height="16" fill="#1F1E1D"></rect><rect x="144" y="208" width="32" height="16" fill="#D97757"></rect><rect x="176" y="208" width="48" height="16" fill="#FFFFFF"></rect><rect x="64" y="224" width="128" height="16" fill="#FFFFFF"></rect></g></svg>
+    <div class="penguin" aria-hidden="true"><canvas id="penguin" width="48" height="43"></canvas></div>
     <div class="say">
       <div aria-live="polite"><p id="verdict">正在读取状态…</p><p id="why"></p></div>
       <div class="actions gap" id="netActions" hidden>
@@ -413,7 +415,7 @@ dialog::backdrop{background:#0008}dialog p{margin:10px 0}
 <path fill="#fff" d="M75 40h5v-2h6v-1h10v-1h29v1h8v1h5v1h4v2h-4v1h-7v1h-16v1H94v-1H83v-1h-8z"/>
 <path fill="#d4eef8" d="M89 39h6v-1h25v1h7v1h-4v1H93v-1h-4zM130 39h4v1h-4zM82 40h4v1h-4z"/>
 <g class="courier">
-<svg x="90" y="2" width="40" height="40" viewBox="0 0 256 256"><use href="#penguinLogo"/></svg>
+<svg x="90" y="2" width="40" height="40" viewBox="0 0 256 256"><g shape-rendering="crispEdges"><rect x="64" y="0" width="128" height="16" fill="#FFFFFF"></rect><rect x="48" y="16" width="32" height="16" fill="#FFFFFF"></rect><rect x="80" y="16" width="96" height="16" fill="#1F1E1D"></rect><rect x="176" y="16" width="32" height="16" fill="#FFFFFF"></rect><rect x="32" y="32" width="32" height="16" fill="#FFFFFF"></rect><rect x="64" y="32" width="128" height="16" fill="#1F1E1D"></rect><rect x="192" y="32" width="32" height="16" fill="#FFFFFF"></rect><rect x="32" y="48" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="48" width="32" height="16" fill="#1F1E1D"></rect><rect x="80" y="48" width="16" height="16" fill="#FAF9F5"></rect><rect x="96" y="48" width="64" height="16" fill="#1F1E1D"></rect><rect x="160" y="48" width="16" height="16" fill="#FAF9F5"></rect><rect x="176" y="48" width="32" height="16" fill="#1F1E1D"></rect><rect x="208" y="48" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="64" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="64" width="64" height="16" fill="#1F1E1D"></rect><rect x="112" y="64" width="32" height="16" fill="#F2B84B"></rect><rect x="144" y="64" width="64" height="16" fill="#1F1E1D"></rect><rect x="208" y="64" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="80" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="80" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="80" width="48" height="16" fill="#D97757"></rect><rect x="112" y="80" width="32" height="16" fill="#F2B84B"></rect><rect x="144" y="80" width="48" height="16" fill="#D97757"></rect><rect x="192" y="80" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="80" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="96" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="96" width="16" height="16" fill="#D97757"></rect><rect x="80" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="96" y="96" width="64" height="16" fill="#D97757"></rect><rect x="160" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="176" y="96" width="16" height="16" fill="#D97757"></rect><rect x="192" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="96" width="16" height="16" fill="#FFFFFF"></rect><rect x="16" y="112" width="32" height="16" fill="#FFFFFF"></rect><rect x="48" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="112" width="16" height="16" fill="#D97757"></rect><rect x="80" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="96" y="112" width="64" height="16" fill="#D97757"></rect><rect x="160" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="176" y="112" width="16" height="16" fill="#D97757"></rect><rect x="192" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="112" width="32" height="16" fill="#FFFFFF"></rect><rect x="0" y="128" width="32" height="16" fill="#FFFFFF"></rect><rect x="32" y="128" width="32" height="16" fill="#1F1E1D"></rect><rect x="64" y="128" width="128" height="16" fill="#D97757"></rect><rect x="192" y="128" width="32" height="16" fill="#1F1E1D"></rect><rect x="224" y="128" width="32" height="16" fill="#FFFFFF"></rect><rect x="0" y="144" width="16" height="16" fill="#FFFFFF"></rect><rect x="16" y="144" width="64" height="16" fill="#1F1E1D"></rect><rect x="80" y="144" width="96" height="16" fill="#FAF9F5"></rect><rect x="176" y="144" width="64" height="16" fill="#1F1E1D"></rect><rect x="240" y="144" width="16" height="16" fill="#FFFFFF"></rect><rect x="0" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="16" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="32" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="160" width="128" height="16" fill="#FAF9F5"></rect><rect x="192" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="224" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="240" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="0" y="176" width="48" height="16" fill="#FFFFFF"></rect><rect x="48" y="176" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="176" width="128" height="16" fill="#FAF9F5"></rect><rect x="192" y="176" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="176" width="48" height="16" fill="#FFFFFF"></rect><rect x="32" y="192" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="192" width="32" height="16" fill="#1F1E1D"></rect><rect x="80" y="192" width="96" height="16" fill="#FAF9F5"></rect><rect x="176" y="192" width="32" height="16" fill="#1F1E1D"></rect><rect x="208" y="192" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="208" width="48" height="16" fill="#FFFFFF"></rect><rect x="80" y="208" width="32" height="16" fill="#D97757"></rect><rect x="112" y="208" width="32" height="16" fill="#1F1E1D"></rect><rect x="144" y="208" width="32" height="16" fill="#D97757"></rect><rect x="176" y="208" width="48" height="16" fill="#FFFFFF"></rect><rect x="64" y="224" width="128" height="16" fill="#FFFFFF"></rect></g></svg>
 <g transform="translate(115 26)">
 <path fill="#fff" d="M-1-1h15v11H-1z"/>
 <path fill="#392d2a" d="M0 0h13v9H0z"/>
@@ -500,6 +502,221 @@ dialog::backdrop{background:#0008}dialog p{margin:10px 0}
 
 <script nonce="__NONCE__">
 const $ = id => document.getElementById(id);
+// Each logo pixel covers 2 x 2 cells. Leave space for the jump above and the flippers on both sides.
+function createPenguin(canvas) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return () => {};
+  const colors = {
+    W: '#FFFFFF', K: '#1F1E1D', B: '#FAF9F5', Y: '#F2B84B', R: '#D97757',
+    A: '#E99433', T: '#40596A', D: '#263445', L: '#83E4CA', G: '#7F96AA', Z: '#7176BB', U: '#9BA1D7',
+  };
+  const body = [
+    '..KKKKKK..', '.KKKKKKKK.', 'KKBKKKKBKK', 'KKKKYYKKKK',
+    'KRRRYYRRRK', 'KRKRRRRKRK', 'KRKRRRRKRK', 'KRRRRRRRRK',
+    'KKBBBBBBKK', 'KBBBBBBBBK', 'KBBBBBBBBK', 'KKBBBBBBKK',
+  ];
+  // Paint the moving parts first so that the white outline follows the silhouette.
+  function draw({ x = 0, y = 0, dip = 0, lean = 0, look = 0, eye, blink, chirp, left, right, feet, laptop, cursor, fx = [] }) {
+    const cells = Array(canvas.width * canvas.height).fill('.');
+    let ox = 8 + x, oy = 11 + y;
+    function box(x, y, w, h, color = 'K') {
+      for (let row = 0; row < h; row++) {
+        const i = (oy + y + row) * canvas.width + ox + x;
+        cells.fill(color, i, i + w);
+      }
+    }
+    // The belly compresses when the head dips. Feet stay on the ice.
+    const middle = 22 + Math.floor(dip / 2);
+    body.forEach((line, row) => {
+      const top = row < 10 ? 2 + row * 2 + dip : row === 10 ? middle : 24;
+      const height = row === 9 ? middle - top : row === 10 ? 24 - middle : 2;
+      for (let i = 0; i < line.length; i++) {
+        if (line[i] !== '.') box(6 + i * 2 + (row < 8 ? lean : 0), top, 2, height, line[i]);
+      }
+    });
+    if (lean) box(6, 17 + dip, 20, 1);
+    const face = (x, y, w, h, color) => box(x + lean, y + dip, w, h, color);
+    for (const x of [10, 20]) {
+      face(x, 6, 2, 2, 'K');
+      if (eye === 'shut' || (eye === 'wink' && x === 20)) face(x - 1 + look, 7, 4, 1, 'B');
+      else if (eye === 'happy') {
+        face(x, 6, 2, 1, 'B'); face(x - 1, 7, 1, 1, 'B'); face(x + 2, 7, 1, 1, 'B');
+      } else face(x + look, 6, 2, 2, 'B');
+      if (blink) { face(x, 12, 2, 4, 'R'); face(x - 1, 14, 4, 1, 'K'); }
+    }
+    if (look) { face(14, 8, 4, 2, 'K'); face(14, 10, 4, 2, 'R'); face(14 + look, 8, 4, 4, 'Y'); }
+    if (chirp) { face(14, 10, 4, 1, 'K'); face(15, 11, 2, 1, 'Y'); }
+
+    // Mirror the same set of poses for the right flipper.
+    [left, right].forEach((pose, i) => {
+      const wing = (x, y, w, h) => box(i ? 32 - x - w : x, 16 + dip + y, w, h);
+      switch (pose) {
+        case -2: wing(5, 1, 4, 5); wing(7, 4, 4, 3); wing(10, 5, 2, 2); break;
+        case -1: wing(4, 0, 4, 6); wing(5, 6, 2, 1); break;
+        case 1: wing(3, 0, 5, 4); wing(0, 1, 4, 2); break;
+        case 2: wing(4, -1, 4, 4); wing(1, -2, 4, 4); wing(-1, -3, 3, 3); break;
+        case 3: wing(4, -1, 4, 4); wing(1, -4, 4, 6); wing(0, -7, 3, 5); break;
+        case 4: wing(4, -1, 4, 4); wing(2, -5, 4, 6); wing(2, -9, 3, 5); break;
+        default: wing(4, 0, 4, 4); wing(2, 2, 4, 2); wing(2, 4, 2, 2);
+      }
+    });
+    box(14, 26, 4, 2);
+    (feet || [[0, 0, 4, 2], [0, 0, 4, 2]]).forEach(([dx, dy, w, h], i) => box(10 + i * 8 + dx, 26 + dy, w, h, 'R'));
+    if (laptop) {
+      box(5, 18, 22, 11); box(6, 17, 20, 1); box(6, 18, 20, 10, 'T');
+      box(7, 19, 18, 8, 'D'); box(3, 28, 26, 2); box(5, 28, 22, 1, 'G');
+      [0, 1, 2, 1, 0].forEach((dx, i) => box(11 + dx, 21 + i, 2, 1, 'L'));
+      if (cursor) box(16, 25, 5, 1, 'L');
+      // Only the tips reach across the screen.
+      for (const side of [1, 2]) {
+        const y = laptop === side ? 20 : 18;
+        box(side === 1 ? 2 : 25, y, 5, 2);
+        box(side === 1 ? 3 : 24, y + 2, 5, 2);
+      }
+    }
+    cells.forEach((color, i) => {
+      if (color === '.' || color === 'W') return;
+      for (let row = -2; row <= 2; row++) for (let col = -2; col <= 2; col++) {
+        const j = i + row * canvas.width + col;
+        if (cells[j] === '.') cells[j] = 'W';
+      }
+    });
+    ox = 8; oy = 11;
+    for (const [kind, x, y, n, color = 'Y'] of fx) {
+      if (kind === 'spark') {
+        box(x - n, y, 2 * n + 1, 1, color); box(x, y - n, 1, 2 * n + 1, color);
+        if (n >= 2) { box(x - 1, y - 1, 3, 3, color); box(x, y, 1, 1, 'B'); }
+      } else if (kind === 'z') {
+        for (let i = 0; i < n; i++) box(x + n - 1 - i, y + i, 1, 1, color);
+        box(x, y, n, 1, color); box(x, y + n - 1, n, 1, color);
+      } else if (kind === 'ray') {
+        for (let i = 0; i < n; i++) box(x + i, y - i, 2, 1, color);
+      } else box(x, y, n, 1, color);
+    }
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < cells.length;) {
+      const x = i % canvas.width, color = cells[i];
+      let w = 1;
+      while (x + w < canvas.width && cells[i + w] === color) w++;
+      if (color !== '.') {
+        ctx.fillStyle = colors[color];
+        ctx.fillRect(x, Math.floor(i / canvas.width), w, 1);
+      }
+      i += w;
+    }
+  }
+
+  // Key times are in 40 ms ticks. Wave and jump play once, other tracks repeat.
+  const at = (t, keys) => keys.findLast(([start]) => start <= t)[1];
+  function wave(t) {
+    const right = at(t, [[0,0],[5,1],[7,2],[10,3],[13,4],[17,3],[20,2],[24,3],[28,4],[33,3],[36,2],[40,3],[43,4],[48,3],[51,2],[54,1],[56,0]]);
+    const fx = [];
+    if ([11, 27, 42].some(start => t >= start && t < start + 9)) {
+      const high = [13, 29, 44].some(start => t >= start && t < start + 5);
+      fx.push(['ray', 31, high ? 2 : 3, high ? 4 : 2, 'A'], ['dash', 34, high ? 5 : 6, high ? 4 : 2, 'A']);
+    }
+    return { right, lean: right >= 2 ? -1 : 0, left: right >= 2 ? -1 : 0, dip: t >= 3 && t < 7 || t >= 55 && t < 59 ? 1 : 0,
+      eye: t >= 23 && t < 34 ? 'wink' : t >= 66 && t < 69 ? 'shut' : 'open', chirp: right === 4, fx };
+  }
+  function type(t) {
+    const typing = t < 29 || (t >= 38 && t < 68);
+    const laptop = typing ? [1, 3, 2, 3][Math.floor(t / 2) % 4] : 3;
+    const x = laptop === 1 ? -3 : 31;
+    return { laptop, cursor: t % 20 < 12, dip: typing ? (laptop === 3 ? 1 : 2) : 0, look: t >= 30 && t < 38 ? 1 : 0,
+      eye: t >= 26 && t < 29 || t >= 70 && t < 73 ? 'shut' : 'open', blink: t >= 33 && t < 36, left: -1, right: -1,
+      fx: laptop === 3 ? [] : [['dash', x, 17, 4, 'G'], ['ray', x + 1, 15, 2, 'G']] };
+  }
+  function jump(t) {
+    // Height, crouch and wing angle through takeoff, landing and a smaller bounce.
+    const [y, dip, wing] = at(t, [
+      [0,[0,0,0]], [5,[0,1,-1]], [8,[0,3,-1]], [12,[-1,0,1]], [14,[-4,0,2]], [16,[-7,0,3]],
+      [18,[-9,0,3]], [21,[-10,0,4]], [26,[-9,0,4]], [29,[-7,0,3]], [31,[-4,0,2]], [33,[-1,0,1]],
+      [34,[0,3,-1]], [38,[0,1,0]], [40,[-2,0,1]], [43,[-1,0,1]], [45,[0,1,0]], [48,[0,0,0]],
+    ]);
+    const fx = [];
+    if (t >= 15 && t < 35) {
+      const n = at(t, [[15,0],[18,1],[21,2],[26,3],[30,1],[33,0]]);
+      fx.push(['spark', 1, 1, n, 'A'], ['spark', 33, -3, Math.max(0, n - 1)], ['spark', -3, 9, Math.max(0, n - 2)]);
+    }
+    if (t >= 34 && t < 43) {
+      const d = Math.floor((t - 34) / 3);
+      fx.push(['dash', -2 * d, 27 - d, 4 - d, 'A'], ['dash', 28 + 3 * d, 27 - d, 4 - d, 'A']);
+    }
+    return { y, dip, left: wing, right: wing, eye: y < -2 ? 'happy' : dip > 1 ? 'shut' : 'open',
+      blink: dip > 1, chirp: y < -4, feet: y < -2 ? [[-2,0,6,2],[0,0,6,2]] : null, fx };
+  }
+  function walk(t) {
+    const step = Math.floor(t / 2) % 10, phase = step % 5;
+    const feet = [
+      [[-3,0,6,2],[1,-1,3,3]], [[-2,0,5,2],[1,-1,3,2]], [[-1,0,4,2],[0,-1,4,2]],
+      [[0,0,4,2],[0,-1,5,2]], [[1,0,3,2],[1,-1,5,3]],
+    ][phase];
+    const x = [-2,-1,0,0,1,2,1,0,0,-1][step];
+    return { x, y: phase === 2 ? -1 : 0, dip: phase === 0 ? 1 : 0, lean: Math.sign(x),
+      feet: step < 5 ? feet : feet.map(([x, y, w, h]) => [4 - x - w, y, w, h]).reverse(),
+      look: t < 36 ? 1 : t < 42 ? 0 : -1, eye: t >= 38 && t < 41 ? 'shut' : 'open',
+      left: x > 0 ? -2 : x < 0 ? 1 : 0, right: x < 0 ? -2 : x > 0 ? 1 : 0,
+      fx: phase < 3 ? [['dash', step < 5 ? 1 - 2 * phase : 28 + 3 * phase, 27 - phase, 3 - phase, 'G']] : [] };
+  }
+  function sleep(t) {
+    const dip = at(t, [[0,0],[4,1],[9,2],[15,3],[22,4],[30,3],[36,2],[44,3],[50,4],[58,3],[64,2],[69,1],[72,0]]);
+    const fx = [];
+    for (const delay of [10, 26, 42]) {
+      const a = t - delay;
+      if (a >= 0 && a < 30) fx.push(['z', 27 + Math.floor(a / 5), 6 - Math.floor(a / 2), 3 + Math.floor(a / 10), a >= 20 ? 'U' : 'Z']);
+    }
+    return { dip, lean: dip >= 2 ? -1 : 0, eye: t >= 5 && t < 71 ? 'shut' : 'open',
+      blink: t >= 14 && t < 68, left: dip >= 2 ? -2 : 0, right: dip >= 2 ? -2 : 0, fx };
+  }
+
+  const tracks = { wave, type, jump, walk, sleep };
+  const idle = [[0, {}], [47, { eye: 'shut' }], [50, {}], [93, { look: -1 }], [106, {}],
+    [109, { look: 1 }], [122, {}], [164, { dip: 1 }], [171, {}], [193, { eye: 'shut' }], [196, {}],
+    [200, { eye: 'shut' }], [203, {}]];
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let visible = false, timer, move = 'wave', started = performance.now(), touched = started;
+  function play(next) {
+    if (next === move) return;
+    if (next === 'idle' && move !== 'wave') touched = performance.now();
+    move = next;
+    started = performance.now();
+    tick();
+  }
+  function tick() {
+    clearTimeout(timer);
+    if (!visible || document.hidden) return;
+    const now = performance.now(), elapsed = now - started;
+    if ((move === 'wave' || move === 'jump') && elapsed >= 3200) return play('idle');
+    if (move === 'idle' && now - touched >= 60000) return play('sleep');
+    canvas.dataset.move = reduced.matches ? 'still' : move;
+    if (reduced.matches || move === 'still') return draw({});
+    const frame = Math.floor(elapsed / 40);
+    if (move === 'idle') {
+      // Let the timer sleep between blinks.
+      const t = frame % 225;
+      draw(at(t, idle));
+      const next = idle.find(([start]) => start > t)?.[0] ?? 225;
+      timer = setTimeout(tick, Math.ceil(Math.min((next - t) * 40 - elapsed % 40, 60000 - (now - touched))));
+    } else {
+      draw(tracks[move](frame % 80));
+      timer = setTimeout(tick, Math.ceil(40 - elapsed % 40));
+    }
+  }
+  function wake() {
+    touched = performance.now();
+    if (move === 'sleep') play('idle');
+  }
+  for (const event of ['pointermove', 'pointerdown', 'keydown', 'wheel']) document.addEventListener(event, wake, { passive: true });
+  new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; tick(); }).observe(canvas);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); tick(); });
+  reduced.addEventListener('change', tick);
+  return next => {
+    if (next === 'idle' && ['wave', 'jump', 'sleep'].includes(move)) return;
+    play(next);
+  };
+}
+const penguin = createPenguin($('penguin'));
+
 const form = $('form'), F = form.elements;
 let token = location.hash.slice(1);
 try { token ? sessionStorage.setItem('panel', token) : token = sessionStorage.getItem('panel') || ''; } catch {}
@@ -579,6 +796,8 @@ function showStatus(s) {
     const a = document.createElement('dt'), b = document.createElement('dd');
     a.textContent = k; b.textContent = v; return [a, b];
   }));
+  clearTimeout(loading);
+  connecting = !s.protected && g?.monitorAlive && (g.open || g.reason === 'recovery_checks_pending');
   showJob(s.job);
   buttons(s);
   // The page was opened while WSL did not answer.
@@ -589,10 +808,24 @@ function showStatus(s) {
 }
 // The status page shows the progress of everything else.
 const QUIET = ['读取订阅', '更新订阅', '创建桌面快捷方式'];
-let active = '';
-function showJob(job) {
+const CHEER = ['安装', '继续安装', '重新安装', '更新', '安装应用', '更新应用和系统补丁'];
+const TYPING = [...CHEER, '更新程序', '安装 WSL'];
+// A slow first status read should not cut the greeting short. Background polls stay quiet.
+const loading = setTimeout(() => penguin('walk'), 3200);
+let active = '', connecting = false, starting = false;
+function showJob(job, direct = false) {
   const now = job?.running ? job.title : '';
-  if (now !== active) { if (inWindow) chrome.webview.postMessage(now); if (now && !QUIET.includes(now)) go('home'); active = now; }
+  // A short job may finish in the POST itself. A later poll of that result must not replay the jump.
+  const success = job?.ok && CHEER.includes(job.title) && (direct || active === job.title);
+  if (now !== active) {
+    if (inWindow) chrome.webview.postMessage(now);
+    if (now && !QUIET.includes(now)) go('home');
+    active = now;
+  }
+  if (TYPING.includes(now)) penguin('type');
+  else if ((now && !QUIET.includes(now)) || starting) penguin('walk');
+  else if (success) penguin('jump');
+  else penguin(connecting ? 'walk' : 'idle');
   $('job').hidden = !job;
   if (!job) return;
   $('jobTitle').textContent = job.title + (job.running ? '：进行中' : job.ok ? '：完成' : '：失败');
@@ -918,7 +1151,7 @@ const ready = () => env.checks.every(c => c.ok || c.later);
 const unknown = () => Boolean(env) && env.distro !== 'missing' && !env.installed && !env.unfinished && !env.old;
 const REPAIR = { 'WSL 2': ['wsl', '自动安装 WSL'], 'WSL 网络模式': ['nat', '改为 NAT 模式'] };
 const LAUNCH = [
-  ['code', '启动 Claude Code', 'core', 'main'], ['desktop', 'Claude Desktop', 'gui'], ['browser', '浏览器', 'gui'], ['files', '文件管理器', 'gui'],
+  ['desktop', 'Claude Desktop', 'gui'], ['code', '启动 Claude Code', 'core'], ['browser', '浏览器', 'gui'], ['files', '文件管理器', 'gui'],
   ['trial', 'Xfce 桌面', 'desktop'],
 ];
 // Title, hint, then the buttons: action, text, and a full name for screen readers.
@@ -1008,8 +1241,8 @@ async function loadEnvironment() {
     box.onchange = () => follow(c.name, box.checked);
     return label;
   }));
-  $('launch').replaceChildren(...LAUNCH.filter(l => !have ? l[2] === 'core' : have.includes(l[2])).map(([name, text, , kind]) => {
-    const b = button(text, kind || '', () => launch(name));
+  $('launch').replaceChildren(...LAUNCH.filter(l => !have ? l[2] === 'core' : have.includes(l[2])).map(([name, text], index) => {
+    const b = button(text, index === 0 ? 'main' : '', () => launch(name));
     b.prepend(icon(name));
     return b;
   }));
@@ -1261,19 +1494,21 @@ async function poll(fresh = false) {
   if (polling || dead || document.hidden) return;
   polling = true;
   try { showStatus(await api(fresh === true ? 'status?fresh' : 'status')); }
-  catch (e) { last = null; buttons(); verdict(dead ? '会话已失效' : '面板已退出', 'bad', dead ? e.message : '请关掉这个窗口，再重新打开 Claude-WSL。固定 IP 的保护不受影响。'); }
+  catch (e) { last = null; clearTimeout(loading); penguin('still'); buttons(); verdict(dead ? '会话已失效' : '面板已退出', 'bad', dead ? e.message : '请关掉这个窗口，再重新打开 Claude-WSL。固定 IP 的保护不受影响。'); }
   finally { polling = false; }
 }
 async function act(name, data = {}) {
   if (busy) return;
   busy = true; buttons(); say('');
+  starting = name === 'start';
+  if (starting) penguin('walk');
   const timer = setInterval(poll, 1000);
   try {
     const r = await api(name, data);
-    if (r.steps) { showJob(r); if (!QUIET.includes(r.title)) go('home'); }
+    if (r.steps) { showJob(r, true); if (!QUIET.includes(r.title)) go('home'); }
     return r;
   } catch (e) { say(e.message, 'bad'); }
-  finally { clearInterval(timer); busy = false; buttons(); poll(); }
+  finally { clearInterval(timer); starting = false; busy = false; buttons(); poll(); }
 }
 $('start').onclick = () => act('start');
 $('close').onclick = async () => {
@@ -1286,7 +1521,9 @@ $('stop').onclick = () => { if (confirm('会关闭 Claude-WSL 里的所有程序
 $('add').onclick = () => addNode().querySelector('input').focus();
 F.egress.oninput = () => { egressTouched = egressTyped = true; };
 F.xServer.onchange = suggest;
-$('logBox').ontoggle = () => showJob(last?.job);
+$('logBox').ontoggle = () => {
+  if ($('logBox').open) $('log').textContent = (last?.job?.log || []).join('\n');
+};
 function input() { try { return collect(); } catch (e) { say(e.message, 'bad'); } }
 // People paste the link and go straight to the main button.
 const loaded = async () => !$('subUrl').value.trim() || $('subEdit').hidden || readSubscription({ url: $('subUrl').value });

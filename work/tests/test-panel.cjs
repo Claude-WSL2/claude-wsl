@@ -762,6 +762,115 @@ test('the page has every element that its script looks up', () => {
   assert.doesNotMatch(html, /<[^>]+\s(?:style|on[a-z]+)="/);
 });
 
+function penguinFixture() {
+  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
+  const [, width, height] = /<canvas id="penguin" width="(\d+)" height="(\d+)"/.exec(html).map(Number);
+  const pixels = new Map(), listeners = {};
+  let now = 0, tick, observe;
+  const ctx = {
+    clearRect() { pixels.clear(); },
+    fillRect(x, y, w, h) {
+      assert.ok(this.fillStyle && x >= 0 && y >= 0 && x + w <= width && y + h <= height);
+      for (let i = x; i < x + w; i++) for (let j = y; j < y + h; j++) pixels.set(`${i},${j}`, this.fillStyle);
+    },
+  };
+  const canvas = { width, height, dataset: {}, getContext: () => ctx };
+  const media = { matches: false, addEventListener(_, listener) { this.change = listener; } };
+  const env = {
+    $: id => id === 'penguin' ? canvas : { replaceChildren() {} }, inWindow: false, go() {},
+    document: { addEventListener(name, fn) { listeners[name] = fn; } },
+    matchMedia: () => media, performance: { now: () => now },
+    IntersectionObserver: class { constructor(fn) { observe = fn; } observe() {} },
+    setTimeout(fn) { tick = fn; return fn; }, clearTimeout(fn) { if (tick === fn) tick = null; },
+  };
+  const script = html.slice(html.indexOf('function createPenguin('), html.indexOf('const form =')) +
+    html.slice(html.indexOf('const QUIET ='), html.indexOf('let last = null;'));
+  require('node:vm').runInNewContext(script, env);
+  const visible = value => observe([{ isIntersecting: value }]);
+  visible(true);
+  return {
+    pixels, media, visible, listeners, job: env.showJob, move: () => canvas.dataset.move,
+    advance(ms) { now += ms; tick?.(); },
+  };
+}
+
+test('the bulletin carries the full logo independently of the animated home canvas', () => {
+  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
+  const logo = fs.readFileSync(path.join(project, 'panel/logo.svg'), 'utf8');
+  const bulletin = html.split('<dialog id="bulletin"')[1].split('</dialog>')[0];
+  assert.ok(bulletin.includes(logo.slice(logo.indexOf('<g '), logo.indexOf('</svg>'))));
+});
+
+test('the penguin at rest matches logo.svg including the outline, even during jobs with motion reduced', () => {
+  const f = penguinFixture(), wanted = new Map();
+  const logo = fs.readFileSync(path.join(project, 'panel/logo.svg'), 'utf8');
+  for (const [, ...v] of logo.matchAll(/<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" fill="(#\w+)"/g)) {
+    const [x, y, w, h] = v.slice(0, 4).map(n => n / 8);
+    for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) wanted.set(`${8 + x + i},${11 + y + j}`, v[4]);
+  }
+  assert.ok(wanted.size);
+  assert.deepEqual(f.pixels, wanted);
+  f.advance(800);
+  assert.notDeepEqual(f.pixels, wanted);
+  f.media.matches = true; f.media.change();
+  f.job({ title: '安装', running: true, steps: [] });
+  f.advance(800);
+  assert.deepEqual(f.pixels, wanted);
+  f.media.matches = false; f.media.change();
+  assert.equal(f.move(), 'type');
+});
+
+test('the penguin greets once, looks around, dozes after a minute and wakes on input', () => {
+  const f = penguinFixture();
+  f.job(null);
+  assert.equal(f.move(), 'wave');
+  f.advance(3200);
+  assert.equal(f.move(), 'idle');
+  f.advance(47 * 40);
+  assert.equal(f.pixels.get('18,17'), '#1F1E1D', 'the white eyes blink');
+  f.advance(46 * 40);
+  assert.equal(f.pixels.get('17,17'), '#FAF9F5', 'the eyes turn left');
+  f.advance(60000);
+  assert.equal(f.move(), 'sleep');
+  f.job(null);
+  assert.equal(f.move(), 'sleep', 'polling is not input');
+  f.listeners.keydown();
+  assert.equal(f.move(), 'idle');
+  f.visible(false);
+  const snapshot = new Map(f.pixels);
+  f.advance(2000);
+  assert.deepEqual(f.pixels, snapshot);
+});
+
+test('jobs interrupt the greeting and only a new successful install or update triggers a jump', () => {
+  const f = penguinFixture();
+  const run = title => f.job({ title, running: true, steps: [] });
+  const done = (title, ok, direct) => f.job({ title, running: false, ok, steps: [] }, direct);
+  done('安装', true);
+  assert.equal(f.move(), 'wave', 'previous result on page load');
+  run('更新应用和系统补丁');
+  assert.equal(f.move(), 'type');
+  done('更新应用和系统补丁', true);
+  f.advance(880);
+  assert.equal(f.move(), 'jump');
+  assert.ok(f.pixels.has('20,1'), 'top of the jump');
+  done('更新应用和系统补丁', true);
+  f.advance(2320);
+  assert.equal(f.move(), 'idle');
+  run('安装');
+  done('安装', false);
+  assert.equal(f.move(), 'idle');
+  for (const title of ['恢复网络', '卸载', '立即断网']) {
+    run(title); assert.equal(f.move(), 'walk');
+    done(title, true); assert.equal(f.move(), 'idle');
+  }
+  run('更新订阅');
+  assert.equal(f.move(), 'idle');
+  done('更新订阅', true);
+  done('更新', true, true);
+  assert.equal(f.move(), 'jump', 'completed before the first poll');
+});
+
 test('subscription cards show nested policies in order without listing hidden relays twice', () => {
   const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
   const helpers = html.slice(html.indexOf('function policySections('), html.indexOf('function renderPolicies('));
