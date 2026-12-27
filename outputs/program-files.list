@@ -26,7 +26,10 @@ outputs/Prepare-Isolated-SSH.ps1
 outputs/program-files.list
 outputs/Resume-Codex-Claude-Conversation.ps1
 outputs/Setup.ps1
+outputs/Shortcuts.ps1
+outputs/Start-App.ps1
 outputs/Start-Claude-WSL.ps1
+outputs/Wslg-Pointer.ps1
 outputs/Start-Codex-Desktop.ps1
 outputs/Start-Cursor-Claude-WSL.ps1
 outputs/Start-Cursor-Linux-WSL.ps1
@@ -38,6 +41,12 @@ outputs/Update-Project.ps1
 outputs/Window.cs
 outputs/Window.ps1
 panel/config.cjs
+panel/icons/browser.ico
+panel/icons/code.ico
+panel/icons/desktop.ico
+panel/icons/files.ico
+panel/icons/shell.ico
+panel/icons/trial.ico
 panel/index.html
 panel/logo.ico
 panel/logo.svg
@@ -228,6 +237,7 @@ work/tests/test-xfce-desktop.py
 work/tests/Test-ProxyRestart.ps1
 work/tests/test-ci.py
 work/tests/Test-Syntax.ps1
+work/tests/Test-WslgPointer.ps1
 work/tests/Test-Update.ps1
 work/tests/Test-Window.ps1
 work/tests/Test-Windows.ps1
