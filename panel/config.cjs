@@ -81,7 +81,7 @@ function publicView(dir) {
   try {
     const { nodes, exit, subscription: sub } = load(dir);
     return {
-      subscription: sub && { id: subscription.sourceId(sub), version: sub.file, host: subscription.label(sub), refreshable: Boolean(sub.url || sub.path), node: sub.node ?? '', updatedAt: sub.updatedAt },
+      subscription: sub && { id: subscription.sourceId(sub), version: sub.file, host: subscription.label(sub), refreshable: Boolean(sub.url || sub.path), node: sub.node ?? '', member: sub.member, updatedAt: sub.updatedAt },
       nodes: nodes.map(n => ({
         origin: n.name, name: n.name, type: n.type, server: n.server, port: n.port,
         username: n.username ?? '', hasPassword: Boolean(n.password),
@@ -102,7 +102,10 @@ function buildSubscription(input, previous, pending) {
   const node = text(input.node);
   const known = name => !pending || [...pending.nodes, ...pending.groups ?? []].some(n => n.name === name);
   if (node && !known(node)) throw new InputError('选择的节点或策略组不在订阅里，请重新选择。');
-  return { info: { url: source.url, path: source.path, name: source.name, file: source.file, updatedAt: source.updatedAt, ...(node ? { node } : {}) }, known };
+  const member = input.member;
+  if (member !== undefined && (typeof member !== 'string' || !member))
+    throw new InputError('请重新选择组内线路。');
+  return { info: { member, url: source.url, path: source.path, name: source.name, file: source.file, updatedAt: source.updatedAt, ...(node ? { node } : {}) }, known };
 }
 
 function build(input, previous, pending) {

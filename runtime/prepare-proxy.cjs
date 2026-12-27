@@ -79,6 +79,8 @@ async function main() {
       exit['skip-cert-verify'] ||
       exit['dialer-proxy'] !== undefined || exit.udp))
     throw new Error('Invalid exit configuration; refusing to use the approved exit.');
+  if (subscription?.member !== undefined)
+    clash.pinMember(parsed, exitNode || subscription.node, subscription.member);
   if (checkOnly) return;
   const { groups: helpers, providers } = !subscription ? { groups: [] } : clash.rebuild(parsed, [exitNode || upstream]);
   if (!exitNode) proxies.push({...exit, name: targetName, ...(node ? { 'dialer-proxy': node.name } : {})});
