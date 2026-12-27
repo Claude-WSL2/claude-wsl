@@ -2,6 +2,9 @@
 param([string]$Screenshot)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).ProviderPath
+# Release the test process's WebView2 assemblies before checking file locks below.
+& powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-PanelIcons.ps1')
+if ($LASTEXITCODE) { throw 'Panel icon tests failed' }
 # Exercise the launcher's title filter without activating a real desktop.
 & {
     $launcher = [IO.File]::ReadAllText((Join-Path $root 'outputs/Start-Trial-Desktop.ps1'))
@@ -61,7 +64,9 @@ $window = @(Get-Windows)[0]
 Confirm-That ([Test.Native]::IsWindowVisible($window.MainWindowHandle)) 'it is visible'
 Confirm-That (Wait-Until { $start.HasExited } 10) 'the console is closed'
 Confirm-That (@(Get-Servers).Count -eq 1) 'one panel runs'
-Confirm-That ($shell.CreateShortcut($link).IconLocation -eq (Join-Path $root 'panel\logo.ico') + ',0') 'the shortcut has the new icon'
+$hash = (Get-FileHash -LiteralPath (Join-Path $root 'panel\logo.ico')).Hash
+$icon = Join-Path $root ("runtime\window\logo-" + $hash.Substring(0,16) + ".ico")
+Confirm-That ($shell.CreateShortcut($link).IconLocation -eq "$icon,0" -and (Get-FileHash -LiteralPath $icon).Hash -eq $hash) 'the shortcut has the new icon'
 Start-Sleep -Seconds 8  # The checks of this computer appear.
 Save-Screen 'open'
 foreach ($file in Get-ChildItem -LiteralPath (Join-Path $root 'panel'), (Join-Path $root 'outputs') -Recurse -File) { [IO.File]::Open($file.FullName, 'Open', 'ReadWrite', 'None').Dispose() }

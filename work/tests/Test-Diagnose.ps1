@@ -33,10 +33,11 @@ exit /b
 
 '@
     if ($ForTest) {
-        # Keep the single-file test in its own folder and off the user's desktop.
+        # Keep the single-file test beside its disposable launcher, away from real reports.
         $near = '-Near $env:CLAUDE_WSL_NEAR'
         if (!$header.Contains($near)) { throw 'Cannot isolate the single-file diagnostic test' }
         $header = $header.Replace($near, $near + ' -OutputDirectory $env:CLAUDE_WSL_NEAR -NoOpen -NoStart')
+        if (!$header.Contains(' -OutputDirectory ')) { throw 'Report output not redirected' }
     }
     # cmd.exe needs CRLF and stumbles over a byte order mark.
     [IO.File]::WriteAllText($Path, (($header + [IO.File]::ReadAllText($script)) -replace '\r?\n', "`r`n"), $utf8)
