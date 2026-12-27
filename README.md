@@ -20,7 +20,7 @@
 | 订阅里的节点或策略组本身提供固定出口 | 读取订阅后选“订阅里的节点或策略组就是固定 IP”，再选对应节点或组。组内所有线路必须共用同一个出口 IPv4 |
 
 1. **打开面板。** 将压缩包解压到长期保留的文件夹，双击 `Claude-WSL.cmd`。缺少 WSL 时点“自动安装 WSL”，按提示重启电脑后重新打开面板。若需“改为 NAT 模式”，先保存所有 WSL 和 Docker 任务，这一步会关闭所有 WSL 实例。
-2. **选择线路。** 点“开始设置”，根据上表填写“代理设置”。如果在 Clash Verge 里自建了策略组，点“从 Clash Verge 导入”。
+2. **选择线路。** 点“开始设置”，根据上表填写“代理设置”。如果在 Clash Verge 里自建了策略组，点“从 Clash Verge 导入”。点“使用此组”保留订阅的切换策略，点具体节点则固定使用该线路。
 3. **确认最终出口 IP。** 填写目标网站应当看到的公网 IPv4。代理服务器的连接地址和出口地址可能不同，请向供应商核实。
 4. **选择安装内容。** 点“下一步：选择安装内容”。默认包含 Claude Code 和图形应用，需要完整桌面时再勾选“Xfce 桌面”。点“开始安装”，按提示确认管理员权限。安装完成前请保持面板打开。
 5. **验证安装。** 等待应用安装完成，在“状态”页确认显示 **固定 IP 已生效**，再点“启动 Claude Code”。首次使用按提示登录，能进入交互界面即可开始工作。
@@ -145,7 +145,7 @@ Claude Desktop 使用 Electron 的 `--password-store=basic`，本机保存的登
 
 ### Xfce 桌面和图标
 
-在控制面板点“**Xfce 桌面**”后按需打开应用。要查看下载目录，点“文件与下载”。
+在控制面板点“**Xfce 桌面**”或运行 `.\Claude-WSL.cmd trial`，启动时不会另开命令行窗口。要查看下载目录，点“文件与下载”。保存工作后，点桌面窗口右上角的 **×** 即可退出，桌面内的应用也会关闭。
 
 新窗口按控制面板所在屏幕的可用区域计算大小，默认最大为 1440×900。位置由 WSLg 决定，避免 Windows 强制居中导致鼠标点击错位。已有窗口会保留原布局。如果拔掉显示器后窗口只剩一条边，再点一次“Xfce 桌面”可尝试最大化找回窗口。
 
@@ -158,6 +158,8 @@ Claude Desktop 使用 Electron 的 `--password-store=basic`，本机保存的登
 再次点“Xfce 桌面”会尝试恢复已有窗口。启动期间请稍候。如果窗口一直没有出现，再点一次，启动器会在找不到可用窗口时询问是否重启当前 Xfce 会话。默认保留会话。确认重启会关闭桌面内的应用，未保存的工作可能丢失。其他 WSL 发行版不受影响。
 
 如果桌面意外退出，可在 Windows 的 `outputs/trial-desktop-launch-*.log` 和 Linux 的 `/run/claude-workspace/input-method/trial-desktop/desktop.log` 中查找 `Xephyr exited unexpectedly`。其中 `before ready` 表示启动时失败，`after ready` 表示桌面就绪后中断。该行会记录 Xephyr 的退出码或终止信号。`Run exit code` 是启动器的退出码。
+
+点 **×** 关闭已就绪的桌面时，日志里可能同时出现 `Xephyr exited unexpectedly after ready: exit code 1` 和 `Run exit code 74`。遇到这组记录，启动器会保留日志，不弹错误框。其他原因造成的相同断开也只记录日志。
 
 ### Xfce 中英文输入
 
@@ -253,8 +255,11 @@ Claude Code / Claude Desktop / Firefox → 出口守卫 → 可选的中转节�
 - 单独购买的固定 IP 代理和手动填写的节点须用 IPv4 地址。订阅里的节点可以用域名。
 - 订阅节点的域名由 Windows 直接向公共 DNS 查询，其他域名都在固定出口之后解析。
 - 订阅每天更新一次，从 Clash Verge 导入的配置也会每天重新读取。更新失败时继续使用原来的节点。用“选择配置文件”导入的不会自动更新。
-- 策略组保留原来的成员顺序和节点间的链式关系（`dialer-proxy`）。组里的“直连”会去掉，避免露出真实 IP。手动选择类（select）的组固定使用第一个成员。
-- 策略组可通过 `use` 引用订阅中内嵌的节点提供器（`type: inline`）。这些前置节点不会单独参与自动选线。外部 HTTP 和文件提供器不会被加载。
+- 订阅按策略组展示。没有指定上游时，默认使用第一个可见策略组，没有可见组时使用第一个可用候选节点。程序不再额外创建全订阅测速组，订阅自带的按顺序切换（`fallback`）、延迟优选（`url-test`）和负载均衡（`load-balance`）仍可使用。
+- 手动选择组（`select`）默认跟随第一项。点成员卡片可直接选择子组或节点，保存后生效。选择独立固定 IP 代理时，订阅只负责上游线路。选择订阅本身作为固定出口时，需要单独指定出口节点或组。
+- “测延迟”只测试当前分组中显示的订阅节点到测试站点的连接，不经过另填的固定 IP 代理，也不会改变选择。测试结果不代表完整出口的延迟。
+- 代理设置页用蓝色表示表单里选择的线路，绿色“使用中”表示 Claude-WSL 专用代理当前为新连接选中的节点。页面可见时每秒读取一次，切换后已有连接可能还在用旧节点。代理未运行、订阅版本不一致或策略没有唯一当前节点时不显示绿色标记。此状态从本机专用代理读取，与 Windows Clash 独立。
+- 策略组保留成员顺序和链式关系（`dialer-proxy`），排除“直连”。订阅标记为隐藏的组不单独显示，仍可作为前置代理。策略组可通过 `use` 引用内嵌提供器（`type: inline`），不加载外部 HTTP 和文件提供器。
 - 固定出口不能代替服务商的使用条款和地区限制。
 
 默认时区为 UTC。要修改，在 `maintenance` 里运行 `echo Asia/Tokyo > /etc/claude-workspace/timezone`，新开的窗口生效。
@@ -294,6 +299,10 @@ work/tests/setup-resume.sh /path/to/ubuntu-24.04-wsl-amd64.wsl   # 安装中断�
 在 Windows 上另外运行 `powershell.exe -NoProfile -File .\work\tests\Test-ProxyRestart.ps1` 和 `Test-Window.ps1`。GitHub Actions 还会在真实的 Windows 和 WSL 2 上运行 `Test-Windows.ps1`，覆盖安装、面板、隔离、导入、应用安装和更新。它会改动系统，只适合一次性机器。
 
 为了省时间，推送到分支时只运行和改动有关的测试，由 `work/tests/select-tests.py` 决定。推送到 `main`、拉取请求、在 Actions 页面手动运行，或者提交说明里带有 `[full]` 时，运行全部测试。合并到 `main` 之前请先用 `[full]` 运行一次。
+
+同仓库中已开启自动合并、目标为 `main` 的非草稿 PR 会在主线更新后自动同步，另有每 15 分钟一次的定时检查。同步有冲突时仍需手动解决。每次同步都会触发正常的 PR 全量测试，所有必需检查通过后才会合并。
+
+维护者可用 `node .github/sync-auto-merge.cjs` 预览，用 `node --test work/tests/test-sync-auto-merge.cjs` 测试筛选逻辑。云端同步使用组织私有 GitHub App，限本仓库的 Contents 和 Pull requests 读写权限。将 App 的 Client ID 存入仓库变量 `SYNC_APP_CLIENT_ID`，工作负载联合策略仅信任 `main` 上 `.github/workflows/auto-merge.yml` 的 `push`、`schedule` 和 `workflow_dispatch` 事件。移除该变量即可暂停同步。
 
 </details>
 

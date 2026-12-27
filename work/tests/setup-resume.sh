@@ -67,8 +67,13 @@ killed)
     # Not the first dpkg process: apt also starts it to read settings.
     until guest bash -c 'dpkg --audit | grep -q .' >/dev/null 2>&1; do jobs -r | grep -q . || break; sleep 0.1; done 2>/dev/null
     wsl.exe --terminate Claude-WSL; wait
+    # Prove we actually interrupted dpkg before injecting a second fault.
     check 'packages are half installed' bash -c 'wsl.exe -d Claude-WSL -u root --exec dpkg --audit | grep -q .'
+    # The rarest moment: dpkg demands a reinstallation. Only a package without a newer version stays that way.
+    guest sed -i '/^Package: file$/,/^$/s/^Status: .*/Status: install reinstreq unpacked/' /var/lib/dpkg/status
+    check 'file requires reinstallation' test "$(guest dpkg-query -W -f='${Status}' file)" = 'install reinstreq unpacked'
     setup 0 "${new[@]}"
+    check 'file was repaired' test "$(guest dpkg-query -W -f='${Status}' file)" = 'install ok installed'
     check 'continues after a stop inside dpkg' complete ;;
 deploy)
     # A regular file where deploy.py expects a link stops it after the account and most files.

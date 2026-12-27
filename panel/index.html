@@ -8,9 +8,18 @@
 :root{color-scheme:light dark;--bg:#f4f9fb;--card:#fff;--ink:#1f1e1d;--dim:#475963;--line:#c5dde7;--tile:#d3e8f1;--field:#fff;--edge:#7f97a3;--accent:#1f5f8b;--ok:#19704a;--bad:#a8322a;--wait:#8a5a00;--warn:#f6d5cc;--warn-ink:#8a2a14}
 @media(prefers-color-scheme:dark){:root{--bg:#12181b;--card:#1b262c;--ink:#e9f1f5;--dim:#a3b6c0;--line:#2f424d;--tile:#263842;--field:#1b262c;--edge:#5f7682;--accent:#7db8e0;--ok:#63c795;--bad:#f08b80;--wait:#e2b256;--warn:#4a2a24;--warn-ink:#ffc2b3}}
 /* The weather shows the state of the network: day, overcast or night. */
-body{--sky:#c2d2da;--sky-ink:#1f1e1d;--far:#d3dfe5;--snow:#e6eef2;--sea:#7f9fad;--wave:#9ab5c0;--ice:#fff;--ice2:#a9c0ca;--ice3:#8fa9b5;--ghost:#e6eef2}
-body[data-net=ok]{--sky:#a9d6e8;--far:#c6e4f0;--snow:#ddf0f7;--sea:#5c9fba;--wave:#7db8cf;--ice2:#8cbfd4;--ice3:#6fa9c1;--ghost:#f4f9fb}
-body[data-net=bad]{--sky:#1b2a35;--sky-ink:#fff;--far:#31495a;--snow:#3c586b;--sea:#101c24;--wave:#2a4252;--ice:#c9dce5;--ice2:#6a8fa1;--ice3:#4c6b7c;--ghost:#c9dce5}
+body{--sky:#c2d2da;--sky-ink:#1f1e1d;--ghost:#e6eef2}
+body[data-net=ok]{--sky:#a9d6e8;--ghost:#f4f9fb}
+body[data-net=bad]{--sky:#1b2a35;--sky-ink:#fff;--ghost:#c9dce5}
+/* Only the status page shares the illustrated sky with the navigation bar. */
+body:has(main[data-page=home]){--sky:#d4e3ea;--sky-ink:#173247;--mist:#e8f0f4;--far:#c3d6e1;--ridge:#9eb8c7;--ridge2:#94aebe;--lightface:#c6d7e1;--snow:#f1f6fa;--sea:#7f9fad;--wave:#9ab5c0;--ice:#fff;--ice2:#a9c0ca;--ice3:#8fa9b5}
+body[data-net=ok]:has(main[data-page=home]){--sky:#bce4f5;--mist:#e7f8ff;--far:#a6d4e8;--ridge:#83bdda;--ridge2:#77b3d1;--lightface:#d0effb;--snow:#f2fbff;--sea:#69b1ce;--wave:#97d3e8;--ice2:#b2ddf0;--ice3:#7dc0dc}
+body[data-net=bad]:has(main[data-page=home]){--sky:#1b3149;--sky-ink:#fff;--far:#284660;--ridge:#375e80;--ridge2:#2a4b67;--lightface:#5c89ac;--snow:#97bbd4;--sea:#152c42;--wave:#3a607d;--ice:#d2eafa;--ice2:#699abb;--ice3:#457894}
+@media(prefers-color-scheme:dark){
+  body:has(main[data-page=home]){--sky:#30485a;--sky-ink:#f4fafd;--mist:#475f70;--far:#446174;--ridge:#4d7185;--ridge2:#47677a;--lightface:#68869a;--snow:#9bb3c3;--sea:#254051;--wave:#4b7184;--ice:#bed7e5;--ice2:#6d94a8;--ice3:#557c91}
+  body[data-net=ok]:has(main[data-page=home]){--sky:#1f4b66;--mist:#376582;--far:#295978;--ridge:#3e789b;--ridge2:#376989;--lightface:#659eba;--snow:#a7d5eb;--sea:#193f57;--wave:#37728f;--ice:#c7eafa;--ice2:#729fb8;--ice3:#487591}
+  body[data-net=bad]:has(main[data-page=home]){--sky:#15253b}
+}
 *{box-sizing:border-box}
 body{margin:0;height:100vh;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
 main{overflow:auto}
@@ -26,9 +35,33 @@ section{padding:0 36px;margin:24px 0;max-width:1240px}
 p{margin:0}.dim{color:var(--dim);font-size:13.5px}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.wait{color:var(--wait)}
 .hero{position:relative;overflow:hidden;max-width:none;margin:0;padding:0 36px;background:var(--sky);color:var(--sky-ink)}
-.scene{position:absolute;left:0;bottom:0;width:2560px;height:400px}
-.day,.night,[data-net=ok] .cloudy,[data-net=bad] .cloudy,[data-net=bad] .whole{display:none}[data-net=ok] .day,[data-net=bad] .night{display:inline}
-.sun{fill:#f2b84b}.moon{fill:#e4f2f8}.star{fill:#8fb4c5}.far{fill:var(--far)}.snow{fill:var(--snow)}.sea{fill:var(--sea)}.wave{fill:var(--wave)}.ice{fill:var(--ice)}.ice2{fill:var(--ice2)}.ice3{fill:var(--ice3)}
+/* The mountains span the window. The ice shelf stays under the penguin's feet. */
+.weather,.scene,.disc,.shelf{position:absolute;pointer-events:none}
+.weather,.scene,.shelf{left:0;bottom:0}
+.weather{width:100%;height:100%}
+.scene{width:100%;height:310px}
+.shelf{width:368px;height:72px}
+.disc{right:8%;top:9%;width:64px;height:64px}
+.day,.night,[data-net=ok] .cloudy,[data-net=bad] .cloudy,[data-net=bad] .whole{opacity:0}[data-net=ok] .day,[data-net=bad] .night{opacity:1}
+.moon{fill:#e4f2f8}.star{fill:#8fb4c5}.mist{fill:var(--mist)}.sea{fill:var(--sea)}.wave{fill:var(--wave)}.ice{fill:var(--ice)}.ice2{fill:var(--ice2)}.ice3{fill:var(--ice3)}
+@media(prefers-reduced-motion:no-preference){
+  body{--weather-fade:560ms ease-in-out}
+  /* Switch text contrast halfway through the sky fade. */
+  nav,.hero,.band{transition:background-color var(--weather-fade),color 560ms steps(2,jump-none)}
+  .scene{transition:width var(--weather-fade),height var(--weather-fade)}
+  .scene path,.shelf path,.weather path{transition:fill var(--weather-fade)}
+  .day,.night,.cloudy,.whole{transition:opacity var(--weather-fade)}
+  /* The sun and moon share a position. Fade one out before the other appears. */
+  .disc .day,.disc .night{transition:opacity 240ms ease-in-out}
+  [data-net=ok] .disc .day,[data-net=bad] .disc .night{transition-delay:240ms}
+}
+/* Leave room for the extra line of text and recovery controls when offline. */
+@media(max-width:995px){.weather{display:none}.disc{right:5%;top:6%;width:52px;height:52px}.scene{height:254px}}
+@media(max-width:870px){.disc{right:4%;top:5%;width:44px;height:44px}.scene{height:221px}body:not([data-net=ok]) .scene{height:190px}}
+@media(max-height:560px){.shelf{width:296px;height:68px}.scene{height:210px}.disc{width:48px;height:48px;top:5%}}
+@media(max-width:760px){.scene{height:185px;width:111%}body:not([data-net=ok]) .scene{height:132px;width:100%}.disc{width:38px;height:38px;right:4%;top:5%}}
+@media(max-height:560px){body:not([data-net=ok]) .scene{height:133px}}
+@media(max-width:600px){.shelf,.disc{display:none}}
 .front{position:relative;display:flex;gap:40px;min-height:330px}
 .penguin{flex:none;align-self:flex-end;width:208px;aspect-ratio:32/43;margin:0 42px 58px 0;position:relative}
 .penguin canvas{position:absolute;left:-25%;width:150%;image-rendering:pixelated;pointer-events:none}
@@ -86,6 +119,39 @@ dialog::backdrop{background:#0008}dialog p{margin:10px 0}
 .kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}.kinds .check{margin:0;padding:12px 14px;border:2px solid var(--line);font-weight:600}.kinds .check:has(:checked){border-color:var(--ink);background:var(--card)}
 .row{display:flex;gap:10px;align-items:end}.row label{flex:1}.row button{height:42px;white-space:nowrap}
 .end{justify-content:flex-end}.gap{margin-top:14px}.note{margin-top:8px}
+#subText,.pickLine,.policyTitle,.member{overflow-wrap:anywhere;min-width:0}
+.pickLine{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;margin:16px 0 4px}
+.pickLine strong{color:var(--accent)}
+.pickLine input{margin:0 0 0 auto;width:190px;min-height:34px;font-size:14px;padding:4px 9px;border:1px solid var(--edge)}
+.policy{margin-top:14px}
+.policyHead{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 10px 8px 14px;background:var(--card);border:1px solid var(--line)}
+.policyTitle{flex:1 1 175px;display:flex;align-items:center;gap:10px;background:none;padding:0;text-align:left;clip-path:none;font-size:16px}
+.policyTitle:before{content:"";width:7px;height:7px;flex:none;border:solid var(--dim);border-width:0 2px 2px 0;transform:rotate(-45deg)}
+.policyTitle[aria-expanded=true]:before{transform:translateY(-2px) rotate(45deg)}
+.policyTitle small,.member small{display:block;font-weight:400;color:var(--dim);font-size:12px}
+.policyTitle small{margin-top:1px}
+.policyHead .size{min-width:24px;padding:2px 7px;border-radius:16px;color:var(--accent);background:var(--tile);font-size:13px;text-align:center}
+.policyHead .measure{background:none;color:var(--accent)}
+.policyHead [aria-pressed=true]{background:var(--accent);color:var(--card)}
+.policyHead:has([aria-pressed=true]){border-color:var(--accent)}
+.policyGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:6px;margin:6px 0}
+.member{display:flex;align-items:center;text-align:left;gap:8px;padding:8px 12px;min-height:58px;clip-path:none;border:1px solid var(--line);background:var(--card);font-size:14px;font-weight:500;color:var(--ink)}
+.member>span:first-child{flex:1}
+.member small{margin-top:4px;line-height:1.3;width:fit-content;border:1px solid var(--line);padding:0 4px;border-radius:3px}
+.member[aria-pressed=true] small{border-color:var(--edge)}
+.member[aria-pressed=true]{background:var(--tile);border-color:var(--accent);box-shadow:inset 3px 0 var(--accent)}
+.member[aria-pressed=true]:after{content:"✓";color:var(--accent);font-size:17px;font-weight:bold}
+.member .delay{white-space:nowrap;font-size:13px;font-variant-numeric:tabular-nums}
+.member.current{background:color-mix(in srgb,var(--ok) 10%,var(--card));border-color:var(--ok);box-shadow:inset 3px 0 var(--ok)}
+.member.current small{border-color:var(--ok)}
+.member.current small:after{content:" · 使用中";color:var(--ok);font-weight:600}
+.policyTitle .via{color:var(--ok)}
+#liveRoute{overflow-wrap:anywhere;font-size:13.5px;color:var(--ok);margin-top:5px;font-weight:600}
+#liveRoute:empty{display:none}
+#liveRoute:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 7px 2px 0;background:currentColor}
+.policy button:focus-visible{outline-offset:-3px}
+#picker{container-type:inline-size}
+@container (min-width:470px){.policyGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 [hidden]{display:none!important}
 @media(max-height:560px),(max-width:760px){.penguin{width:160px;margin-right:20px}}
 @media(max-height:560px){.front{min-height:250px;gap:24px}.say{padding-top:18px}#verdict{font-size:32px}}
@@ -109,7 +175,32 @@ dialog::backdrop{background:#0008}dialog p{margin:10px 0}
 <main id="main" data-page="home">
 
 <section data-on="home" class="hero" aria-labelledby="verdict">
-  <svg class="scene" aria-hidden="true" viewBox="0 0 320 50" shape-rendering="crispEdges"><g class="day"><path class="sun" d="M112 13h8v8h-8zM111 14h10v6h-10z"/><path class="snow" d="M86 11h12v2h-12zM89 10h6v1h-6zM150 14h14v2h-14zM154 13h7v1h-7z"/></g><g class="cloudy"><path class="snow" d="M84 11h16v2h-16zM88 10h8v1h-8zM104 15h20v2h-20zM109 14h10v1h-10zM150 12h18v2h-18zM196 16h14v2h-14z"/></g><g class="night"><path class="star" d="M8 14h1v1h-1zM22 11h1v1h-1zM34 12h1v1h-1zM52 10h1v1h-1zM68 9h1v1h-1zM80 11h1v1h-1zM97 15h1v1h-1zM110 11h1v1h-1zM121 17h1v1h-1zM104 22h1v1h-1zM140 13h1v1h-1zM158 18h1v1h-1zM175 11h1v1h-1zM192 15h1v1h-1zM210 12h1v1h-1zM232 17h1v1h-1zM255 11h1v1h-1z"/><path class="moon" d="M112 14h6v6h-6zM111 15h8v4h-8z"/></g><path class="far" d="M-4 41h22v1h-22zM-3 40h20v1h-20zM-2 39h18v1h-18zM-1 38h16v1h-16zM0 37h14v1h-14zM2 36h10v1h-10zM74 41h30v1h-30zM76 40h26v1h-26zM78 39h22v1h-22zM80 38h18v1h-18zM82 37h14v1h-14zM100 41h34v1h-34zM101 40h32v1h-32zM103 39h28v1h-28zM105 38h24v1h-24zM106 37h22v1h-22zM108 36h18v1h-18zM150 41h30v1h-30zM151 40h28v1h-28zM153 39h24v1h-24zM155 38h20v1h-20zM157 37h16v1h-16zM196 41h36v1h-36zM197 40h34v1h-34zM199 39h30v1h-30zM200 38h28v1h-28zM202 37h24v1h-24zM204 36h20v1h-20zM205 35h18v1h-18zM250 41h28v1h-28zM252 40h24v1h-24zM254 39h20v1h-20zM256 38h16v1h-16zM258 37h12v1h-12zM288 41h34v1h-34zM289 40h32v1h-32zM291 39h28v1h-28zM293 38h24v1h-24zM295 37h20v1h-20zM297 36h16v1h-16z"/><path class="snow" d="M3 35h8v1h-8zM4 34h6v1h-6zM5 33h4v1h-4zM84 36h10v1h-10zM86 35h6v1h-6zM110 35h14v1h-14zM111 34h12v1h-12zM113 33h8v1h-8zM115 32h4v1h-4zM159 36h12v1h-12zM161 35h8v1h-8zM163 34h4v1h-4zM207 34h14v1h-14zM209 33h10v1h-10zM210 32h8v1h-8zM212 31h4v1h-4zM260 36h8v1h-8zM262 35h4v1h-4zM299 35h12v1h-12zM301 34h8v1h-8zM303 33h4v1h-4z"/><path class="sea" d="M0 42h320v8h-320z"/><path class="wave" d="M50 44h8v1h-8zM70 46h12v1h-12zM92 44h10v1h-10zM112 47h9v1h-9zM60 48h7v1h-7zM100 48h5v1h-5zM140 45h12v1h-12zM170 47h9v1h-9zM205 44h10v1h-10zM240 46h12v1h-12z"/><g class="whole"><path class="ice" d="M0 41h46v3h-46z"/><path class="ice2" d="M0 44h45v2h-45z"/><path class="ice3" d="M0 46h40v1h-40z"/></g><g class="night"><path class="ice" d="M0 41h31v3h-31zM35 42h9v2h-9z"/><path class="ice2" d="M0 44h30v2h-30zM36 44h7v2h-7z"/><path class="ice3" d="M0 46h27v1h-27z"/></g></svg>
+  <svg class="weather" viewBox="0 0 256 60" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true">
+    <g class="day"><path class="mist" d="M166 6h7V4h9v2h4v2h6v2h-32V8h6zM242 19h4v-3h8v3h2v3h-20v-2h6z"/></g>
+    <g class="cloudy"><path class="mist" d="M163 7h8v-3h14v3h10v2h6v3h-43V9h5zM208 13h9v-3h7V7h17v3h7v4h8v3h-53v-2h5z"/></g>
+    <g class="night"><path class="star" d="M6 6h1v1H6zM49 8h1v1h-1zM131 2h1v1h-1zM168 11h2v2h-2zM193 5h1v1h-1zM212 22h1v1h-1zM242 11h1v1h-1zM251 6h1v1h-1zM165 15h1v1h-1zM53 21h1v1h-1zM181 25h1v1h-1zM209 13h1v1h-1z"/></g>
+  </svg>
+  <svg class="scene" viewBox="0 0 256 60" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true">
+    <path fill="var(--far)" d="M0 40h6v-3h5v-3h6v3h5v2h5v4h8v4h92v-3h7v-2h6v-2h5v-3h5v-2h7v2h6v3h6v2h12v5h35v-7h17v-5h8v-4h4v-3h7v2h4v20H0z"/>
+    <path fill="var(--ridge)" d="M130 50v-3h11v-2h7v-2h9v-3h7v-2h4v-3h4v-3h5v-3h4v-3h4v-2h7v3h4v3h4v4h4v3h5v3h5v3h22v7z"/>
+    <path fill="var(--lightface)" d="M147 47h6v-3h4v-4h7v-2h4v-3h4v-3h5v-3h4v-3h4v-2h5v4h-3v5h-4v4h-4v5h-4v5h-3v3h-25z"/>
+    <path fill="var(--snow)" d="M164 38h4v-3h4v-3h5v-3h4v-3h4v-2h7v3h4v3h4v4h4v3h-5v-2h-5v-3h-4v3h-5v-2h-5v3h-4v-2h-4v4z"/>
+    <path fill="var(--ridge2)" d="M192 50v-3h8v-3h6v-3h7v-3h6v-3h4v-3h5v-3h6v3h5v3h4v3h4v3h9v9z"/>
+    <path fill="var(--lightface)" d="M200 47v-3h6v-3h7v-3h6v-3h4v-3h5v-3h5v3h-3v3h-3v5h-4v4h-4v4h-5v2h-19v-3z"/>
+    <path fill="var(--snow)" d="M213 38h6v-3h4v-3h5v-3h6v3h5v3h4v3h-5v-2h-5v-2h-3v3h-5v-1h-3v2z"/>
+    <path fill="var(--snow)" d="M0 44h8v2h15v4H0zM118 49h10v-2h8v-2h10v2h7v2h9v1h-44zM169 49h10v-2h12v-2h11v2h10v3h-43zM221 48h9v-2h7v-2h5v-2h9v-3h5v11h-35z"/>
+    <path class="sea" d="M0 50h256v10H0z"/>
+    <path class="wave" d="M0 50h256v1H0zM67 55h17v1H67zM96 52h11v1H96zM122 57h16v1h-16zM160 53h11v1h-11zM183 58h12v1h-12zM220 55h13v1h-13zM246 52h10v1h-10zM40 58h19v1H40z"/>
+    <path fill="var(--snow)" d="M95 52h11v1H95zM148 54h9v1h-9zM207 52h9v1h-9zM235 57h7v1h-7z"/>
+  </svg>
+  <svg class="disc" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+    <g class="day"><path fill="#f4b447" d="M5 0h6v1h2v2h2v2h1v6h-1v2h-2v2h-2v1H5v-1H3v-2H1v-2H0V5h1V3h2V1h2z"/><path fill="#ffcf68" d="M5 0h6v1h2v2h2v2h1v5h-2v2h-3v1H3v-1H2v-1H0V5h1V3h2V1h2z"/></g>
+    <path class="night moon" d="M5 0h5v1H8v2H6v5h2v2h2v1h4v-1h2v2h-2v2h-2v1h-2v1H5v-1H3v-2H1v-2H0V5h1V3h2V1h2z"/>
+  </svg>
+  <svg class="shelf" viewBox="0 0 68 12" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true">
+    <g class="whole"><path class="ice3" d="M0 4h65v4H53v1H0z"/><path class="ice2" d="M0 3h67v3H58v1H0z"/><path class="ice" d="M0 0h46v1h16v1h6v2H0z"/></g>
+    <g class="night"><path class="ice3" d="M0 4h44v5H0zM51 5h12v3H51z"/><path class="ice2" d="M0 3h45v4H0zM51 4h14v2H51z"/><path class="ice" d="M0 0h47v2h-2v2H0zM50 2h12v1h5v2H50z"/></g>
+  </svg>
   <div class="front">
     <div class="penguin" aria-hidden="true"><canvas id="penguin" width="48" height="43"></canvas></div>
     <div class="say">
@@ -173,7 +264,15 @@ dialog::backdrop{background:#0008}dialog p{margin:10px 0}
   </div>
   <div id="subInfo" hidden>
     <div class="head gap"><p id="subText"></p><div class="actions"><button type="button" class="small" id="subUpdate">更新节点</button><button type="button" class="small" id="subChange">更换链接</button><button type="button" class="small" id="subRemove">移除</button></div></div>
-    <label class="gap" id="subNodeRow">使用的节点或策略组<select id="subNode"></select></label>
+    <div id="subNodeRow">
+      <div id="picker">
+        <div class="pickLine"><p id="selection" aria-live="polite"></p><input type="search" id="findNode" aria-label="搜索策略组或节点" placeholder="搜索策略组或节点" autocomplete="off"></div>
+        <p class="dim" id="pickHint"></p>
+        <p id="liveRoute" role="status"></p>
+        <div id="policies"></div>
+        <p class="dim note" id="delayHint" aria-live="polite" hidden></p>
+      </div>
+    </div>
   </div>
   <details id="chain"><summary>没有订阅？手动填写节点</summary>
     <p class="dim">可以填多个，前一个不可用时自动换下一个。固定 IP 能直接连上时，这里可以不填。</p>
@@ -197,7 +296,7 @@ dialog::backdrop{background:#0008}dialog p{margin:10px 0}
     <label class="wide">用户名（没有则留空）<input name="xUser" autocomplete="off"></label>
     <label class="wide">密码<input name="xPass" type="password" autocomplete="new-password"></label>
   </div>
-  <label class="gap" id="exitNodeRow" hidden>固定 IP 节点或策略组<select id="exitNode"></select></label>
+  <div id="exitNodeRow" hidden></div>
   </div>
 </div></section>
 <section data-on="proxy"><div class="split">
@@ -515,6 +614,7 @@ const inWindow = Boolean(window.chrome?.webview);
 function go(page) {
   if ($('main').dataset.page !== page) $('main').scrollTop = 0;
   $('main').dataset.page = page;
+  if (page === 'proxy') { needNodes(); refreshRoute(); }
   for (const b of $('nav').querySelectorAll('[value]')) b.value === page ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
 }
 for (const b of $('nav').querySelectorAll('[value]')) b.onclick = () => go(b.value);
@@ -654,16 +754,202 @@ function buttons(s = last) {
 }
 
 // ---- subscription. id: what this window loaded, or the saved one. version: of the nodes. sub: { id, version, host, saved, refreshable, nodes, groups }
-const GROUPS = { fallback: '按顺序自动切换', 'url-test': '自动选最快', 'load-balance': '负载均衡', select: '固定用第一个' };
-function fill(select, first, wanted) {
-  const nodes = sub.nodes?.map(n => new Option(n.name, n.name)) ?? [];
-  const groups = sub.groups?.map(g => new Option(`${g.name}（${GROUPS[g.type]}，${g.count} 个）`, g.name)) ?? [];
-  const section = (label, options) => { const g = document.createElement('optgroup'); g.label = label; g.append(...options); return options.length ? [g] : []; };
-  const lost = wanted && ![...nodes, ...groups].some(o => o.value === wanted) ? [new Option(wanted, wanted)] : [];
-  select.replaceChildren(new Option(first, ''), ...lost, ...section('策略组', groups), ...section('节点', nodes));
-  select.value = wanted;
+const GROUPS = { fallback: '按顺序自动切换', 'url-test': '按延迟选择', 'load-balance': '负载均衡', select: '手动选择' };
+const count = s => {
+  const visible = s.groups.filter(g => !g.hidden).length;
+  return (visible ? `${visible} 个策略组，` : '') + `${s.nodes.length} 个节点`;
+};
+const kind = () => F.exitKind.value;
+const choice = () => kind() === 'subscription' ? wantedExit : wantedNode;
+function chooseLine(name) {
+  if (kind() === 'subscription') wantedExit = name;
+  else wantedNode = name;
+  updateSelection();
 }
-const count = s => (s.groups.length ? `${s.groups.length} 个策略组，` : '') + `${s.nodes.length} 个节点`;
+function updateSelection() {
+  const name = choice(), picked = document.createElement('strong');
+  picked.textContent = name || '请选择';
+  $('selection').replaceChildren(kind() === 'subscription' ? '固定出口　' : '已选线路　', picked);
+  for (const b of $('policies').querySelectorAll('button[data-name]')) {
+    const selected = b.dataset.name === name;
+    b.setAttribute('aria-pressed', String(selected));
+    if (b.classList.contains('chooseGroup')) b.textContent = selected ? '✓ 已选此组' : b.dataset.action;
+  }
+  if (name && sub.nodes && ![...sub.nodes, ...sub.groups].some(n => n.name === name))
+    $('selection').append('（已不在订阅中，请重新选择）');
+}
+
+// A member in more than one group always denotes the same named route.
+function policySections(s) {
+  const groups = s.groups.filter(g => !g.hidden);
+  const listed = new Set(groups.flatMap(g => g.members));
+  const rest = s.nodes.map(n => n.name).filter(n => !listed.has(n));
+  if (rest.length) groups.push({ name: groups.length ? '其他节点' : '订阅节点', members: rest });
+  return groups;
+}
+function initialChoice(sections, nodes, groups) {
+  const first = sections[0];
+  if (!first) return '';
+  const child = first.members[0];
+  if (!first.type || (first.type === 'select' && (nodes.has(child) || (groups.has(child) && !groups.get(child).hidden)))) return child;
+  return first.name;
+}
+// Only mark the member in the group that actually selected it. The same
+// node can appear in several unrelated groups or in a pending form choice.
+let live = null, checkingRoute = false;
+function showRoute() {
+  const path = live && sub?.saved && live.version === sub.version ? live.path : [];
+  const leaf = path.at(-1), parent = path.at(-2);
+  const text = leaf ? '当前节点　' + leaf : '';
+  if ($('liveRoute').textContent !== text) $('liveRoute').textContent = text;
+  for (const section of $('policies').children) {
+    const group = section.dataset.group;
+    const index = group ? path.indexOf(group) : -1;
+    const via = section.querySelector('.via');
+    const next = index >= 0 ? path[index + 1] : '';
+    if (via && via.textContent !== (next ? ' · ' + next : '')) via.textContent = next ? ' · ' + next : '';
+    for (const card of section.querySelectorAll('.member')) {
+      const active = Boolean(leaf && card.dataset.member === leaf && (!parent || parent === group));
+      card.classList.toggle('current', active);
+      if (active) card.setAttribute('aria-current', 'true');
+      else card.removeAttribute('aria-current');
+    }
+  }
+}
+async function refreshRoute() {
+  if (checkingRoute || dead || document.hidden || $('main').dataset.page !== 'proxy' ||
+      !sub?.saved || !sub.nodes || $('picker').hidden) return;
+  const source = sub;
+  checkingRoute = true;
+  try {
+    const route = await api('active-route').catch(() => null);
+    if (sub !== source) return;
+    const next = route?.version === sub.version ? route : null;
+    if (JSON.stringify(next) !== JSON.stringify(live)) {
+      live = next;
+      showRoute();
+    }
+  } finally { checkingRoute = false; }
+}
+function renderPolicies() {
+  const box = $('policies');
+  box.replaceChildren();
+  $('liveRoute').textContent = '';
+  $('findNode').hidden = !sub.nodes;
+  if (!sub.nodes) {
+    $('pickHint').textContent = '';
+    box.append(button('读取策略组和节点', 'small gap', needNodes));
+    updateSelection();
+    return;
+  }
+  const nodes = new Map(sub.nodes.map(n => [n.name, n.type]));
+  const groups = new Map(sub.groups.map(g => [g.name, g]));
+  const sections = policySections(sub);
+  if (!wantedNode) wantedNode = initialChoice(sections, nodes, groups);
+  const search = $('findNode').value.trim().toLowerCase();
+  const match = name => name.toLowerCase().includes(search);
+  $('pickHint').textContent = search ? '搜索只筛选显示内容，选择整组时仍使用全部成员。'
+    : sections.some(g => g.type) ? '使用策略组会保留组内规则。点具体节点可固定线路。' : '点选一个节点作为固定线路。';
+  for (const [i, g] of sections.entries()) {
+    const members = match(g.name) ? g.members : g.members.filter(match);
+    if (!members.length) continue;
+    const section = document.createElement('div'), header = document.createElement('div'), grid = document.createElement('div');
+    section.className = 'policy'; header.className = 'policyHead'; grid.className = 'policyGrid';
+    grid.id = 'policy-' + i;
+    const title = button('', 'policyTitle', () => {
+      grid.hidden = !grid.hidden;
+      title.setAttribute('aria-expanded', String(!grid.hidden));
+    });
+    grid.hidden = !search && i > 1 && g.name !== choice() && !members.includes(choice());
+    title.setAttribute('aria-controls', grid.id);
+    title.setAttribute('aria-expanded', String(!grid.hidden));
+    const label = document.createElement('span'), size = document.createElement('span');
+    label.textContent = g.name;
+    if (g.type) {
+      section.dataset.group = g.name;
+      const type = document.createElement('small');
+      type.textContent = GROUPS[g.type];
+      const via = document.createElement('span');
+      via.className = 'via';
+      type.append(via);
+      label.append(type);
+    }
+    size.className = 'size';
+    size.textContent = members.length === g.members.length ? members.length : members.length + '/' + g.members.length;
+    title.append(label); header.append(title, size);
+    const measurable = [...new Set(members.filter(name => nodes.has(name)))];
+    if (measurable.length) {
+      const measure = button('测延迟', 'small measure', () => measureDelay(measurable));
+      measure.setAttribute('aria-label', '测延迟 · ' + g.name);
+      measure.title = '测量当前显示的节点，不经过另填的固定 IP，也不会切换线路';
+      header.append(measure);
+    }
+    if (g.type) {
+      const use = button('', 'small chooseGroup', () => chooseLine(g.name));
+      use.dataset.name = g.name;
+      use.dataset.action = g.type === 'select' ? '跟随首项' : '使用此组';
+      use.setAttribute('aria-label', use.dataset.action + ' · ' + g.name);
+      if (g.type === 'select') use.title = '使用此组时跟随第一项，也可以点下方卡片单独选择';
+      header.append(use);
+    }
+    for (const name of members) {
+      const child = groups.get(name);
+      const selectable = nodes.has(name) || (child && !child.hidden);
+      const card = selectable ? button('', 'member', () => chooseLine(name)) : document.createElement('div');
+      card.className = 'member';
+      card.dataset.member = name;
+      if (selectable) card.dataset.name = name;
+      const info = document.createElement('span'), type = document.createElement('small');
+      info.textContent = name;
+      type.textContent = child ? GROUPS[child.type] : nodes.get(name)?.toUpperCase() || '组内节点';
+      info.append(type); card.append(info);
+      if (nodes.has(name)) {
+        const delay = document.createElement('span');
+        delay.className = 'delay';
+        card.append(delay);
+      }
+      grid.append(card);
+    }
+    section.append(header, grid); box.append(section);
+  }
+  if (!box.childElementCount) box.textContent = '没有匹配的策略组或节点。';
+  updateSelection();
+  showDelays();
+  showRoute();
+  refreshRoute();
+}
+let testing = false;
+function showDelays() {
+  for (const b of $('policies').querySelectorAll('.measure')) b.disabled = testing;
+  for (const tag of $('policies').querySelectorAll('.delay')) {
+    const ms = sub.delays?.get(tag.parentElement.dataset.name);
+    tag.textContent = ms === undefined ? '' : ms === null ? '未连通' : ms === 'pending' ? '检测中' : ms + ' ms';
+    tag.className = 'delay ' + (ms === null ? 'bad' : typeof ms !== 'number' ? 'dim' : ms < 500 ? 'ok' : 'wait');
+  }
+}
+async function measureDelay(names) {
+  if (testing || busy || !sub) return;
+  const source = sub, hint = $('delayHint');
+  source.delays ??= new Map();
+  testing = true;
+  hint.hidden = false;
+  hint.textContent = '正在测量节点延迟，不会切换线路。';
+  try {
+    for (let i = 0; i < names.length && sub === source; i += 32) {
+      const batch = names.slice(i, i + 32);
+      for (const name of batch) source.delays.set(name, 'pending');
+      showDelays();
+      const r = await api('subscription-delay', { id: source.id, version: source.version, names: batch });
+      for (const { name, ms } of r.delays) source.delays.set(name, ms);
+    }
+    if (sub === source) hint.textContent = '测试从本机经订阅节点访问测试站点，不含单独填写的固定 IP 代理。';
+  } catch (e) {
+    for (const name of names) if (source.delays.get(name) === 'pending') source.delays.delete(name);
+    if (sub === source) hint.textContent = e.message;
+  } finally { testing = false; if (sub) showDelays(); }
+}
+$('findNode').oninput = renderPolicies;
+$('findNode').onkeydown = e => { if (e.key === 'Enter') e.preventDefault(); };
 function showSubscription(editing = false) {
   $('subEdit').hidden = Boolean(sub) && !editing;
   $('subInfo').hidden = !sub || editing;
@@ -671,34 +957,44 @@ function showSubscription(editing = false) {
   $('subUpdate').hidden = !sub?.saved || !sub.refreshable;
   if (sub) {
     $('subText').textContent = sub.host + (sub.nodes ? `，${count(sub)}` : '') + (sub.saved ? '' : '。还没有保存');
-    fill($('subNode'), '自动选择最快的节点', wantedNode);
-    fill($('exitNode'), '请选择', wantedExit);
+    $('findNode').value = '';
+    $('delayHint').hidden = true;
   }
   exitKind();
 }
-const kind = () => F.exitKind.value;
 function exitKind() {
   const node = kind() === 'subscription';
   $('exitProxy').hidden = node; $('exitNodeRow').hidden = !node; $('subNodeRow').hidden = node;
+  $('picker').hidden = !sub || !$('subEdit').hidden;
+  if (!$('picker').hidden) {
+    $(node ? 'exitNodeRow' : 'subNodeRow').append($('picker'));
+    renderPolicies();
+  }
   $('route').textContent = 'Claude → ' + (node ? '订阅里的固定 IP 节点或策略组' : (sub ? '订阅节点 → ' : $('nodes').children.length ? '手动节点 → ' : '') + '固定 IP 代理') + ' → 网站';
 }
 // source: { url }, { verge: true }, { content, name }, or nothing for the saved one.
 async function readSubscription(source) {
+  const previous = sub;
   say(source ? '正在读取订阅，第一次需要先下载代理程序，请稍等……' : '正在读取节点……');
   const r = await act('subscription', source || { id: sub.id });
+  if (sub !== previous) return false;
   if (!r?.ok) { if (r) say(r.steps.at(-1).detail, 'bad'); return false; }
+  if (r.groups.some(g => !Array.isArray(g.members))) {
+    say('此窗口还在使用旧版订阅服务。请关闭面板并重新打开 Claude-WSL。', 'wait');
+    return false;
+  }
   const has = name => [...r.nodes, ...r.groups].some(n => n.name === name);
   sub = { id: r.id, version: r.version, host: r.host, saved: !source && sub?.saved, refreshable: sub?.refreshable, nodes: r.nodes, groups: r.groups };
   if (source) { $('subUrl').value = ''; if (!has(wantedNode)) wantedNode = ''; if (!has(wantedExit)) wantedExit = ''; }
   showSubscription();
-  say(`读取成功，共 ${count(r)}。`, 'ok');
+  if (source) say(`读取成功，共 ${count(r)}。`, 'ok');
+  else say('');
   return true;
 }
-// The names are only needed once somebody opens a list.
-const needNodes = () => { if (sub && !sub.nodes && !busy) readSubscription(); };
-$('subNode').onpointerdown = $('exitNode').onpointerdown = $('subNode').onfocus = $('exitNode').onfocus = needNodes;
-$('subNode').onchange = () => { wantedNode = $('subNode').value; };
-$('exitNode').onchange = () => { wantedExit = $('exitNode').value; };
+// Only open the saved local subscription when visiting the proxy page.
+function needNodes() {
+  if (sub && !sub.nodes && !busy && $('subEdit').hidden && !last?.job?.running) readSubscription();
+}
 $('subLoad').onclick = () => $('subUrl').value.trim() ? readSubscription({ url: $('subUrl').value }) : say('请先粘贴订阅链接。', 'wait');
 $('verge').onclick = () => readSubscription({ verge: true });
 $('pick').onclick = () => $('file').click();
@@ -713,12 +1009,18 @@ $('subUrl').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('s
 $('subChange').onclick = () => { showSubscription(true); $('subUrl').focus(); };
 $('subRemove').onclick = () => { sub = null; wantedNode = wantedExit = ''; F.exitKind.value = 'proxy'; showSubscription(); say('已移除，保存后生效。', 'wait'); };
 $('subUpdate').onclick = async () => {
+  const previous = sub;
   const r = await act('subscription-update');
-  if (!r) return;
+  if (!r || sub !== previous) return;
   if (r.nodes) { Object.assign(sub, { version: r.version, nodes: r.nodes, groups: r.groups }); await loadConfig(); }
   r.ok ? say('节点已更新。', 'ok') : say(r.steps.at(-1).detail, 'bad');
 };
-for (const b of document.getElementsByName('exitKind')) b.onchange = () => { exitKind(); if (kind() === 'subscription' && !sub) say('请先读取订阅。', 'wait'); else needNodes(); };
+for (const b of document.getElementsByName('exitKind')) b.onchange = () => {
+  $('findNode').value = '';
+  exitKind();
+  if (kind() === 'subscription' && !sub) say('请先读取订阅。', 'wait');
+  else needNodes();
+};
 
 // ---- installation
 const ready = () => env.checks.every(c => c.ok || c.later);
@@ -985,8 +1287,10 @@ function collect() {
     try { extra = JSON.parse(v('extra').trim() || '{}'); } catch { throw new Error(`节点 ${i + 1}：高级参数不是有效的 JSON。`); }
     return { origin: el.dataset.origin, name: v('name'), type: v('type'), server: v('server'), port: v('port').trim(), username: v('username'), password: v('password'), extra };
   });
-  const exit = kind() === 'subscription' ? { type: 'subscription', node: $('exitNode').value } : { type: F.xType.value, server: F.xServer.value, port: F.xPort.value.trim(), username: F.xUser.value, password: F.xPass.value };
-  return { subscription: sub ? { id: sub.id, node: kind() === 'subscription' ? '' : $('subNode').value } : null, nodes: sub ? [] : nodes, exit, egressIp: F.egress.value };
+  if (sub?.nodes && choice() && ![...sub.nodes, ...sub.groups].some(n => n.name === choice()))
+    throw new Error('选择的线路已不在订阅中，请重新选择。');
+  const exit = kind() === 'subscription' ? { type: 'subscription', node: wantedExit } : { type: F.xType.value, server: F.xServer.value, port: F.xPort.value.trim(), username: F.xUser.value, password: F.xPass.value };
+  return { subscription: sub ? { id: sub.id, node: kind() === 'subscription' ? '' : wantedNode } : null, nodes: sub ? [] : nodes, exit, egressIp: F.egress.value };
 }
 async function loadConfig() {
   const c = await api('config');
@@ -998,6 +1302,7 @@ async function loadConfig() {
   wantedNode = c.subscription?.node ?? ''; wantedExit = c.exit?.type === 'subscription' ? c.exit.node : '';
   F.exitKind.value = wantedExit ? 'subscription' : 'proxy';
   showSubscription();
+  if ($('main').dataset.page === 'proxy') needNodes();
   const x = c.exit?.type === 'subscription' ? {} : c.exit || {};
   F.xType.value = x.type ?? 'socks5'; F.xServer.value = lastServer = x.server ?? ''; F.xPort.value = x.port ?? ''; F.xUser.value = x.username ?? '';
   F.xPass.value = ''; F.xPass.placeholder = x.hasPassword ? '已保存，留空则不变' : '';
@@ -1053,10 +1358,12 @@ form.onsubmit = async e => {
   r.ok ? say('已完成。', 'ok') : say('没有完成，请看上方的失败步骤。核验通过前不会放行网络。', 'bad');
 };
 loadConfig().catch(e => say(e.message, 'bad'));
+setInterval(refreshRoute, 1000);
 poll(); setInterval(() => { if (last?.job?.running) poll(); }, 1000); setInterval(poll, 5000);
 loadEnvironment();
 loadUpdate();
 document.addEventListener('visibilitychange', () => {
+  refreshRoute();
   poll(true);
   if (!document.hidden && !dead && env?.installed?.includes('desktop')) {
     api('xfce').then(state => showXfce(state)).catch(() => showXfce({ session: 'unknown' }));

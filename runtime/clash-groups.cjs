@@ -71,7 +71,7 @@ function parse(content) {
       members = [...new Set([...list(g.proxies).map(String), ...all])].filter(m => nodes.has(m) || add(m));
     } catch {} // An unsupported expression.
     visiting.delete(name);
-    if (members.length || payload.length) groups.set(name, { type: g.type, members, payload, options: options(g) });
+    if (members.length || payload.length) groups.set(name, { type: g.type, hidden: g.hidden === true, members, payload, options: options(g) });
     return groups.has(name);
   };
   for (const name of raw.keys()) add(name);

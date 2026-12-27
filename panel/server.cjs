@@ -34,6 +34,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
   let job = null;
   // Loaded subscriptions that are not saved yet, by the id that their page received. Every window has its own.
   const pending = new Map();
+  let measuring = false;
   const choose = input => {
     const id = input?.subscription?.id;
     if (!input?.subscription) return null;
@@ -391,6 +392,27 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       }, { closable: true });
       return { ...result, ...found, ...loaded, host: subscription.label(source || saved) };
     },
+    'subscription-delay': async ({ id, version, names }) => {
+      if (!Array.isArray(names) || !names.length || names.length > 32 || new Set(names).size !== names.length ||
+          names.some(name => typeof name !== 'string' || !name || name === '.' || name === '..'))
+        throw new config.InputError('每次可测试 1 到 32 个节点。');
+      if (measuring || job?.running) throw new config.InputError('请等当前操作结束后再测试。');
+      const draft = choose({ subscription: { id } });
+      let content = draft?.content;
+      if (!content) {
+        const { dir } = config.paths(root);
+        const saved = subscription.readInfo(dir);
+        if (!/^subscription-[0-9a-f]{16}\.yaml$/.test(version) || saved?.file !== version) throw new config.InputError(CHANGED);
+        content = fs.readFileSync(path.join(dir, version));
+      }
+      if (subscription.fileName(content) !== version) throw new config.InputError(CHANGED);
+      measuring = true;
+      try {
+        return { delays: await subscription.measureDelays(system.proxyProgram(root), content, names) };
+      } catch {
+        throw new config.InputError('无法测试节点，请重新读取订阅后再试。');
+      } finally { measuring = false; }
+    },
     'subscription-update': async () => {
       let found; // The page still lists the old nodes. It needs the new ones even if the start below fails.
       const result = await runJob('更新订阅', async step => {
@@ -492,6 +514,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       if (req.method === 'GET' && name === 'xfce') return send(200, await xfceStatus(await system.distro()));
       if (req.method === 'GET' && name === 'update') return send(200, await checkUpdate(false));
       if (req.method === 'GET' && name === 'config') return send(200, config.publicView(config.paths(root).dir));
+      if (req.method === 'GET' && name === 'active-route') return send(200, await subscription.activeRoute(config.paths(root).dir));
       if (req.method === 'POST' && Object.hasOwn(actions, name)) return send(200, await actions[name](await body(req, name === 'subscription' ? 24 * 1024 * 1024 : 262144)));
       send(404, { error: '不存在。' });
     } catch (e) {
@@ -540,6 +563,8 @@ async function main() {
   };
   if (oldPort) {
     await listen(server, Number(oldPort));
+    // An in-place update restarts only this server, so Window.ps1 may not run again.
+    system.assist(root, 'refresh-icon').catch(() => {});
     if (window) return follow(window);
     // Versions before the window kept the page in the browser.
     console.log('\n程序已更新，界面换成了独立窗口。关掉那个窗口后，这个窗口也会关闭。');

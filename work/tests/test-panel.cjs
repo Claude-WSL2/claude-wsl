@@ -317,6 +317,21 @@ test('Xfce checks live files even after a successful install and never starts a 
   assert.equal(probes, previous);
 });
 
+test('Xfce starts without a console while interactive commands keep theirs', () => {
+  const { open } = require('../../panel/system.cjs');
+  const root = path.resolve('desktop path & test');
+  const launch = (file, args, options) => ({ on: () => ({ file, args, options }) });
+  const desktop = open(root, 'trial', false, '2750,-50', launch);
+  assert.equal(path.basename(desktop.file), 'powershell.exe');
+  assert.deepEqual(desktop.args.slice(-3), ['-File', path.join(root, 'outputs', 'Start-Trial-Desktop.ps1'), '-Detach']);
+  assert.equal(desktop.options.windowsHide, true);
+  assert.equal(desktop.options.stdio, 'ignore');
+  assert.equal(desktop.options.env.CLAUDE_TRIAL_POINT, '2750,-50');
+  const terminal = open(root, 'diagnose', true, null, launch);
+  assert.equal(path.basename(terminal.file), 'cmd.exe');
+  assert.equal(terminal.options.env.CLAUDE_WSL_HOLD, '1');
+});
+
 test('only Xfce accepts a bounded numeric monitor hint', async t => {
   const points = [];
   const f = await fixture(t, { open: (_, name, hold, point) => points.push(point) });
@@ -498,7 +513,7 @@ test('a saved subscription feeds the fixed exit and hides its token', async t =>
 
   save({ subscription: { node: '' }, exit });
   let c = generate(f.dir);
-  assert.equal(c['proxy-groups'][0].type, 'url-test');
+  assert.equal(c['proxy-groups'][0].type, 'select');
   assert.deepEqual(c['proxy-groups'][0].use, ['subscription']);
   assert.equal(c.proxies[0]['dialer-proxy'], c['proxy-groups'][0].name);
   assert.deepEqual(c.rules, ['MATCH,Pinned exit']);
@@ -559,7 +574,7 @@ proxy-groups:
   for (const other of ['', 'dm1lc3M6Ly9hYmM=', 'a: [']) assert.equal(groups.parse(Buffer.from(other)).groups.size, 0);
 });
 
-test('automatic upstream selection restores only the inline relays used by chained nodes', async t => {
+test('the first visible group keeps its policy and only the relays needed by its members', async t => {
   const f = await fixture(t);
   const content = Buffer.from(`
 proxies:
@@ -577,19 +592,22 @@ proxy-providers:
   External: {type: http, url: https://invalid.example/, payload: [{name: JP 5, type: ss}]}
   Unused: {type: inline, payload: [{name: Other, type: ss}]}
 proxy-groups:
-  - {name: Entry, type: select, use: [subscription, External], filter: '(?i)^jp', exclude-filter: '2$', exclude-type: vmess}
+  - {name: Entry, hidden: true, type: select, use: [subscription, External], filter: '(?i)^jp', exclude-filter: '2$', exclude-type: vmess}
   - {name: Empty, type: select, use: [subscription], filter: '^JP 3$'}
+  - {name: Preferred, type: fallback, proxies: [VPS]}
   - {name: OtherGroup, type: select, use: [Unused]}
 `);
   const parsed = require('../../runtime/clash-groups.cjs').parse(content);
   assert.deepEqual([...parsed.nodes.keys()], ['VPS']);
-  assert.deepEqual([...parsed.groups.keys()], ['Entry', 'OtherGroup']);
+  assert.deepEqual([...parsed.groups.keys()], ['Entry', 'Preferred', 'OtherGroup']);
   const pending = { name: 'chain.yaml', content, nodes: [{ name: 'VPS' }], groups: [] };
   require('../../panel/config.cjs').stage(path.join(f.dir, '../..'),
     { ...input(), nodes: [], subscription: { node: '' } }, true, pending);
   const config = generate(f.dir);
-  const [auto, entry] = config['proxy-groups'];
-  assert.deepEqual(auto.use, ['subscription']);
+  const [selector, policy, entry] = config['proxy-groups'];
+  assert.deepEqual(selector.proxies, ['Preferred']);
+  assert.equal(policy.type, 'fallback');
+  assert.equal(policy.filter, '^VPS$');
   assert.equal(entry.name, 'Entry');
   assert.equal(config['proxy-providers'].subscription.type, 'file');
   assert.equal(Object.keys(config['proxy-providers']).length, 2);
@@ -802,4 +820,100 @@ test('jobs interrupt the greeting and only a new successful install or update tr
   done('更新订阅', true);
   done('更新', true, true);
   assert.equal(f.move(), 'jump', 'completed before the first poll');
+});
+
+test('subscription cards show nested policies in order without listing hidden relays twice', () => {
+  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
+  const helpers = html.slice(html.indexOf('function policySections('), html.indexOf('function renderPolicies('));
+  const { policySections, initialChoice } = require('node:vm').runInNewContext(helpers + '\n({ policySections, initialChoice })');
+  const groups = [
+    { name: 'Entry', type: 'select', hidden: true, members: ['Relay'] },
+    { name: 'Main', type: 'select', members: ['Auto', 'A'] },
+    { name: 'Auto', type: 'fallback', members: ['B', 'A'] },
+  ];
+  const nodes = ['A', 'B', 'C'].map(name => ({ name, type: 'Vless' }));
+  const top = new Map(nodes.map(n => [n.name, n.type]));
+  const sections = policySections({ nodes, groups });
+  assert.deepEqual(sections.map(s => s.name), ['Main', 'Auto', '其他节点']);
+  assert.deepEqual(sections.map(s => s.members), [['Auto', 'A'], ['B', 'A'], ['C']]);
+  assert.equal(initialChoice(sections, top, new Map(groups.map(g => [g.name, g]))), 'Auto');
+  assert.equal(initialChoice(policySections({ nodes, groups: [] }), top, new Map()), 'A');
+  assert.equal(initialChoice(policySections({ nodes, groups: [groups[2]] }), top, new Map()), 'Auto');
+  assert.doesNotMatch(html, /自动选择最快的节点|id="subNode"|id="exitNode"/);
+});
+
+test('live route follows only the applied process and never returns its controller credentials', async t => {
+  const f = await fixture(t);
+  const route = async () => (await f.request('/api/active-route')).json();
+  assert.equal(await route(), null);
+  const root = path.join(f.dir, '../..');
+  const pending = { name: 'example.yaml', content: Buffer.from(`
+proxies:
+  - {name: A, type: socks5}
+  - {name: B, type: socks5}
+proxy-groups:
+  - {name: Main, type: select, proxies: [Auto, B]}
+  - {name: Auto, type: fallback, proxies: [A, B]}
+`), nodes: [{ name: 'A' }, { name: 'B' }], groups: [] };
+  require('../../panel/config.cjs').stage(root, { ...input(), nodes: [], subscription: { node: '' } }, true, pending);
+  const cfg = generate(f.dir);
+  const version = f.json('subscription.json').file;
+  const addr = cfg['external-controller'];
+  assert.match(addr, /^127\.0\.0\.1:\d+$/);
+  assert.match(cfg.secret, /^[a-f0-9]{64}$/);
+  let current = 'A', calls = 0;
+  const controller = http.createServer((req, res) => {
+    calls++;
+    assert.equal(req.url, '/proxies');
+    assert.ok(req.headers.authorization === 'Bearer ' + cfg.secret);
+    res.end(JSON.stringify({ proxies: {
+      'Upstream fallback': { now: 'Main', all: ['Main'] },
+      Main: { now: 'Auto', all: ['Auto', 'B'] },
+      Auto: { now: current, all: ['A', 'B'] },
+      B: { now: 'B', all: ['B'] },
+      private: { server: 'hidden.example' },
+    } }));
+  });
+  await listen(controller, Number(addr.split(':')[1]));
+  t.after(() => controller.close());
+  assert.equal(await route(), null, 'no launcher receipt');
+  const receipt = path.join(f.dir, 'applied-config.json');
+  const configSha256 = require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(f.dir, 'config.yaml'))).digest('hex').toUpperCase();
+  fs.writeFileSync(receipt, JSON.stringify({ processId: process.pid, configSha256 }));
+  assert.deepEqual(generate(f.dir), cfg, 'unchanged launches reuse the running controller');
+  assert.deepEqual(await route(), { version, path: ['Main', 'Auto', 'A'] });
+  current = 'B';
+  assert.deepEqual(await route(), { version, path: ['Main', 'Auto', 'B'] });
+  current = '';
+  assert.equal(await route(), null, 'no active member');
+  fs.writeFileSync(receipt, JSON.stringify({ processId: process.pid, configSha256: 'stale' }));
+  assert.equal(await route(), null);
+  assert.equal(calls, 3);
+  const printed = spawnSync(process.execPath, [path.join(root, 'runtime/prepare-proxy.cjs'), '192.0.2.1', '192.0.2.2', 'NIC', '--print']);
+  assert.equal(JSON.parse(printed.stdout)['external-controller'], '');
+  assert.ok(!printed.stdout.includes(cfg.secret));
+});
+
+test('manual delay checks are bound to the displayed subscription and never apply it', async t => {
+  const sub = require('../../runtime/subscription.cjs');
+  const f = await fixture(t, { proxyProgram: () => 'mock' });
+  const content = Buffer.from('proxies: [{ name: A, type: socks5, server: 192.0.2.1, port: 1 }]');
+  const version = sub.fileName(content);
+  const info = { name: 'demo.yaml', file: version, node: 'A' };
+  fs.writeFileSync(path.join(f.dir, version), content);
+  fs.writeFileSync(path.join(f.dir, sub.INFO), JSON.stringify(info));
+  const check = patch => f.request('/api/subscription-delay', { id: sub.sourceId(info), version, names: ['A'], ...patch });
+  const result = [{ name: 'A', ms: 123 }];
+  const measure = t.mock.method(sub, 'measureDelays', async (exe, bytes, names) => {
+    assert.deepEqual(bytes, content);
+    assert.deepEqual(names, ['A']);
+    return result;
+  });
+  for (const patch of [{ id: 'gone' }, { version: 'old' }, { names: [] }, { names: ['A', 'A'] },
+    { names: Array.from({ length: 33 }, (_, i) => String(i)) }])
+    assert.equal((await check(patch)).status, 400);
+  assert.equal(measure.mock.callCount(), 0);
+  assert.deepEqual((await check()).json(), { delays: result });
+  assert.deepEqual(f.json(sub.INFO), info);
+  assert.deepEqual(f.calls, []);
 });

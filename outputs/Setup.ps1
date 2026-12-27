@@ -406,6 +406,13 @@ function Get-RemovalPlan([string]$Folder) {
     $names = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'program-files.list') -Encoding UTF8)
     $names += 'Start-Claude-WSL.cmd','runtime/components.json','runtime/guest-version','runtime/old-folders.json','runtime/panel-jobs.json'
     $names += 'Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll' | ForEach-Object { "runtime/window/$_" }
+    $window = Join-Path $Folder 'runtime\window'
+    if (Test-Path -LiteralPath $window -PathType Container) {
+        Assert-PlainPath $window
+        $names += @(Get-ChildItem -LiteralPath $window -File | Where-Object {
+            $_.Name -match '^logo-[0-9a-f]{16}\.ico$'
+        } | ForEach-Object { 'runtime/window/' + $_.Name })
+    }
     $proxy = Join-Path $Folder 'runtime\proxy'
     if (Test-Path -LiteralPath $proxy -PathType Container) {
         Assert-PlainPath $proxy
