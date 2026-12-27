@@ -5,7 +5,8 @@ const { spawn, spawnSync } = require('node:child_process');
 
 const DISTRO = 'Claude-WSL';
 const GUARD = '/usr/local/sbin/claude-egress-guard';
-const system32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+const windows = process.env.SystemRoot || 'C:\\Windows';
+const system32 = path.join(windows, 'System32');
 const WSL = path.join(system32, 'wsl.exe');
 const REG = path.join(system32, 'reg.exe');
 const POWERSHELL = path.join(system32, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
@@ -81,6 +82,17 @@ module.exports = {
     path.join(root, 'outputs', 'Start-Claude-WSL.ps1'), '-Mode', 'InstallApps'], { timeout: 3600 * 1000, onText }),
   updateApps: (root, onText) => run(POWERSHELL, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
     path.join(root, 'outputs', 'Start-WSL-Maintenance.ps1'), '-Mode', 'UpdateApps'], { timeout: 3600 * 1000, onText }),
+  async openFolder(folder, launch = spawn, inspect = fs.promises.lstat) {
+    const home = `\\\\wsl.localhost\\${DISTRO}\\home\\claude`;
+    const target = folder === 'home' ? home : path.win32.join(home, folder);
+    // Explorer may fall back to an unrelated folder if the target is missing.
+    if (!(await inspect(target)).isDirectory()) throw new Error('Linux directory unavailable');
+    await new Promise((resolve, reject) => {
+      const child = launch(path.join(windows, 'explorer.exe'), [target], { stdio: 'ignore' });
+      child.once('error', reject);
+      child.once('spawn', () => { child.unref(); resolve(); });
+    });
+  },
   open(root, name, hold = false, point = null, launch = spawn) {
     // "start cmd.exe" creates a second, visible console even with windowsHide.
     // Xfce has its own launcher and reports failures in a dialog.
