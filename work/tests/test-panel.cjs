@@ -9,6 +9,14 @@ const { spawnSync } = require('node:child_process');
 const project = path.join(__dirname, '../..');
 const { createPanel, listen } = require('../../panel/server.cjs');
 
+test('the inline scripts in the panel compile', () => {
+  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
+  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+  assert.ok(scripts.length);
+  const { Script } = require('node:vm');
+  for (const [, source] of scripts) new Script(source, { filename: 'panel/index.html' });
+});
+
 const ok = { code: 0, out: '', err: '' };
 const input = () => ({
   nodes: [
@@ -18,7 +26,7 @@ const input = () => ({
   exit: { type: 'socks5', server: '203.0.113.1', port: '1080', username: 'u', password: 'exit-secret' }, egressIp: '8.8.8.8',
 });
 
-async function fixture(t, overrides = {}) {
+async function fixture(t, overrides = {}, prepare = () => {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'panel-'));
   const dir = path.join(root, 'runtime/proxy');
   fs.mkdirSync(dir, { recursive: true });
@@ -27,6 +35,7 @@ async function fixture(t, overrides = {}) {
   fs.copyFileSync(path.join(project, 'work/rebuild/guest/components.json'), path.join(root, 'work/rebuild/guest/components.json'));
   fs.mkdirSync(path.join(root, 'work/linux'));
   if (overrides.version) fs.writeFileSync(path.join(root, 'version.txt'), overrides.version);
+  prepare(root);
   const calls = [], jobs = [];
   const log = name => async (...a) => { calls.push(name === 'ip' ? `ip ${a[0]}` : name); return ok; };
   const system = {
@@ -332,6 +341,61 @@ test('Xfce starts without a console while interactive commands keep theirs', () 
   assert.equal(terminal.options.env.CLAUDE_WSL_HOLD, '1');
 });
 
+test('Explorer receives only the four fixed WSL folders, as single arguments without a shell', async t => {
+  const { openFolder } = require('../../panel/system.cjs');
+  const targets = [];
+  const launch = (file, args, options) => {
+    assert.equal(path.basename(file), 'explorer.exe');
+    assert.equal(options.shell, undefined);
+    assert.equal(args.length, 1);
+    targets.push(args[0]);
+    const child = new (require('node:events').EventEmitter)();
+    child.unref = () => {};
+    queueMicrotask(() => child.emit('spawn'));
+    return child;
+  };
+  const f = await fixture(t, { openFolder: name => openFolder(name, launch, async () => ({ isDirectory: () => true })) });
+  const home = String.raw`\\wsl.localhost\Claude-WSL\home\claude`;
+  for (const folder of ['home', 'Downloads', 'projects', 'Desktop']) {
+    assert.equal((await f.request('/api/explorer', { folder })).json().ok, true);
+  }
+  for (const folder of ['..', 'projects/..', 'C:\\', '__proto__', ['home'], undefined])
+    assert.equal((await f.request('/api/explorer', { folder })).status, 400);
+  assert.deepEqual(targets, [home, home + '\\Downloads', home + '\\projects', home + '\\Desktop']);
+  assert.deepEqual(f.calls, []);
+});
+
+test('Explorer skips non-directories and surfaces a failed Windows launch', async () => {
+  const { openFolder } = require('../../panel/system.cjs');
+  const inspect = directory => async () => ({ isDirectory: () => directory });
+  await assert.rejects(openFolder('Desktop', assert.fail, inspect(false)), /directory unavailable/);
+  await assert.rejects(openFolder('home', () => {
+    const child = new (require('node:events').EventEmitter)();
+    queueMicrotask(() => child.emit('error', new Error('launch failed')));
+    return child;
+  }, inspect(true)), /launch failed/);
+});
+
+test('Explorer checks WSL before touching a share and reports failures', async t => {
+  let state = 'stopped', attempts = 0;
+  const f = await fixture(t, {
+    distro: async () => state,
+    openFolder: async () => { if (++attempts > 1) throw new Error('unavailable'); },
+  });
+  const open = allowStart => f.request('/api/explorer', { folder: 'projects', allowStart });
+  for (const flag of [undefined, false, 'true']) assert.equal((await open(flag)).json().stopped, true);
+  assert.equal(attempts, 0);
+  assert.equal((await open(true)).json().ok, true);
+  state = 'missing';
+  assert.equal((await open(true)).status, 400);
+  state = 'unknown';
+  assert.equal((await open(true)).status, 503);
+  assert.equal(attempts, 1);
+  state = 'running';
+  assert.match((await open()).json().error, /资源管理器/);
+  assert.equal(attempts, 2);
+});
+
 test('only Xfce accepts a bounded numeric monitor hint', async t => {
   const points = [];
   const f = await fixture(t, { open: (_, name, hold, point) => points.push(point) });
@@ -615,6 +679,47 @@ proxy-groups:
   assert.deepEqual(config.rules, ['MATCH,Pinned exit']);
 });
 
+test('local announcements work offline and keep receipts across restarts, not across same-day changes', async t => {
+  const edition = title => ({ date: '2026-12-27', items: [{ title, summary: '介绍', detail: '说明', icon: 'news' }] });
+  const first = edition('第一次更新'), second = edition('第二次更新');
+  const boot = (entries, read) => fixture(t, { version: '$Format:%H %cs$' }, root => {
+    fs.mkdirSync(path.join(root, 'panel'));
+    fs.writeFileSync(path.join(root, 'panel/updates.json'), JSON.stringify(entries));
+    if (read) fs.writeFileSync(path.join(root, 'runtime/update-notes-read'), read);
+  });
+  const f = await boot([first]);
+  const wrong = { 'X-Panel-Token': 'wrong' };
+  assert.equal((await f.request('/api/updates', null, wrong)).status, 401);
+  const current = (await f.request('/api/updates')).json();
+  assert.deepEqual(current.editions, [first]);
+  assert.equal(current.unread, true);
+  const id = current.id;
+  assert.equal((await f.request('/api/updates-read', { id }, wrong)).status, 401);
+  assert.equal((await f.request('/api/updates')).json().unread, true);
+  assert.equal((await f.request('/api/updates-read', { id })).status, 200);
+  assert.equal((await f.request('/api/updates')).json().unread, false);
+  const read = fs.readFileSync(path.join(f.dir, '../update-notes-read'), 'utf8');
+  assert.equal(read, id);
+  const restarted = await boot([first], read);
+  assert.equal((await restarted.request('/api/updates')).json().unread, false);
+  const newer = await boot([second, first], read);
+  assert.equal((await newer.request('/api/updates-read', { id })).status, 400);
+  const next = (await newer.request('/api/updates')).json();
+  assert.deepEqual(next.editions, [second, first]);
+  assert.equal(next.unread, true);
+  assert.notEqual(next.id, id);
+});
+
+test('missing or unreadable announcements do not block the panel', async t => {
+  const f = await fixture(t, {}, root => {
+    fs.mkdirSync(path.join(root, 'panel'));
+    fs.writeFileSync(path.join(root, 'panel/updates.json'), '{');
+  });
+  assert.equal((await f.request('/api/updates')).json(), null);
+  assert.equal((await f.request('/api/updates-read', {})).status, 400);
+  assert.equal((await f.request('/api/status')).status, 200);
+});
+
 test('a new version is offered, installed and followed by the Linux files', async t => {
   const [old, next] = ['a'.repeat(40), 'b'.repeat(40)];
   let checks = 0;
@@ -751,6 +856,13 @@ function penguinFixture() {
     advance(ms) { now += ms; tick?.(); },
   };
 }
+
+test('the bulletin carries the full logo independently of the animated home canvas', () => {
+  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
+  const logo = fs.readFileSync(path.join(project, 'panel/logo.svg'), 'utf8');
+  const bulletin = html.split('<dialog id="bulletin"')[1].split('</dialog>')[0];
+  assert.ok(bulletin.includes(logo.slice(logo.indexOf('<g '), logo.indexOf('</svg>'))));
+});
 
 test('the penguin at rest matches logo.svg including the outline, even during jobs with motion reduced', () => {
   const f = penguinFixture(), wanted = new Map();
@@ -916,4 +1028,40 @@ test('manual delay checks are bound to the displayed subscription and never appl
   assert.deepEqual((await check()).json(), { delays: result });
   assert.deepEqual(f.json(sub.INFO), info);
   assert.deepEqual(f.calls, []);
+});
+
+test('panel announcements have a valid date, icon and new user-facing text', () => {
+  const notes = JSON.parse(fs.readFileSync(path.join(project, 'panel/updates.json'), 'utf8'));
+  assert.ok(Array.isArray(notes) && notes.length);
+  const seen = new Set();
+  for (const { date, items } of notes.slice().reverse()) {
+    assert.match(date, /^\d{4}-\d\d-\d\d$/);
+    assert.equal(new Date(date).toISOString().slice(0, 10), date);
+    assert.ok(Array.isArray(items) && items.length, date);
+    const before = seen.size;
+    for (const { icon, title, summary, detail, trial } of items) {
+      assert.ok(['files', 'desktop', 'weather', 'network', 'news'].includes(icon), date);
+      if (trial !== undefined) assert.equal(typeof trial, 'boolean');
+      const copy = [title, summary, detail];
+      assert.ok(copy.every(s => typeof s === 'string' && s.trim()), date);
+      seen.add(JSON.stringify(copy.map(s => s.trim())));
+    }
+    assert.ok(seen.size > before, date + ' 的公告需要新增说明，不能只换日期或图标');
+  }
+});
+
+const notesBase = process.env.PANEL_NOTES_BASE;
+test('a PR to main prepends an announcement and keeps the history', { skip: !notesBase }, () => {
+  const file = 'panel/updates.json';
+  function git(...args) {
+    const result = spawnSync('git', args, { cwd: project, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  }
+  // The PR introducing the announcement file has no previous entries.
+  const previous = git('ls-tree', '--name-only', notesBase, '--', file)
+    ? JSON.parse(git('show', notesBase + ':' + file)) : [];
+  const current = JSON.parse(fs.readFileSync(path.join(project, file), 'utf8'));
+  assert.ok(current.length > previous.length, '请在 panel/updates.json 开头新增本次更新公告');
+  assert.deepEqual(current.slice(current.length - previous.length), previous, '请保留 main 上的所有历史公告');
 });
