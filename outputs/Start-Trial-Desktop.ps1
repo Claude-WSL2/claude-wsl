@@ -129,36 +129,116 @@ function Test-TrialWindowClose([string]$Stage, [int]$Code, [string]$Diagnostic) 
         ($Diagnostic -split '\r?\n' -ccontains 'Xephyr exited unexpectedly after ready: exit code 1')
 }
 
+function Show-TrialMessage([string]$Text, [string]$Title = 'Claude-WSL', [string]$Buttons = 'OK', [string]$Icon = 'Information') {
+    Add-Type -AssemblyName System.Windows.Forms
+    # This launcher has no window. Without a topmost owner its messages can open behind others.
+    $owner = New-Object Windows.Forms.Form -Property @{TopMost=$true}
+    # "No" is the default wherever "Yes" closes something.
+    $default = if ($Buttons -eq 'YesNo') { 'Button2' } else { 'Button1' }
+    try { return [string][Windows.Forms.MessageBox]::Show([Windows.Forms.IWin32Window]$owner, $Text, $Title,
+        [Windows.Forms.MessageBoxButtons]$Buttons, [Windows.Forms.MessageBoxIcon]$Icon, [Windows.Forms.MessageBoxDefaultButton]$default) }
+    finally { $owner.Dispose() }
+}
+
+function Invoke-TrialWsl([string[]]$Arguments, [int]$Seconds = 15) {
+    # After the computer slept, wsl.exe can stay silent for ever.
+    $info = New-Object Diagnostics.ProcessStartInfo
+    $info.FileName = "$env:SystemRoot\System32\wsl.exe"
+    $info.Arguments = $Arguments -join ' '
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true
+    $info.StandardOutputEncoding = [Text.Encoding]::UTF8
+    $run = [Diagnostics.Process]::Start($info)
+    try {
+        $output = $run.StandardOutput.ReadToEndAsync()
+        if (!$run.WaitForExit($Seconds * 1000)) { $run.Kill(); return [pscustomobject]@{Code=$null; Out=''} }
+        return [pscustomobject]@{Code=$run.ExitCode; Out=$(if ($output.Wait(1000)) { $output.Result } else { '' })}
+    } finally { $run.Dispose() }
+}
+
 function Get-TrialToken {
-    $ErrorActionPreference = 'Continue'
-    $token = & wsl.exe -d Claude-WSL -u claude --exec /usr/bin/timeout 2 /usr/bin/head -c 34 /run/claude-workspace/input-method/trial-desktop/ready 2>$null
-    if ($LASTEXITCODE -eq 0 -and "$token" -cmatch '^[a-f0-9]{32}$') { return "$token" }
+    $result = Invoke-TrialWsl @('-d','Claude-WSL','-u','claude','--exec','/usr/bin/timeout','2','/usr/bin/head','-c','34','/run/claude-workspace/input-method/trial-desktop/ready')
+    $token = "$($result.Out)".Trim()
+    if ($result.Code -eq 0 -and $token -cmatch '^[a-f0-9]{32}$') { return $token }
+}
+
+function Test-TrialStopped {
+    # True only when WSL answers that the distribution does not run.
+    $result = Invoke-TrialWsl @('--list','--running','--quiet')
+    if (@($result.Out -split '\r?\n' | ForEach-Object { $_.Trim() }) -contains 'Claude-WSL') { return $false }
+    if ($null -eq $result.Code -or $result.Code -eq 0) { return $result.Code -eq 0 }
+    # This list can fail just because nothing runs. The full list tells that from a broken WSL.
+    $result = Invoke-TrialWsl @('--list','--quiet')
+    return $result.Code -eq 0 -and @($result.Out -split '\r?\n' | ForEach-Object { $_.Trim() }) -contains 'Claude-WSL'
+}
+
+function Close-TrialSession([string]$Token) {
+    if ((Get-TrialToken) -ne $Token) { return $false }
+    $result = Invoke-TrialWsl @('-d','Claude-WSL','-u','claude','--exec','/usr/bin/mkdir',"/run/claude-workspace/input-method/trial-desktop/close-$Token")
+    if ($result.Code -ne 0) { throw '无法请求关闭 Xfce。' }
+    for ($i=0; $i -lt 40; $i++) {
+        Start-Sleep -Milliseconds 500
+        if ((Get-TrialToken) -ne $Token) { return $true }
+    }
+    throw 'Xfce 仍在退出，请稍后重试。'
+}
+
+# Windows can report a visible window that the user cannot see or use, for example after
+# sleep. A second click soon after the first one is how that shows.
+function Confirm-TrialReopen {
+    if (!$trialStamp) { return $false }
+    $age = $null
+    if (Test-Path -LiteralPath $trialStamp) { $age = ([DateTime]::UtcNow - (Get-Item -LiteralPath $trialStamp).LastWriteTimeUtc).TotalSeconds }
+    [IO.File]::WriteAllText($trialStamp, '')
+    # Less than three seconds is a double click.
+    if ($null -eq $age -or $age -lt 3 -or $age -gt 60) { return $false }
+    $token = Get-TrialToken
+    if (!$token) { return $false }
+    $answer = Show-TrialMessage ("Xfce 窗口已经打开，刚才也切换到了最前面。能正常使用就选「否」。`n`n" +
+        "如果只看到任务栏图标，或者窗口空白、点不动，选「是」关闭这个桌面并重新打开。桌面内未保存的工作可能丢失。`n`n" +
+        "重新打开后还是这样，请在 Claude-WSL 界面点「全部停止」，再打开 Xfce。") 'Claude-WSL' 'YesNo' 'Question'
+    return $answer -eq 'Yes' -and (Close-TrialSession $token)
 }
 
 function Resolve-TrialSession {
     # Give a simultaneous first click time to map its window.
     for ($i=0; $i -lt 12; $i++) {
-        if (Show-TrialWindow) { return $false }
+        if (Show-TrialWindow) { return (Confirm-TrialReopen) }
         Start-Sleep -Milliseconds 500
     }
-    Add-Type -AssemblyName System.Windows.Forms
     $token = Get-TrialToken
     if (!$token) {
-        [Windows.Forms.MessageBox]::Show('桌面正在启动或退出。请稍候再试。若持续没有窗口，请查看 outputs 目录下的 trial-desktop-launch 日志。','Claude-WSL') | Out-Null
+        $null = Show-TrialMessage '桌面正在启动或退出，第一次打开可能需要一两分钟。如果一直没有窗口，请在 Claude-WSL 界面点「全部停止」，再打开 Xfce。'
         return $false
     }
     if (Show-TrialWindow) { return $false }
-    $answer = [Windows.Forms.MessageBox]::Show(
-        "Xfce 正在运行，但没有找到可用的窗口。是否关闭这个桌面并重新打开？`n`n桌面内未保存的工作可能丢失。选择「否」会保留当前会话。",
-        'Claude-WSL', 'YesNo', 'Warning', 'Button2')
-    if ($answer -ne 'Yes' -or (Get-TrialToken) -ne $token) { return $false }
-    & wsl.exe -d Claude-WSL -u claude --exec /usr/bin/mkdir "/run/claude-workspace/input-method/trial-desktop/close-$token"
-    if ($LASTEXITCODE -ne 0) { throw '无法请求关闭 Xfce。' }
-    for ($i=0; $i -lt 40; $i++) {
-        Start-Sleep -Milliseconds 500
-        if ((Get-TrialToken) -ne $token) { return $true }
+    $answer = Show-TrialMessage "Xfce 正在运行，但没有找到可用的窗口。是否关闭这个桌面并重新打开？`n`n桌面内未保存的工作可能丢失。选择「否」会保留当前会话。" 'Claude-WSL' 'YesNo' 'Warning'
+    return $answer -eq 'Yes' -and (Close-TrialSession $token)
+}
+
+# What the user has to know from the error stream of a stage. PowerShell appends the
+# position in the script, in the language of Windows.
+function Get-StageReason([string]$Text) {
+    $lines = foreach ($line in $Text -split '\r?\n') {
+        if ($line -match '^\s*\+ |^\s*(At |所在位置|位於|位置 ).*:\d+|:\d+ (char|字符|字元):') { break }
+        # WSL warns about a local proxy at every start. That is never the reason.
+        if ($line.Trim() -and $line -notmatch '^\s*wsl: ') { $line.Trim() }
     }
-    throw 'Xfce 仍在退出，请稍后重试。'
+    $reason = @($lines | Select-Object -Last 8) -join "`n"
+    if ($reason.Length -gt 700) { $reason = $reason.Substring(0, 700) + '……' }
+    return $reason
+}
+
+# The numbers come from claude-trial-desktop.
+function Get-TrialFailure([int]$Code) {
+    switch ($Code) {
+        75 { return "Windows 里负责显示 Linux 窗口的组件（WSLg）没有运行，所以桌面打不开。`n`n1. 在 Claude-WSL 界面点「全部停止」，再打开 Xfce。`n2. 还是不行，就在 PowerShell 里运行 wsl --update，然后重启电脑。`n3. 如果你的 .wslconfig 里有 guiApplications=false，请删掉这一行。" }
+        76 { return "Windows 里负责显示 Linux 窗口的组件（WSLg）没有响应，所以桌面打不开。`n`n1. 在 Claude-WSL 界面点「全部停止」，再打开 Xfce。`n2. 还是不行，就重启电脑。" }
+        77 { return "Windows 里负责显示 Linux 窗口的组件（WSLg）中途退出了，Xfce 随之关闭。请重新打开 Xfce。`n`n如果反复出现，请在 PowerShell 里运行 wsl --update，然后重启电脑。" }
+        78 { return 'Xfce 桌面没有装完整。请在 Claude-WSL 界面勾选「Xfce 桌面」，重新安装这个组件。' }
+        79 { return '另一个桌面正在运行，例如远程桌面。请先保存工作并关闭它，再打开 Xfce。' }
+    }
 }
 
 function Enter-TrialMutex([int]$Timeout) {
@@ -166,6 +246,7 @@ function Enter-TrialMutex([int]$Timeout) {
     catch [Threading.AbandonedMutexException] { return $true }
 }
 $failureTitle = '桌面启动失败'
+$trialStamp = Join-Path $PSScriptRoot 'trial-desktop-restored.txt'
 $desktopMutex = [Threading.Mutex]::new($false, 'Local\ClaudeWSL-TrialDesktop-Launcher')
 $desktopMutexOwned = $false
 $env:WSL_UTF8 = '1'
@@ -176,10 +257,13 @@ try {
     $desktopMutexOwned = Enter-TrialMutex 0
     # Older launchers can leave a live window without a Windows mutex.
     if ($desktopMutexOwned) {
-        try { if (Show-TrialWindow) { exit 0 } }
+        $found = $false
+        try { $found = Show-TrialWindow }
         catch { 'Window discovery unavailable.' | Add-Content -LiteralPath $launchLog -Encoding utf8 }
-    }
-    if (-not $desktopMutexOwned) {
+        # A window can outlast its desktop. Finding it again and again would never open a new one.
+        if ($found -and (Get-TrialToken)) { if (!(Confirm-TrialReopen)) { exit 0 } }
+        elseif ($found) { 'Found a window without a session.' | Add-Content -LiteralPath $launchLog -Encoding utf8 }
+    } else {
         if (-not (Resolve-TrialSession)) { exit 0 }
         $desktopMutexOwned = Enter-TrialMutex 15000
         if (-not $desktopMutexOwned) { throw '上一个桌面启动器仍在退出，请稍后重试。' }
@@ -210,22 +294,43 @@ try {
         try {
             $stdout = $child.StandardOutput.ReadToEndAsync()
             $stderr = $child.StandardError.ReadToEndAsync()
+            $script:stageErrors = ''
             if ($Stage -eq 'Run') {
-                # WSLg may map the first window behind the panel or off-screen.
+                # WSLg may map the first window behind the panel, off-screen, late or not at all.
+                $check = 60
                 try {
-                    for ($i=0; $i -lt 30 -and !$child.WaitForExit(500); $i++) {
+                    while (!$child.WaitForExit(500)) {
                         if (Show-TrialWindow -Initial) {
+                            $script:windowShown = $true
                             "Window visible in $($clock.ElapsedMilliseconds) ms" | Add-Content -LiteralPath $launchLog -Encoding utf8
                             break
                         }
+                        if ($clock.Elapsed.TotalSeconds -lt $check) { continue }
+                        $check += 15
+                        if (!(Get-TrialToken) -or (Show-TrialWindow -Initial)) { continue }
+                        'The desktop runs in Linux, but Windows shows no window.' | Add-Content -LiteralPath $launchLog -Encoding utf8
+                        if ($script:wslRestarted) {
+                            $null = Show-TrialMessage '重启 Claude-WSL 后，Windows 仍然没有显示 Xfce 的窗口。请保存工作并重启电脑。如果还是这样，请在 Claude-WSL 界面点「生成诊断报告」。' 'Claude-WSL' 'OK' 'Warning'
+                        } elseif ((Show-TrialMessage ("Xfce 已经在 Linux 里启动，但 Windows 没有显示它的窗口。可能是负责显示的组件（WSLg）出了问题，电脑睡眠后较容易出现。`n`n" +
+                            "是否重启 Claude-WSL，再打开一次？里面所有程序都会关闭，包括终端、浏览器和 Claude Code，请先保存工作。选择「否」会保留现状。") 'Claude-WSL' 'YesNo' 'Warning') -eq 'Yes') {
+                            $script:wslRestarted = $true
+                            $script:startAgain = (Invoke-DesktopStage Stop) -eq 0
+                        }
+                        break
                     }
                 } catch { 'Window activation unavailable.' | Add-Content -LiteralPath $launchLog -Encoding utf8 }
+            }
+            if ($Stage -ne 'Run' -and !$child.WaitForExit(180000)) {
+                "$Stage did not end." | Add-Content -LiteralPath $launchLog -Encoding utf8
+                $child.Kill()
+                throw 'WSL 三分钟没有响应，桌面没有启动。请重启电脑再试。'
             }
             $child.WaitForExit()
             if ($Stage -eq 'Init') { "Network check in $($clock.ElapsedMilliseconds) ms" | Add-Content -LiteralPath $launchLog -Encoding utf8 }
             # A background proxy can retain inherited pipe handles after Init exits.
             foreach ($stream in @($stderr, $stdout)) {
                 if ($stream.Wait(1000)) {
+                    if ($stream -eq $stderr) { $script:stageErrors = $stream.Result }
                     if ($stream.Result) { $stream.Result.Trim() | Add-Content -LiteralPath $launchLog -Encoding utf8 }
                 } else {
                     'Output pipe still open after child exit.' | Add-Content -LiteralPath $launchLog -Encoding utf8
@@ -239,43 +344,52 @@ try {
             return $child.ExitCode
         } finally { $child.Dispose() }
     }
-    # A transient IP-check timeout closes the existing guard. Retry through the
-    # normal launcher, preserving the pinned-exit and isolation checks.
-    for($attempt=1;$attempt -le 3;$attempt++){
-        ('Network initialization attempt '+$attempt) | Add-Content -LiteralPath $launchLog -Encoding utf8
-        $stageExit = Invoke-DesktopStage Init
-        if($stageExit -eq 0){break}
-        if($attempt -lt 3){Start-Sleep -Seconds 2}
-    }
-    if($stageExit -ne 0){throw ('Desktop network initialization failed. Log: '+$launchLog)}
-    # Read-only check: log degraded graphics without blocking a hidden launcher.
-    try {
-        & { $ErrorActionPreference = 'Continue'; & (Join-Path $PSScriptRoot 'Check-WSLg-Display.ps1') } *>&1 | Add-Content -LiteralPath $launchLog -Encoding utf8
-    } catch {
-        ('Display health check unavailable: '+$_.Exception.Message) | Add-Content -LiteralPath $launchLog -Encoding utf8
-    }
-    $stageExit = Invoke-DesktopStage Run
-    # Linux can outlive its Windows launcher. Never treat this as remote mode.
-    if ($stageExit -eq 73) {
-        if (-not (Resolve-TrialSession)) { exit 0 }
+    $windowShown = $wslRestarted = $false
+    do {
+        $startAgain = $false
+        # A transient IP-check timeout closes the existing guard. Retry through the
+        # normal launcher, preserving the pinned-exit and isolation checks.
+        for($attempt=1;$attempt -le 3;$attempt++){
+            ('Network initialization attempt '+$attempt) | Add-Content -LiteralPath $launchLog -Encoding utf8
+            $stageExit = Invoke-DesktopStage Init
+            if($stageExit -eq 0){break}
+            if($attempt -lt 3){Start-Sleep -Seconds 2}
+        }
+        if($stageExit -ne 0){
+            $reason = Get-StageReason $stageErrors
+            if (!$reason) { $reason = '没有读到原因，请看下面的记录。' }
+            throw "联网检查没有通过，所以没有打开桌面。`n`n$reason"
+        }
+        # Read-only check: log degraded graphics without blocking a hidden launcher.
+        try {
+            & { $ErrorActionPreference = 'Continue'; & (Join-Path $PSScriptRoot 'Check-WSLg-Display.ps1') } *>&1 | Add-Content -LiteralPath $launchLog -Encoding utf8
+        } catch {
+            ('Display health check unavailable: '+$_.Exception.Message) | Add-Content -LiteralPath $launchLog -Encoding utf8
+        }
         $stageExit = Invoke-DesktopStage Run
-    }
+        # Linux can outlive its Windows launcher. Never treat this as remote mode.
+        if ($stageExit -eq 73) {
+            if (-not (Resolve-TrialSession)) { exit 0 }
+            $stageExit = Invoke-DesktopStage Run
+        }
+    } while ($startAgain)
     if($stageExit -ne 0){
-        $details=(Get-Content -LiteralPath $launchLog -Tail 12 -ErrorAction SilentlyContinue)-join [Environment]::NewLine
-        if ($stageExit -eq 74) { $failureTitle = 'Xfce 桌面运行中意外退出' }
-        throw ($failureTitle+'。日志：'+$launchLog+[Environment]::NewLine+$details)
+        # "Stop all" and "wsl --shutdown" close the desktop too. That is no failure.
+        if ($windowShown -and (Test-TrialStopped)) {
+            'Claude-WSL was stopped while the desktop was open.' | Add-Content -LiteralPath $launchLog -Encoding utf8
+            exit 0
+        }
+        if ($stageExit -in 74, 77) { $failureTitle = 'Xfce 桌面运行中意外退出' }
+        $reason = Get-TrialFailure $stageExit
+        if (!$reason) { $reason = (Get-Content -LiteralPath $launchLog -Tail 12 -ErrorAction SilentlyContinue)-join [Environment]::NewLine }
+        throw $reason
     }
 } catch {
     $failureMessage=$_.Exception.Message
     $failureMessage | Add-Content -LiteralPath $launchLog -Encoding utf8 -ErrorAction SilentlyContinue
     $failureMessage | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'trial-desktop-error.txt') -Encoding utf8
     try {
-        Add-Type -AssemblyName System.Windows.Forms
-        [System.Windows.Forms.MessageBox]::Show(
-            "$failureTitle。详细错误已保存到：`n$launchLog`n`n$failureMessage",
-            "Claude-WSL $failureTitle",
-            [System.Windows.Forms.MessageBoxButtons]::OK,
-            [System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null
+        $null = Show-TrialMessage "$failureMessage`n`n详细记录：$launchLog" "Claude-WSL $failureTitle" 'OK' 'Error'
     } catch {
         # Keep the original failure and log even if a dialog cannot be shown.
     }

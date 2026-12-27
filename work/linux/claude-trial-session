@@ -22,13 +22,25 @@ remove_legacy_input_ui() {
     rm -- "$shortcut"
 }
 remove_legacy_input_ui || echo 'Skipped legacy input UI cleanup.' >&2
+# Without a window manager or panel the desktop is visible but nothing in it can be
+# opened, so start them again after a crash. An ordinary exit is the user's choice.
+keep() {
+    local code tries
+    for tries in 1 2 3 4; do
+        code=0
+        "$@" || code=$?
+        [[ $code != 0 ]] || return 0
+        echo "$1 stopped with code $code (attempt $tries)" >&2
+        sleep 1
+    done
+}
 /usr/local/libexec/claude-trial-geometry-sync >>"$XDG_RUNTIME_DIR/geometry-sync.log" 2>&1 &
-xfsettingsd --no-daemon &
-xfwm4 --compositor=off &
+keep xfsettingsd --no-daemon &
+keep xfwm4 --compositor=off &
 sleep 0.6
-xfce4-panel --disable-wm-check &
+keep xfce4-panel --disable-wm-check &
 env XDG_CONFIG_HOME="$HOME/.config" fcitx5 --disable=wayland,cloudpinyin --verbose=default=2 &
-xfdesktop --disable-wm-check &
+keep xfdesktop --disable-wm-check &
 if [[ "${CLAUDE_XFCE_TRIAL:-}" != 1 ]]; then
     sleep 1
     thunar "$HOME/Downloads" &

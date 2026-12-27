@@ -154,6 +154,15 @@ case "$action" in
                     install -d -m 0555 /mnt/wslg/distro/tmp /mnt/wslg/distro/tmp/codex-daemon-1000
                     mount -o remount,ro,nosuid,nodev,noexec /mnt/wslg/distro
                 fi
+                # Cleaning /tmp, or a boot that mounts it late, removes the socket of the display.
+                x11=/tmp/.X11-unix
+                if [[ -S /mnt/wslg/.X11-unix/X0 && ! -S "$x11/X0" ]]; then
+                    [[ -e "$x11" || -L "$x11" ]] || mkdir -m 1777 "$x11"
+                    if [[ -d "$x11" && ! -L "$x11" && -O "$x11" ]]; then
+                        mount --bind /mnt/wslg/.X11-unix "$x11"
+                        mount -o remount,bind,ro "$x11"
+                    fi
+                fi
                 cd /home/claude/projects
                 exec setpriv --reuid=claude --regid=claude --init-groups \
                     --no-new-privs --bounding-set=-all --inh-caps=-all --ambient-caps=-all \
