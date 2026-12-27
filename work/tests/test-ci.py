@@ -22,6 +22,8 @@ def jobs(tests):
 class TestCI(unittest.TestCase):
     def test_paths(self):
         self.assertEqual(select(["README.md", "panel/index.html"]), light)
+        self.assertEqual(select(["README.md", "panel/updates.json"]), light)
+        self.assertEqual(select(["panel/server.cjs", "panel/updates.json"]), select(["panel/server.cjs"]))
         self.assertEqual(select(["outputs/Window.cs"]), dict(light, windows=True))
         self.assertEqual(select(["panel/server.cjs"])["wsl"], ["new"])
         self.assertTrue(select(["work/linux/claude-files"])["guest"])

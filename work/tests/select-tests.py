@@ -4,7 +4,7 @@ import json, os, re, subprocess, sys
 
 ALL = ["new", "update", "replace", "components", "maintain", "reinstall", "uninstall", "resume"]
 # Text and the page of the panel, which the linux job covers.
-LIGHT = r"\.md$|LICENSE$|^\.gitignore$|^panel/index\.html$"
+LIGHT = r"\.md$|LICENSE$|^\.gitignore$|^panel/(index\.html|updates\.json)$"
 NETWORK = r"^runtime/|^panel/config\.cjs$|^outputs/(Download|Forward-Port|.*Isolated-SSH)|^work/linux/.*(proxy|network|egress|nft)"
 INSTALL = r"^outputs/(Setup|Update-Project|program-files)|^work/rebuild/guest/|^work/linux/(bootstrap|install-|update-)"
 CORE = r"^\.github/|^work/tests/(select-tests\.py|test-ci\.py|Test-Windows\.ps1|panel-live\.cjs)$"

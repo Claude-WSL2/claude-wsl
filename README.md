@@ -89,6 +89,8 @@
 
 ## 更新
 
+已安装 Claude-WSL 的用户更新程序后，首次打开面板会看到新公告。点“查看更新详情”可展开说明、回看往期公告。关闭后，本机记住已读内容，同一天有新公告也会再次提示。随时可以点面板上方的“更新公告”离线查看，首次安装前也能看。
+
 1. **更新程序。** 面板打开时会自动检查版本，也可以点“检查更新”。点“更新程序”后，面板会替换 Windows 程序文件并刷新，保留代理设置和正在运行的 Claude。用 Git 克隆的用户请在仓库里运行 `git pull`，再双击 `Claude-WSL.cmd`。
 2. **更新 Linux 环境。** 面板提示时再执行。这会关闭 Claude-WSL 里的程序，请先保存工作。需要添加组件时，在“安装内容”中勾选后点“更新”。
 3. **更新应用和系统补丁。** 在“维护”页更新 Ubuntu 安全补丁、Node.js、Firefox 和 Claude Desktop，在“查看详细记录”中对比版本。Claude Code 会自行更新。
@@ -272,6 +274,10 @@ Claude Code / Claude Desktop / Firefox → 出口守卫 → 可选的中转节�
 默认时区为 UTC。要修改，在 `maintenance` 里运行 `echo Asia/Tokyo > /etc/claude-workspace/timezone`，新开的窗口生效。
 
 ## 开发与测试
+
+每次合入 `main`，面板都会识别出新版本。每个 PR 都要在 [panel/updates.json](panel/updates.json) 数组开头新增一期公告，保留原有记录。若其他 PR 先合入，同步主线后把本次公告放在最前。CI 会核对新增文案和历史记录。
+
+每期用 `date`（YYYY-MM-DD）记录日期，`items` 至少写一项。用 `title` 和 `summary` 告诉用户改了什么，在 `detail` 写明用法、限制或是否需要更新 Linux 环境。`icon` 可选 `files`、`desktop`、`weather`、`network` 或 `news`，试用功能加上 `"trial": true`。
 
 <details>
 <summary>仓库目录</summary>
