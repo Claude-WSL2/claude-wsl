@@ -1332,13 +1332,13 @@ async function openIssue(automatic = false) {
         $('main').hidden || $('main').dataset.page !== 'home' || document.querySelector('dialog[open]'))) return;
     const dialog = $('bulletin');
     if (dialog.open) return;
-    const [current, ...past] = notes.editions;
+    // A PR written earlier can land after a newer one. Show its announcement on first open.
+    const past = notes.editions.slice();
+    const [current] = past.splice(automatic ? notes.firstUnread : 0, 1);
     $('issueDate').dateTime = current.date;
     $('issueDate').textContent = current.date.replaceAll('-', '.');
     $('issueNotes').replaceChildren(...current.items.map(noteRow));
     $('archive').hidden = !past.length;
-    // Backfilled notes can predate an existing entry. Keep publication order within each day.
-    past.sort((a, b) => b.date.localeCompare(a.date));
     $('pastNotes').replaceChildren(...past.map(pastIssue));
     expandIssue(false);
     dialog.onclose = () => {
