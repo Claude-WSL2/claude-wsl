@@ -3,10 +3,21 @@
     "date": "2026-12-27",
     "items": [
       {
-        "icon": "desktop",
-        "title": "从 Windows 桌面和开始菜单直接启动应用",
-        "summary": "为 Claude Desktop、Claude Code、Firefox 等应用分别创建快捷方式，不用先打开控制面板。",
-        "detail": "更新 Windows 程序即可，无需更新 Linux 环境。在「安装内容」页打开「管理 Windows 快捷方式」，勾选应用和位置后点「应用更改」。为兼容不同语言的 Windows，文件管理器、Linux 终端和 Xfce 桌面快捷方式分别使用 File Manager、Linux Terminal 和 Xfce Desktop 名称。取消勾选可移除入口。手动删除的快捷方式不会在更新时补回。"
+        "icon": "weather",
+        "title": "企鹅挥手时会眨单眼了",
+        "summary": "橙色脸上的两只黑眼睛会左右看、眨眼和弯起来笑，帽子上的白点和黄嘴保持原样。",
+        "detail": "打开「状态」页就能看到企鹅挥手。待机、走路、打字、跳跃和打盹时的表情也同步调整了，打字时电脑不会挡住眼睛。只需更新 Windows 程序，无需更新 Linux 环境。"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-27",
+    "items": [
+      {
+        "icon": "weather",
+        "title": "更新程序时，企鹅也会敲键盘了",
+        "summary": "点「更新程序」后企鹅立即开始敲键盘，新版面板打开后会跳起来庆祝一次。",
+        "detail": "切到其他页面或把面板最小化时，挥翅和庆祝动作会暂停，回到「状态」页后接着播放。开启系统的减弱动态效果后，企鹅仍保持静止。只需更新 Windows 程序，无需更新 Linux 环境。"
       }
     ]
   },

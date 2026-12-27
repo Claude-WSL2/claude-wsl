@@ -281,7 +281,7 @@ try {
         & (Join-Path $copy 'outputs/Setup.ps1') -RemoveOld $aliasPath -Yes
         Confirm-That ($LASTEXITCODE -eq 1 -and (Test-Path -LiteralPath (Join-Path $older 'Claude-WSL.cmd'))) 'a junction is refused'
         [IO.Directory]::Delete($aliasPath, $false)
-        $personalFiles = 'mine.txt','README.md','work/mine.txt','outputs/mine.txt','panel/mine.txt','runtime/mine.txt','runtime/proxy/mine.txt'
+        $personalFiles = 'mine.txt','README.md','work/mine.txt','outputs/mine.txt','panel/mine.txt','panel/updates/2025-01-01-000000-mine.json','runtime/mine.txt','runtime/proxy/mine.txt'
         foreach ($relative in $personalFiles) { [IO.File]::WriteAllText((Join-Path $older $relative), 'mine') }
         & (Join-Path $copy 'outputs/Setup.ps1') -RemoveOld $older -Yes
         Confirm-That ($LASTEXITCODE -eq 0 -and !(Test-Path -LiteralPath (Join-Path $older 'Claude-WSL.cmd')) -and !(Test-Path -LiteralPath (Join-Path $older 'runtime/proxy/exit.json'))) 'only the old program and proxy settings are removed'
@@ -312,7 +312,7 @@ try {
         Step 'uninstall the old version with its distribution'
         $fresh = Join-Path $scratch 'fresh folder'
         $null = New-Item -ItemType Directory -Path (Join-Path $fresh 'runtime')
-        foreach ($item in 'outputs', 'work', 'Claude-WSL.cmd') { Copy-Item -LiteralPath (Join-Path $root $item) -Destination $fresh -Recurse }
+        foreach ($item in 'outputs', 'panel', 'work', 'Claude-WSL.cmd') { Copy-Item -LiteralPath (Join-Path $root $item) -Destination $fresh -Recurse }
         $sentinel = Join-Path $fresh 'runtime/proxy/mine.txt'
         $null = New-Item -ItemType File -Path $sentinel -Force
         $found = (& (Join-Path $fresh 'outputs/Setup.ps1') -CheckOnly -Json | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object Name -eq '旧版文件夹').Detail
