@@ -56,51 +56,14 @@ function Set-NatMode {
     [IO.File]::WriteAllText($file, $text, (New-Object Text.UTF8Encoding($false)))
     & $wsl --shutdown
 }
-function Set-PanelShortcut([switch]$Refresh) {
-    $link = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Claude-WSL.lnk'
-    if ($Refresh -and !(Test-Path -LiteralPath $link -PathType Leaf)) { return }
-    $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
-    $target = Join-Path $root 'Claude-WSL.cmd'
-    $source = Join-Path $root 'panel\logo.ico'
-    $folder = Join-Path $root 'runtime\window'
-    if ($Refresh) {
-        # Leave other installations and user-selected icons alone.
-        if ($shortcut.TargetPath -ne $target) { return }
-        $current = $shortcut.IconLocation
-        if ($current -ne "$wsl,0" -and $current -ne "$source,0" -and
-            $current -notmatch ('^' + [regex]::Escape($folder) + '\\logo-[0-9a-f]{16}\.ico,0$')) { return }
-    } else {
-        $shortcut.TargetPath = $target
-        $shortcut.WorkingDirectory = $root
-        $shortcut.WindowStyle = 7
-    }
-    # Setup can redirect an old shortcut before the new panel has been copied.
-    if (!(Test-Path -LiteralPath $source -PathType Leaf)) {
-        if (!$Refresh) {
-            $shortcut.IconLocation = "$wsl,0"
-            $shortcut.Save()
-        }
-        return
-    }
-    # Explorer can keep the old pixels indefinitely when only the file contents change.
-    $hash = (Get-FileHash -LiteralPath $source).Hash
-    $icon = Join-Path $folder ("logo-" + $hash.Substring(0, 16) + ".ico")
-    if (!(Test-Path -LiteralPath $icon -PathType Leaf) -or (Get-FileHash -LiteralPath $icon).Hash -ne $hash) {
-        $null = [IO.Directory]::CreateDirectory($folder)
-        Copy-Item -LiteralPath $source -Destination $icon -Force
-    }
-    if ($Refresh -and $current -eq "$icon,0") { return }
-    $shortcut.IconLocation = "$icon,0"
-    $shortcut.Save()
-}
 try {
     switch ($Task) {
         'node' { Install-Node }
         'webview2' { Install-WebView }
         'wsl' { Install-Wsl }
         'nat' { Set-NatMode }
-        'shortcut' { Set-PanelShortcut }
-        'refresh-icon' { Set-PanelShortcut -Refresh }
+        'shortcut' { & (Join-Path $PSScriptRoot 'Shortcuts.ps1') apply -Changes 'add.desktop.panel' }
+        'refresh-icon' { & (Join-Path $PSScriptRoot 'Shortcuts.ps1') refresh }
     }
 } catch {
     [Console]::Error.WriteLine($_.Exception.Message)

@@ -353,7 +353,7 @@ function Uninstall-Everything([switch]$KeepSettings) {
         foreach ($item in $proxyDirectory, $record, (Join-Path $root 'runtime/guest-version'), $downloads) {
             if (Test-Path -LiteralPath $item) { Remove-Item -LiteralPath $item -Recurse -Force }
         }
-        if ((Get-ShortcutTarget) -eq (Join-Path $root 'Claude-WSL.cmd')) { Remove-Item -LiteralPath (Get-ShortcutPath) }
+        & (Join-Path $PSScriptRoot 'Shortcuts.ps1') remove
     }
     if (Get-NetFirewallRule -Name $firewallRule -ErrorAction SilentlyContinue) {
         Write-Phase '删除防火墙规则'
@@ -460,8 +460,7 @@ function Remove-OldFolder([string]$Folder, $Plan) {
         }
     }
     if (Test-Path -LiteralPath $Folder) { Write-Host "旧版中还有其他文件，已保留在 $Folder。" }
-    # The icon on the desktop now opens this version.
-    if ((Get-ShortcutTarget) -eq (Join-Path $Folder 'Claude-WSL.cmd')) { & (Join-Path $PSScriptRoot 'Assist.ps1') shortcut }
+    & (Join-Path $PSScriptRoot 'Shortcuts.ps1') redirect -Previous $Folder
 }
 function Test-GateOpen {
     $status = & $wsl -d $name -u root --exec /usr/local/sbin/claude-egress-guard status
