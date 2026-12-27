@@ -21,13 +21,33 @@ function readVersion(root) {
 }
 // The archive date can repeat, and Git checkouts have no version.txt substitution.
 // Keep the same snapshot until the updater restarts this process.
+const noteFile = /^\d{4}-\d\d-\d\d-(?:[01]\d|2[0-3])[0-5]\d[0-5]\d-[a-z0-9]+(?:-[a-z0-9]+)*\.json$/;
 function readNotes(root) {
-  try {
-    const editions = JSON.parse(fs.readFileSync(path.join(root, 'panel/updates.json'), 'utf8'));
-    if (!Array.isArray(editions) || !editions[0]?.items?.length) return null;
-    const id = createHash('sha256').update(JSON.stringify(editions[0])).digest('hex');
-    return { id, editions };
-  } catch { return null; } // A damaged announcement must not block the panel.
+  const dir = path.join(root, 'panel/updates');
+  const editions = [];
+  function load(file) {
+    try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
+    catch { return null; } // A damaged announcement must not hide the others.
+  }
+  function add(entry) {
+    if (/^\d{4}-\d\d-\d\d$/.test(entry?.date) && Array.isArray(entry.items) && entry.items.length &&
+        entry.items.every(item => item && ['title', 'summary', 'detail', 'icon'].every(k => typeof item[k] === 'string')))
+      editions.push(entry);
+  }
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch {} // Older installations only have the archive.
+  for (const name of names.filter(n => noteFile.test(n)).sort().reverse()) {
+    const entry = load(path.join(dir, name));
+    if (entry?.date === name.slice(0, 10)) add(entry);
+  }
+  const archive = load(path.join(root, 'panel/updates.json'));
+  if (Array.isArray(archive)) archive.forEach(add);
+  if (!editions.length) return null;
+  // Stable sort preserves filename order and the original order of same-day archive entries.
+  editions.sort((a, b) => b.date.localeCompare(a.date));
+  const keys = editions.map(entry => createHash('sha256').update(JSON.stringify(entry)).digest('hex'));
+  const id = createHash('sha256').update(keys.join('\n')).digest('hex');
+  return { id, editions, keys };
 }
 // Identifies the Linux files, so that the page can tell when the distribution has older ones.
 function guestDigest(root) {
@@ -83,7 +103,9 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
     if (!notes) return null;
     let read;
     try { read = fs.readFileSync(receipt, 'utf8'); } catch {}
-    return { ...notes, unread: read !== notes.id };
+    const seen = new Set(read?.split('\n'));
+    const firstUnread = notes.keys.findIndex(key => !seen.has(key));
+    return { id: notes.id, editions: notes.editions, unread: firstUnread >= 0, firstUnread };
   }
   // Phases of Setup.ps1 that begin once the Linux files are in place.
   const DEPLOYED = ['核验固定 IP', '安装应用'];
@@ -284,7 +306,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
   const actions = {
     'updates-read': input => {
       if (!notes || input?.id !== notes.id) throw new config.InputError('更新公告已变化，请重新打开。');
-      fs.writeFileSync(receipt, notes.id);
+      fs.writeFileSync(receipt, notes.keys.join('\n'));
       return { ok: true };
     },
     validate: async input => { requireBinary(); config.stage(root, input, false, choose(input)); return { ok: true }; },
@@ -623,5 +645,5 @@ async function main() {
   system.openBrowser(url);
 }
 
-module.exports = { createPanel, listen };
+module.exports = { createPanel, listen, noteFile };
 if (require.main === module) main().catch(e => { console.error(e.message); process.exitCode = 1; });

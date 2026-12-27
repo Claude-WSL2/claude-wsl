@@ -404,6 +404,14 @@ function Get-RemovalPlan([string]$Folder) {
     $private = 'applied-config.json','approved-exit.pin','binding.json','cache.db','config.yaml','exit.json',
         'launcher.lock','mihomo.exe','stderr.log','stdout.log','subscription.json','upstreams.json','node.json'
     $names = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'program-files.list') -Encoding UTF8)
+    # The running copy supplies the append-only announcement filenames.
+    $notes = Join-Path $root 'panel\updates'
+    if (Test-Path -LiteralPath $notes -PathType Container) {
+        Assert-PlainPath $notes
+        $names += @(Get-ChildItem -LiteralPath $notes -File | Where-Object {
+            $_.Name -cmatch '^\d{4}-\d\d-\d\d-\d{6}-[a-z0-9]+(-[a-z0-9]+)*\.json$'
+        } | ForEach-Object { 'panel/updates/' + $_.Name })
+    }
     $names += 'Start-Claude-WSL.cmd','runtime/components.json','runtime/guest-version','runtime/old-folders.json','runtime/panel-jobs.json','runtime/update-notes-read'
     $names += 'Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll' | ForEach-Object { "runtime/window/$_" }
     $window = Join-Path $Folder 'runtime\window'
