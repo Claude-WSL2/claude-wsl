@@ -68,6 +68,14 @@ async function main() {
   const exit = readPrivate('exit.json');
   // One node of the subscription can be the fixed exit itself. The guard still pins its address.
   const exitNode = exit?.type === 'subscription' ? exit.node : null;
+  if (subscription?.latencyGroup !== undefined) {
+    const name = subscription.latencyGroup;
+    if (exitNode !== null || !name || clash.latencyTarget(parsed.groups, subscription.node) !== name)
+      throw new Error('自动选线仅适用于单独配置固定出口的顺序切换组。');
+    const group = parsed.groups.get(name);
+    group.type = 'url-test';
+    group.options = { ...group.options, interval: 10, tolerance: 300 };
+  }
   if (exitNode !== null && (!subscription || typeof exitNode !== 'string' || !exitNode))
     throw new Error('Invalid exit configuration; refusing to use the approved exit.');
   const pinnedExit = exitNode ? null : fs.readFileSync(path.join(privateDir, 'approved-exit.pin'), 'utf8').trim();
