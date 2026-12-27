@@ -60,6 +60,44 @@ async function fixture(t, overrides = {}, prepare = () => {}) {
   return { dir, calls, jobs, request, json };
 }
 
+test('shortcut changes are limited to known apps and locations, never arbitrary launch commands', async t => {
+  const writes = [];
+  const f = await fixture(t, {
+    shortcuts: async (_, changes) => {
+      if (changes) writes.push(changes);
+      return { ...ok, out: '{"desktop.code":true,"menu.shell":null}' };
+    },
+  });
+  const request = changes => f.request('/api/shortcuts', { changes });
+  assert.deepEqual((await f.request('/api/shortcuts')).json(), { 'desktop.code': true, 'menu.shell': null });
+  for (const bad of [[], [1], ['add.desktop.code --help'], ['add.desktop.code,add.menu.shell'], ['add.desktop.maintenance'],
+    ['add.desktop.code', 'drop.desktop.code'], ['add.unknown.panel'], ['drop.menu.unknown'], 'add.menu.code']) {
+    assert.equal((await request(bad)).status, 400);
+  }
+  for (const missing of ['desktop', 'browser', 'files', 'trial']) {
+    assert.equal((await request(['add.menu.' + missing])).json().ok, false);
+  }
+  const allowed = ['add.menu.shell', 'add.desktop.code', 'drop.desktop.files'];
+  assert.equal((await request(allowed)).json().ok, true);
+  assert.deepEqual(writes, [allowed]);
+});
+
+test('shortcuts use the saved component list without starting a stopped guest', async t => {
+  const writes = [];
+  const f = await fixture(t, {
+    distro: async () => 'stopped',
+    guestState: async () => { throw new Error('Unexpected guest start'); },
+    shortcuts: async (_, edits) => { writes.push(edits); return ok; },
+  });
+  const save = changes => f.request('/api/shortcuts', { changes });
+  assert.equal((await save(['add.desktop.panel'])).json().ok, true);
+  assert.equal((await save(['add.desktop.code'])).json().ok, false);
+  fs.writeFileSync(path.join(f.dir, '../components.json'), '["core","gui","desktop"]');
+  const edits = ['add.menu.trial', 'add.desktop.desktop', 'add.menu.browser', 'add.menu.files'];
+  assert.equal((await save(edits)).json().ok, true);
+  assert.deepEqual(writes, [['add.desktop.panel'], edits]);
+});
+
 test('apply closes the gate before changing anything and reopens last', async t => {
   const f = await fixture(t);
   fs.writeFileSync(path.join(f.dir, 'node.json'), '{"name":"old","type":"socks5","server":"198.51.100.9","port":1}');
@@ -856,6 +894,70 @@ test('the page has every element that its script looks up', () => {
   assert.deepEqual([...new Set(missing)], []);
   // The policy of the server blocks inline styles and handlers.
   assert.doesNotMatch(html, /<[^>]+\s(?:style|on[a-z]+)="/);
+});
+
+test('navigation switches immediately, restores each scroll position and still refreshes proxy data', () => {
+  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
+  const pages = ['home', 'proxy', 'parts', 'care'].map(value => ({
+    value, hasAttribute() { return this.current; }, setAttribute() { this.current = true; },
+    removeAttribute() { this.current = false; }, focus() { focused = this.value; },
+  }));
+  let focused, loads = 0, routes = 0;
+  const tabs = { querySelectorAll: () => pages, querySelector: () => null };
+  const main = { dataset: { page: 'home' }, scrollTop: 0 };
+  const source = html.slice(html.indexOf('const reduceMotion ='), html.indexOf("$('begin').onclick"));
+  require('node:vm').runInNewContext(source, {
+    $: id => id === 'main' ? main : { querySelector: () => tabs, getAnimations: () => [] },
+    document: {}, window: { addEventListener() {} }, matchMedia: () => ({ matches: true, addEventListener() {} }),
+    performance, needNodes() { loads++; }, refreshRoute() { routes++; },
+  });
+  const press = key => tabs.onkeydown({ key, target: pages.find(b => b.current), preventDefault() {} });
+  main.scrollTop = 141;
+  press('ArrowRight');
+  assert.equal(main.dataset.page, 'proxy');
+  assert.equal(focused, 'proxy');
+  assert.equal(main.scrollTop, 0);
+  main.scrollTop = 280;
+  press('End');
+  assert.equal(main.dataset.page, 'care');
+  press('ArrowRight');
+  assert.equal(main.scrollTop, 141);
+  pages[1].onclick();
+  assert.equal(main.scrollTop, 280);
+  assert.equal(loads, 2);
+  assert.equal(routes, 2);
+  press('Home');
+  assert.deepEqual(pages.filter(b => b.current).map(b => b.value), ['home']);
+});
+
+test('one undo restores the whole dependency change and leaves unrelated or installed components alone', () => {
+  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
+  const components = Object.entries(JSON.parse(fs.readFileSync(path.join(project, 'work/rebuild/guest/components.json'))))
+    .map(([name, component]) => ({ name, ...component }));
+  const boxes = Object.fromEntries(components.map(({ name }) => [name, { value: name, checked: false }]));
+  boxes.core.checked = boxes.core.disabled = true;
+  boxes.ssh.checked = true;
+  const parts = { querySelector: selector => boxes[selector.slice(7, -1)] };
+  const source = html.slice(html.indexOf('const box = name =>'), html.indexOf('const chosen ='));
+  const context = { $: () => parts, env: { components }, busy: false, last: null,
+    document: { addEventListener() {} }, reduceMotion: { matches: true } };
+  require('node:vm').runInNewContext(source, context);
+  const toggle = input => { input.checked = !input.checked; context.changePart(input); };
+  const press = key => parts.onkeydown({ key, ctrlKey: true, preventDefault() {} });
+  const selected = () => ['core', 'gui', 'desktop', 'apps', 'ssh'].filter(name => boxes[name].checked);
+  toggle(boxes.apps);
+  assert.deepEqual(selected(), ['core', 'gui', 'desktop', 'apps', 'ssh']);
+  toggle(boxes.gui);
+  assert.deepEqual(selected(), ['core', 'ssh']);
+  press('z');
+  assert.deepEqual(selected(), ['core', 'gui', 'desktop', 'apps', 'ssh']);
+  press('y');
+  assert.deepEqual(selected(), ['core', 'ssh']);
+  press('z');
+  press('z');
+  toggle(boxes.desktop);
+  press('y');
+  assert.deepEqual(selected(), ['core', 'gui', 'desktop', 'ssh']);
 });
 
 function penguinFixture(storage = new Map()) {

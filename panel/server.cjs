@@ -507,7 +507,23 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       if (!title) throw new config.InputError('请求格式不正确。');
       return runJob(title, step => step(title, () => system.assist(root, what)));
     },
-    shortcut: () => runJob('创建桌面快捷方式', step => step('创建桌面快捷方式', () => system.assist(root, 'shortcut'))),
+    shortcuts: input => {
+      const changes = input?.changes;
+      const valid = /^(add|drop)\.(desktop|menu)\.(panel|code|desktop|browser|files|shell|trial)$/;
+      if (!Array.isArray(changes) || !changes.length || changes.length > 14 ||
+          changes.some(c => typeof c !== 'string' || !valid.test(c)) ||
+          new Set(changes.map(c => c.split('.').slice(1).join('.'))).size !== changes.length)
+        throw new config.InputError('快捷方式选项无效。');
+      return runJob('应用快捷方式', async step => {
+        const parts = { code: 'core', shell: 'core', desktop: 'gui', browser: 'gui', files: 'gui', trial: 'desktop' };
+        const needs = changes.filter(c => c.startsWith('add.')).map(c => parts[c.split('.')[2]]).filter(Boolean);
+        if (needs.length) {
+          const { installed } = await installation(await settledDistro());
+          if (needs.some(part => !installed?.includes(part))) throw new Error('应用未安装或安装记录已变化，请刷新后重试。');
+        }
+        await step('更新桌面和开始菜单', () => system.shortcuts(root, changes));
+      });
+    },
     apps: () => follow('安装应用', VERIFY, onText => system.installApps(root, onText)),
     'update-apps': () => follow('更新应用和系统补丁', VERIFY, onText => system.updateApps(root, onText)),
     start: () => { requireBinary(); return runJob('恢复网络', start); },
@@ -572,6 +588,11 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       const name = req.url.slice(5);
       if (req.method === 'GET' && (name === 'status' || name === 'status?fresh')) return send(200, await status(name !== 'status'));
       if (req.method === 'GET' && name === 'environment') return send(200, await environment());
+      if (req.method === 'GET' && name === 'shortcuts') {
+        const result = await system.shortcuts(root);
+        if (result.code !== 0) return send(502, { error: tail(result) });
+        return send(200, JSON.parse(result.out));
+      }
       if (req.method === 'GET' && name === 'xfce') return send(200, await xfceStatus(await system.distro()));
       if (req.method === 'GET' && name === 'update') return send(200, await checkUpdate(false));
       if (req.method === 'GET' && name === 'updates') return send(200, announcements());
