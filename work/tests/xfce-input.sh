@@ -54,7 +54,7 @@ check_startup() (
     export XDG_RUNTIME_DIR="$tmp" CLAUDE_XFCE_TRIAL=$1
     sleep() { :; }
     thunar() { printf '%s\n' "$1" >>"$tmp/directories"; }
-    source <(sed -n '/^xfdesktop --disable-wm-check /,$p' "$session" | tail -n +2 | sed '/^    \/usr\/bin\/python3 - /,/^PY$/c\    :')
+    source <(sed -n '/^keep xfdesktop --disable-wm-check /,$p' "$session" | tail -n +2 | sed '/^    \/usr\/bin\/python3 - /,/^PY$/c\    :')
 )
 check_startup 1
 [[ ! -e "$tmp/directories" ]]

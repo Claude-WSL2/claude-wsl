@@ -594,6 +594,36 @@ $readTails = {
     }
 }
 
+# The Xfce desktop is a window of WSLg. Its Windows half is a remote desktop client.
+$readDesktop = {
+    $clients = @(Get-Process -Name msrdc, mstsc, wslg -ErrorAction SilentlyContinue)
+    "显示 Linux 窗口的程序：$($clients.Count) 个"
+    $own = (Get-Process -Id $PID).SessionId
+    foreach ($client in $clients) {
+        $title = [string]$client.MainWindowTitle
+        "  $($client.ProcessName)，会话 $($client.SessionId)$(if ($client.SessionId -ne $own) { '（不是当前登录的会话）' })，已运行 $(try { [int]([DateTime]::Now - $client.StartTime).TotalMinutes } catch { '?' }) 分钟，有响应：$(YesNo $client.Responding)，Xfce 窗口：$(YesNo ($title -match '^(\[WARN:COPY MODE\] )?Claude-WSL Desktop'))"
+        if ($client.SessionId -ne $own) { @{DisplayElsewhere=$true} }
+    }
+    Item '显示器' {
+        Add-Type -AssemblyName System.Windows.Forms
+        foreach ($screen in [Windows.Forms.Screen]::AllScreens) { "$($screen.Bounds.Width)x$($screen.Bounds.Height) 位于 $($screen.Bounds.X),$($screen.Bounds.Y)" }
+    }
+    $file = if ($env:USERPROFILE) { Join-Path $env:USERPROFILE '.wslgconfig' }
+    if ($file -and (Test-Path -LiteralPath $file)) { ".wslgconfig：$(@([regex]::Matches([IO.File]::ReadAllText($file), '(?im)^\s*(WSLG?_\w+)\s*=\s*(\w+)') | ForEach-Object { $_.Value.Trim() }) -join '，')" }
+    if (!$Values.Root) { return }
+    $folder = Join-Path $Values.Root 'outputs'
+    # The launcher writes one of these for every start.
+    $logs = @(Get-ChildItem -LiteralPath $folder -Filter 'trial-desktop-launch-*.log' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 3) +
+        @(Get-ChildItem -LiteralPath $folder -Filter 'clipboard-bridge-trial-*.log' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1)
+    if (!$logs) { 'Xfce 启动记录：没有' }
+    foreach ($log in $logs) {
+        $stream = [IO.File]::Open($log.FullName, 'Open', 'Read', 'ReadWrite,Delete')
+        try { $lines = @((New-Object IO.StreamReader($stream, [Text.Encoding]::UTF8)).ReadToEnd() -split '\r?\n' | Where-Object { $_.Trim() } | Select-Object -Last 30) } finally { $stream.Dispose() }
+        "$($log.Name)，写于 $($log.LastWriteTime.ToString('yyyy-MM-dd HH:mm'))："
+        $lines | ForEach-Object { "  $_" }
+    }
+}
+
 # Runs as root inside the distribution and only reads. The first line absorbs a byte order mark.
 $guestScript = @'
 :
@@ -637,6 +667,27 @@ for name in host-relay local-proxy dnscrypt; do
     pid=$(cat "/run/claude-workspace/$name.pid" 2>/dev/null)
     if [[ "$pid" =~ ^[0-9]+$ && -d "/proc/$pid" ]]; then say "process_$name" yes; else say "process_$name" no; fi
 done
+if command -v Xephyr >/dev/null || [[ -x /usr/local/bin/claude-trial-desktop ]]; then
+    missing=
+    for name in Xephyr xauth dbus-run-session xfwm4 xfce4-panel xfdesktop; do command -v $name >/dev/null || missing+=" $name"; done
+    say xfce_missing "${missing# }"
+    has wslg test -d /mnt/wslg
+    has x11_socket test -S /tmp/.X11-unix/X0
+    has x11_source test -S /mnt/wslg/.X11-unix/X0
+    # A connection alone proves nothing: a hanging display server accepts it too.
+    say x11_answer "$(limit 6 /usr/bin/python3 -I -c '
+import socket
+s = socket.socket(socket.AF_UNIX); s.settimeout(4)
+try:
+    s.connect("/tmp/.X11-unix/X0"); s.sendall(b"l\0\x0b\0" + bytes(8)); print("yes" if s.recv(1) else "no")
+except socket.timeout: print("silent")
+except OSError: print("no")' 2>/dev/null)"
+    # The programs of WSLg that ended and were started again since WSL runs.
+    say wslg_restarts "$(grep -acE '(weston|msrdc[^ ]*|mstsc[^ ]*) (exited with status|terminated)' /mnt/wslg/stderr.log 2>/dev/null)"
+    say wslg_mode "$(grep -ao 'use_gfxredir = [01]' /mnt/wslg/weston.log 2>/dev/null | tail -n 1)"
+    say xfce_state "$(head -c 40 /run/claude-workspace/input-method/trial-desktop/xfce-status 2>/dev/null)"
+    say xfce_server "$(pgrep -xc Xephyr)"
+fi
 echo @@guard
 if [[ -x /usr/local/sbin/claude-egress-guard && -d /run/claude-egress-guard ]]; then
     limit 10 /usr/local/sbin/claude-egress-guard status 2>&1 | tail -n 1
@@ -676,6 +727,12 @@ for name in egress-guard/monitor workspace/host-relay workspace/local-proxy work
     echo "@@log ${name#*/}"
     tail -n 25 "/run/claude-$name.log" 2>/dev/null
 done
+# Only lines about failures. The others can name windows and files.
+echo "@@log desktop"
+tail -n 400 /run/claude-workspace/input-method/trial-desktop/desktop.log 2>/dev/null | grep -aE 'exited unexpectedly|stopped with code|cannot open|fatal IO error|did not become ready' | tail -n 15
+echo "@@log wslg"
+tail -n 300 /mnt/wslg/stderr.log 2>/dev/null | grep -aE 'exited with status|terminated|Exception' | tail -n 10
+tail -n 400 /mnt/wslg/weston.log 2>/dev/null | grep -aE 'failed|[Ee]rror|disconnect|checkDescriptor' | grep -avE 'desktop file|\.desktop|title' | tail -n 15
 echo @@end
 }
 main </dev/null
@@ -714,6 +771,11 @@ function Format-Guest([string]$Text) {
     $lines.Add("  9. 安装应用：Claude Code $(("$(& $yes 'claude_code') $($f.claude_version)").Trim().Replace('.', $dot))，Claude Desktop $(& $yes 'claude_desktop')，Firefox $(& $yes 'firefox')")
     $lines.Add("网络：网关 $($f.gateway)，本机 $($f.address)")
     $lines.Add("守卫规则已加载：$(& $yes 'nft_table')，隔离网络 $(& $yes 'netns')，转发 $(& $yes 'process_host-relay')，本地代理 $(& $yes 'process_local-proxy')，DNS $(& $yes 'process_dnscrypt')")
+    if ($f.Contains('xfce_missing')) {
+        $shown = switch ($f.x11_answer) { 'yes' { '有响应' } 'silent' { '接受连接但没有响应' } default { '连不上' } }
+        $lines.Add("图形显示（WSLg）：$(& $yes 'wslg')，显示服务$shown，连接文件 $(& $yes 'x11_socket')，WSLg 自己的 $(& $yes 'x11_source')，中途重启 $([int]$f.wslg_restarts) 次$(if ($f.wslg_mode -match '0$') { '，处于较慢的 COPY MODE' })")
+        $lines.Add("Xfce：缺少的程序 $(if ($f.xfce_missing) { $f.xfce_missing } else { '没有' })，桌面窗口进程 $([int]$f.xfce_server) 个，状态 $(if ($f.xfce_state) { $f.xfce_state } else { '没有打开' })")
+    }
 
     $guard = New-Object Collections.Generic.List[string]
     $answer = @($sections['guard']) -join "`n"
@@ -742,7 +804,7 @@ function Format-Guest([string]$Text) {
         elseif ($line.Trim()) { $guard.Add("  $line") }
     }
     $logs = New-Object Collections.Generic.List[string]
-    $names = [ordered]@{'apt'='软件包安装的报错'; 'log monitor'='守卫日志'; 'log host-relay'='转发日志'; 'log local-proxy'='本地代理日志'; 'log dns'='DNS 日志'}
+    $names = [ordered]@{'apt'='软件包安装的报错'; 'log monitor'='守卫日志'; 'log host-relay'='转发日志'; 'log local-proxy'='本地代理日志'; 'log dns'='DNS 日志'; 'log desktop'='Xfce 桌面的报错'; 'log wslg'='图形显示（WSLg）的报错'}
     foreach ($key in $names.Keys) {
         $body = @(@($sections[$key]) | Where-Object { $_ -and $_.Trim() })
         $logs.Add("$($names[$key])：$(if (!$body) { '没有' })")
@@ -763,6 +825,7 @@ function Get-Findings {
     if ($null -ne $facts['FreeGB'] -and $facts['FreeGB'] -lt 10) { "系统盘只剩 $($facts['FreeGB']) GB。" }
     if ($facts['NetworkingMode'] -and $facts['NetworkingMode'] -ne 'nat') { "WSL 网络模式是 $($facts['NetworkingMode'])，这个项目需要 NAT。" }
     if ($facts['WslSilent']) { 'wsl.exe 没有在时限内响应，WSL 本身可能卡住了。' }
+    if ($facts['DisplayElsewhere']) { '显示 Linux 窗口的程序跑在另一个登录会话里，当前桌面看不到它的窗口。常见原因是 Docker Desktop 等后台服务先启动了 WSL。' }
     if ($facts['LeftoverDisk']) { '发行版没有登记，但安装目录里还有以前的文件。重新安装会装到旁边的新目录。' }
     if ($facts['RegistrationState'] -and $facts['RegistrationState'] -ne 1) { '发行版没有处于正常的已安装状态。' }
     if ($facts['StartFailed']) { '发行版启动失败，原因见“发行版”一节。' }
@@ -771,6 +834,14 @@ function Get-Findings {
         elseif ($g.guard -eq 'no' -or $g.installed_list -eq 'no') { 'Linux 环境没有部署完。' }
         if ($g.guard -eq 'yes' -and !$g.pin) { '守卫没有读到预期出口 IP，网络会一直断开。' }
         if ($g.dpkg_problems -match '^[1-9]') { '有软件包没有装完。' }
+        if ($g.Contains('xfce_missing')) {
+            if ($g.xfce_missing) { 'Xfce 桌面的软件包没有装全。' }
+            if ($g.wslg -eq 'no') { '这个 WSL 没有图形显示（WSLg），Linux 窗口都打不开。可能是 WSL 太旧，或 .wslconfig 里关掉了 guiApplications。' }
+            elseif ($g.x11_answer -eq 'silent') { '图形显示（WSLg）卡住了：能连接但没有响应。' }
+            elseif ($g.x11_answer -ne 'yes' -and $g.x11_source -eq 'yes') { 'Linux 里连接图形显示的文件不见了，但 WSLg 本身还在。' }
+            elseif ($g.x11_answer -ne 'yes') { '图形显示（WSLg）没有启动。' }
+            if ([int]$g.wslg_restarts -gt 0) { "图形显示（WSLg）的程序中途退出过 $($g.wslg_restarts) 次，每次都会关闭 Linux 窗口。" }
+        }
         if ($g.claude_code -eq 'no' -and $g.installed_list -eq 'yes') { 'Linux 环境已部署，但 Claude Code 没有装上。' }
     } elseif ($facts['Registered'] -and $facts['HostComponents'] -eq $false) { '发行版已登记，但没有安装完成的记录，第一次安装很可能没有走完。' }
     if ([Math]::Abs([int]$facts['ClockDrift']) -gt 60) { 'WSL 的时间和 Windows 差得太多，加密连接会失败。' }
@@ -857,6 +928,7 @@ function Invoke-Diagnosis {
     foreach ($alias in @(Invoke-Probe '网卡名称' 15 { Get-NetAdapter | ForEach-Object { $_.Name } })) { if ($alias -match $aliases) { $plain += $alias } else { Add-Known $redactor '自定义网卡名' $alias } }
     if ($projectRoot) {
         Add-Section '项目文件和安装记录' (@(Invoke-Probe '项目版本' 15 $readProject @{Root=$projectRoot}) + @(Invoke-Probe '安装记录' 15 $readFiles @{Root=$projectRoot; Plain=$plain}))
+        Add-Section 'Xfce 桌面' @(Invoke-Probe 'Xfce 桌面' 15 $readDesktop @{Root=$projectRoot}) -FreeText
         Add-Section '界面最近的操作' @(Invoke-Probe '界面最近的操作' 10 $readJobs @{Root=$projectRoot}) -FreeText
     }
     Write-Host '  Node.js'

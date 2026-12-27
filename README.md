@@ -157,6 +157,10 @@ Claude Desktop 使用 Electron 的 `--password-store=basic`，本机保存的登
 
 再次点“Xfce 桌面”会尝试恢复已有窗口。启动期间请稍候。如果窗口一直没有出现，再点一次，启动器会在找不到可用窗口时询问是否重启当前 Xfce 会话。默认保留会话。确认重启会关闭桌面内的应用，未保存的工作可能丢失。其他 WSL 发行版不受影响。
 
+**只看到任务栏图标，或者窗口空白、点不动**：一分钟内再点一次“Xfce 桌面”，选“是”就会关闭并重新打开。如果 Linux 里已经启动、Windows 却一直没有窗口，启动器会询问是否重启 Claude-WSL。这会关闭里面所有程序，请先保存工作。
+
+**提示图形显示（WSLg）没有运行或没有响应**：先点“全部停止”再打开 Xfce。还是不行，就在 PowerShell 里运行 `wsl --update`，然后重启电脑。原因不清楚时点“生成诊断报告”，里面有 Xfce 的启动记录和图形显示的状态。
+
 如果桌面意外退出，可在 Windows 的 `outputs/trial-desktop-launch-*.log` 和 Linux 的 `/run/claude-workspace/input-method/trial-desktop/desktop.log` 中查找 `Xephyr exited unexpectedly`。其中 `before ready` 表示启动时失败，`after ready` 表示桌面就绪后中断。该行会记录 Xephyr 的退出码或终止信号。`Run exit code` 是启动器的退出码。
 
 点 **×** 关闭已就绪的桌面时，日志里可能同时出现 `Xephyr exited unexpectedly after ready: exit code 1` 和 `Run exit code 74`。遇到这组记录，启动器会保留日志，不弹错误框。其他原因造成的相同断开也只记录日志。
@@ -292,6 +296,7 @@ python3 work/tests/test-clipboard-files.py
 powershell.exe -NoProfile -STA -File work/tests/Test-ClipboardFiles.ps1
 powershell.exe -NoProfile -STA -File work/tests/Test-ClipboardShell.ps1
 pwsh -NoProfile -File work/tests/Test-Diagnose.ps1
+pwsh -NoProfile -File work/tests/Test-XfceLaunch.ps1
 docker run --rm --privileged -v "$PWD:/src:ro" ubuntu:24.04 bash /src/work/tests/guest-e2e.sh
 work/tests/setup-resume.sh /path/to/ubuntu-24.04-wsl-amd64.wsl   # 安装中断后的继续和重装，需要 Docker 和 pwsh
 ```
