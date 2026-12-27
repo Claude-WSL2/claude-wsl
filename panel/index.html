@@ -373,6 +373,7 @@ summary:hover{color:var(--accent)}
         <div class="pickLine"><p id="selection" aria-live="polite"></p><input type="search" id="findNode" aria-label="搜索策略组或节点" placeholder="搜索策略组或节点" autocomplete="off"></div>
         <p class="dim" id="pickHint"></p>
         <p id="liveRoute" role="status"></p>
+        <label id="latencyRow" class="check gap" hidden><input type="checkbox" id="byLatency"><span>按延迟自动选线（url-test）<small id="latencyHint"></small></span></label>
         <div id="policies"></div>
         <p class="dim note" id="delayHint" aria-live="polite" hidden></p>
       </div>
@@ -1041,7 +1042,24 @@ const count = s => {
 };
 const kind = () => F.exitKind.value;
 const choice = () => kind() === 'subscription' ? wantedExit : wantedNode;
+let latencyGroup;
 let pins = {};
+function latencyTarget() {
+  return kind() === 'proxy' && sub?.groups?.find(g => g.name === wantedNode)?.latencyTarget;
+}
+$('byLatency').onchange = () => {
+  latencyGroup = $('byLatency').checked ? latencyTarget() : undefined;
+  updateSelection();
+};
+function showLatency() {
+  const target = pins[kind()] ? undefined : latencyTarget();
+  $('latencyRow').hidden = !target;
+  $('byLatency').checked = Boolean(target && target === latencyGroup);
+  $('latencyHint').textContent = target
+    ? '每 10 秒测一次「' + target + '」的前置线路。当前线路可用时，其他线路快超过 300 毫秒才切换。固定 IP 不变。取消勾选可恢复按顺序切换。' : '';
+  for (const label of $('policies').querySelectorAll('[data-fallback]'))
+    label.textContent = $('byLatency').checked && label.dataset.fallback === target ? GROUPS['url-test'] : GROUPS.fallback;
+}
 function chooseLine(name, member = name === choice() ? pins[kind()] : '') {
   pins[kind()] = member;
   if (kind() === 'subscription') wantedExit = name;
@@ -1049,6 +1067,7 @@ function chooseLine(name, member = name === choice() ? pins[kind()] : '') {
   updateSelection();
 }
 function updateSelection() {
+  showLatency();
   const name = choice(), picked = document.createElement('strong');
   const pin = pins[kind()];
   picked.textContent = pin ? name + ' → ' + pin + '（手动指定）' : name || '请选择';
@@ -1158,7 +1177,10 @@ function renderPolicies() {
     if (g.type) {
       section.dataset.group = g.name;
       const type = document.createElement('small');
-      type.textContent = GROUPS[g.type];
+      const policy = document.createElement('span');
+      if (g.type === 'fallback') policy.dataset.fallback = g.name;
+      policy.textContent = GROUPS[g.type];
+      type.append(policy);
       const via = document.createElement('span');
       via.className = 'via';
       type.append(via);
@@ -1193,6 +1215,7 @@ function renderPolicies() {
       const info = document.createElement('span'), type = document.createElement('small');
       info.textContent = name;
       type.textContent = child ? GROUPS[child.type] : nodes.get(name)?.toUpperCase() || '组内节点';
+      if (child?.type === 'fallback') type.dataset.fallback = name;
       info.append(type); card.append(info);
       if (nodes.has(name)) {
         const delay = document.createElement('span');
@@ -1277,6 +1300,7 @@ async function readSubscription(source) {
     return false;
   }
   const has = name => [...r.nodes, ...r.groups].some(n => n.name === name);
+  if (source) latencyGroup = undefined;
   sub = { id: r.id, version: r.version, host: r.host, saved: !source && sub?.saved, refreshable: sub?.refreshable, nodes: r.nodes, groups: r.groups };
   if (source) { pins = {}; $('subUrl').value = ''; if (!has(wantedNode)) wantedNode = ''; if (!has(wantedExit)) wantedExit = ''; }
   showSubscription();
@@ -1737,6 +1761,7 @@ function number() {
   });
 }
 function collect() {
+  const automatic = kind() === 'proxy' && sub && (!sub.groups || latencyTarget() === latencyGroup);
   const nodes = [...$('nodes').children].map((el, i) => {
     const v = k => el.querySelector(`[data-k=${k}]`).value;
     let extra;
@@ -1746,10 +1771,12 @@ function collect() {
   if (sub?.nodes && choice() && ![...sub.nodes, ...sub.groups].some(n => n.name === choice()))
     throw new Error('选择的线路已不在订阅中，请重新选择。');
   const exit = kind() === 'subscription' ? { type: 'subscription', node: wantedExit } : { type: F.xType.value, server: F.xServer.value, port: F.xPort.value.trim(), username: F.xUser.value, password: F.xPass.value };
-  return { subscription: sub ? { id: sub.id, member: pins[kind()] || undefined, node: kind() === 'subscription' ? '' : wantedNode } : null, nodes: sub ? [] : nodes, exit, egressIp: F.egress.value };
+  return { latencyGroup: automatic ? latencyGroup : undefined,
+    subscription: sub ? { id: sub.id, member: pins[kind()] || undefined, node: kind() === 'subscription' ? '' : wantedNode } : null, nodes: sub ? [] : nodes, exit, egressIp: F.egress.value };
 }
 async function loadConfig() {
   const c = await api('config');
+  latencyGroup = c.latencyGroup;
   $('nodes').replaceChildren();
   c.nodes.forEach(addNode);
   $('chain').open = c.nodes.length > 0;

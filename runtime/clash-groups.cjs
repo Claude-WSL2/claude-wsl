@@ -79,6 +79,19 @@ function parse(content) {
   return { nodes, groups: new Map([...raw.keys()].filter(n => groups.has(n)).map(n => [n, groups.get(n)])) };
 }
 
+// Follow only the panel's “跟随首项” selectors. A node's dialer is a
+// separate relay, never a candidate for a policy override.
+function latencyTarget(groups, name) {
+  const seen = new Set();
+  while (name && !seen.has(name)) {
+    seen.add(name);
+    const g = groups.get(name);
+    if (g?.type === 'fallback' && g.members.length + g.payload.length >= 2) return name;
+    if (g?.type !== 'select') break;
+    name = g.members[0];
+  }
+}
+
 function options(g) {
   if (g.type === 'select') return {};
   const number = (key, low, high, other) => { const n = Number(g[key]); return Number.isInteger(n) && n >= low && n <= high ? n : other; };
@@ -143,4 +156,4 @@ function rebuild({ nodes, groups }, names) {
   return { groups: [...result.values()], providers };
 }
 
-module.exports = { NOTICE, LOCAL_TYPES, only, parse, pinMember, rebuild };
+module.exports = { NOTICE, LOCAL_TYPES, only, parse, pinMember, rebuild, latencyTarget };

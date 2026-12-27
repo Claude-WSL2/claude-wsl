@@ -82,6 +82,7 @@ function publicView(dir) {
     const { nodes, exit, subscription: sub } = load(dir);
     return {
       subscription: sub && { id: subscription.sourceId(sub), version: sub.file, host: subscription.label(sub), refreshable: Boolean(sub.url || sub.path), node: sub.node ?? '', member: sub.member, updatedAt: sub.updatedAt },
+      latencyGroup: sub?.latencyGroup,
       nodes: nodes.map(n => ({
         origin: n.name, name: n.name, type: n.type, server: n.server, port: n.port,
         username: n.username ?? '', hasPassword: Boolean(n.password),
@@ -112,6 +113,11 @@ function build(input, previous, pending) {
   if (!isObject(input) || !Array.isArray(input.nodes) || !isObject(input.exit)) throw new InputError('请求格式不正确。');
   const sub = input.subscription ? buildSubscription(input.subscription, previous, pending) : null;
   if (sub && input.nodes.length) throw new InputError('订阅和手动节点只能用一种。');
+  if (input.latencyGroup !== undefined) {
+    if (!sub?.info.node || input.exit.type === 'subscription' || typeof input.latencyGroup !== 'string' || !input.latencyGroup)
+      throw new InputError('请先选择顺序切换组并单独设置固定 IP 代理。');
+    sub.info.latencyGroup = input.latencyGroup;
+  }
   const egressIp = text(input.egressIp);
   if (egressIp && !isPublicIPv4(egressIp)) throw new InputError('固定 IP 须为公网 IPv4 地址。');
   if (input.exit.type === 'subscription') {

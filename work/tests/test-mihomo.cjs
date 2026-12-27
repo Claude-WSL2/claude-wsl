@@ -20,13 +20,14 @@ const lineReader = socket => { // Exact byte counts; SOCKS replies and payloads 
 const seen = [];
 const sockets = new Set();
 // A SOCKS5 node that records who used it for which port.
-async function socksNode(name, available = () => true) {
+async function socksNode(name, available = () => true, delay = 0) {
   const server = net.createServer(async client => {
     if (!available()) return client.destroy();
     sockets.add(client.on('error', () => {}));
     const input = lineReader(client);
     const [, methods] = await input.take(2);
     await input.take(methods);
+    if (delay) await wait(delay);
     client.write(Buffer.from([5, 0]));
     const head = await input.take(4);
     const host = head[3] === 1 ? (await input.take(4)).join('.') : (await input.take((await input.take(1))[0])).toString();
@@ -72,8 +73,8 @@ async function main() {
   assert.deepEqual(found.nodes.map(n => n.name), ['JP (A05) x0.01', 'VPS dead', 'VPS via JP', 'VPS via provider']);
   assert.deepEqual(found.groups, [
     { name: 'Entry', type: 'select', count: 1, members: ['Relay'], hidden: true },
-    { name: 'RackNerd VPN', type: 'select', count: 2, members: ['RackNerd Auto', 'VPS via JP'], hidden: false },
-    { name: 'RackNerd Auto', type: 'fallback', count: 2, members: ['VPS dead', 'VPS via JP'], hidden: false },
+    { name: 'RackNerd VPN', type: 'select', count: 2, members: ['RackNerd Auto', 'VPS via JP'], hidden: false, latencyTarget: 'RackNerd Auto' },
+    { name: 'RackNerd Auto', type: 'fallback', count: 2, members: ['VPS dead', 'VPS via JP'], hidden: false, latencyTarget: 'RackNerd Auto' },
     { name: 'Speed', type: 'url-test', count: 1, members: ['VPS via provider'], hidden: false },
   ]);
 
@@ -88,12 +89,12 @@ async function main() {
     assert.equal(made.status, 0, made.stderr);
     const config = JSON.parse(fs.readFileSync(path.join(dir, 'config.yaml')));
     assert.deepEqual(config['proxy-groups'].filter(g => g.type === 'url-test').map(g => g.name),
-      value.subscription.node === 'Speed' ? ['Speed'] : []);
+      value.latencyGroup ? [value.latencyGroup] : value.subscription.node === 'Speed' ? ['Speed'] : []);
     if (verifySwitch) {
-      // The real fallback runs its own health checks, sped up and entirely on loopback.
+      // Run health checks faster and entirely on loopback.
       config.dns = { enable: false };
       Object.assign(config['proxy-providers'].subscription['health-check'], { url, interval: 1 });
-      config['proxy-groups'].find(g => g.type === 'fallback').interval = 1;
+      config['proxy-groups'].find(g => ['fallback', 'url-test'].includes(g.type)).interval = 1;
       fs.writeFileSync(path.join(dir, 'config.yaml'), JSON.stringify(config));
     }
     const child = spawn(exe, ['-d', dir, '-f', path.join(dir, 'config.yaml')], { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true });
@@ -126,6 +127,8 @@ async function main() {
   await through('an inline provider before a separate fixed exit', { subscription: { node: 'VPS via provider' }, exit: fixed },
     [`jp>${vps.port}`, `vps>${exit.port}`, `exit>${site}`]);
   const fullChain = [`jp>${vps.port}`, `vps>${exit.port}`, `exit>${site}`];
+  await through('url-test keeps the relay, VPS and separate fixed exit',
+    { subscription: { node: 'RackNerd VPN' }, latencyGroup: 'RackNerd Auto', exit: fixed }, fullChain);
   await through('a blank choice uses the first visible group and its nested fallback', { subscription: { node: '' }, exit: fixed }, fullChain);
   await through('the subscription can still define a speed group', { subscription: { node: 'Speed' }, exit: fixed }, fullChain);
   await through('a plain list uses its first eligible node', { subscription: { node: '' }, exit: fixed },
@@ -155,6 +158,20 @@ async function main() {
         assert.ok(seen.includes(`${relay}>${exit.port}`), `reported ${member}, observed ${seen}`);
       }
     });
+  const slow = await socksNode('slow', () => true, 500);
+  const both = Buffer.from(switching.toString().replace(node('First', first.port), node('First', slow.port)));
+  await through('url-test prefers a faster second line while the first still works',
+    { subscription: { node: 'Main' }, latencyGroup: 'Auto', exit: fixed }, [`exit>${site}`], both, async () => {
+      for (let i = 0; i < 80; i++) {
+        if (seen.includes(`slow>${site}`) && (await subscription.activeRoute(dir))?.path.at(-1) === 'Second') break;
+        await wait(100);
+      }
+      assert.ok(seen.includes(`slow>${site}`), 'the slower line was probed');
+      seen.length = 0;
+      assert.equal(await request(), 204);
+      assert.ok(seen.includes(`vps>${exit.port}`) && seen.includes(`exit>${site}`), seen.join(','));
+    });
+  slow.server.close();
   for (const s of sockets) s.destroy();
   for (const s of [web, silent, jp.server, vps.server, exit.server, first.server]) s.close();
   fs.rmSync(root, { recursive: true, force: true });
