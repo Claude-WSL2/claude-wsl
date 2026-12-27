@@ -353,7 +353,9 @@ function Uninstall-Everything([switch]$KeepSettings) {
         foreach ($item in $proxyDirectory, $record, (Join-Path $root 'runtime/guest-version'), $downloads) {
             if (Test-Path -LiteralPath $item) { Remove-Item -LiteralPath $item -Recurse -Force }
         }
-        & (Join-Path $PSScriptRoot 'Shortcuts.ps1') remove
+        if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
+            & (Join-Path $PSScriptRoot 'Shortcuts.ps1') remove
+        }
     }
     if (Get-NetFirewallRule -Name $firewallRule -ErrorAction SilentlyContinue) {
         Write-Phase '删除防火墙规则'

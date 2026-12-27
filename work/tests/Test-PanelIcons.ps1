@@ -105,6 +105,7 @@ try {
         if (!$state."menu.$id" -or !$state."desktop.$id") { throw "Missing $id" }
         $file = Get-ChildItem -LiteralPath $menu -Filter '*.lnk' | Where-Object { $shell.CreateShortcut($_.FullName).IconLocation -like "*\$id.ico,0" }
         if (@($file).Count -ne 1) { throw "Missing icon for $id" }
+        if ($file.Name -match '[^\x20-\x7e]') { throw "Shortcut name depends on the system code page: $id" }
         $entry = $shell.CreateShortcut($file.FullName)
         $ico = $entry.IconLocation -replace ',0$',''
         $image = New-Object Drawing.Icon($ico)

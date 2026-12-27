@@ -61,7 +61,7 @@
 
 在“状态”页启动应用和管理项目。习惯用 PowerShell 的用户可以直接查看[命令行](#命令行)。
 
-**从 Windows 直接启动应用**。在“安装内容”页点“管理 Windows 快捷方式”，为控制面板、Claude Desktop、Claude Code、Firefox、文件管理器、Linux 终端和 Xfce 桌面分别勾选“桌面”或“开始菜单”，点“应用更改”。只会为已识别的组件提供新入口。开始菜单中的快捷方式放在当前用户的 Claude-WSL 文件夹里。启动应用仍会核验网络出口。
+**从 Windows 直接启动应用**。在“安装内容”页点“管理 Windows 快捷方式”，为控制面板、Claude Desktop、Claude Code、Firefox、文件管理器、Linux 终端和 Xfce 桌面分别勾选“桌面”或“开始菜单”，点“应用更改”。只会为已识别的组件提供新入口。开始菜单中的快捷方式放在当前用户的 Claude-WSL 文件夹里。文件管理器、Linux 终端和 Xfce 桌面的快捷方式名称分别以 File Manager、Linux Terminal 和 Xfce Desktop 结尾。启动应用仍会核验网络出口。
 
 取消勾选可以移除对应的快捷方式。点“恢复默认”会为所有可用应用选中开始菜单，并为控制面板、Claude Desktop、Claude Code 和 Xfce 选中桌面，点“应用更改”后才生效。更新会保留选择，手动删除的快捷方式不会自动补回。已改名、移动或更改启动目标的快捷方式需自行管理。
 

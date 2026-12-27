@@ -6,7 +6,7 @@
         "icon": "desktop",
         "title": "从 Windows 桌面和开始菜单直接启动应用",
         "summary": "为 Claude Desktop、Claude Code、Firefox 等应用分别创建快捷方式，不用先打开控制面板。",
-        "detail": "更新 Windows 程序即可，无需更新 Linux 环境。在「安装内容」页打开「管理 Windows 快捷方式」，勾选应用和位置后点「应用更改」。取消勾选可移除入口。手动删除的快捷方式不会在更新时补回。"
+        "detail": "更新 Windows 程序即可，无需更新 Linux 环境。在「安装内容」页打开「管理 Windows 快捷方式」，勾选应用和位置后点「应用更改」。为兼容不同语言的 Windows，文件管理器、Linux 终端和 Xfce 桌面快捷方式分别使用 File Manager、Linux Terminal 和 Xfce Desktop 名称。取消勾选可移除入口。手动删除的快捷方式不会在更新时补回。"
       }
     ]
   },

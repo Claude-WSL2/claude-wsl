@@ -18,7 +18,8 @@ $programs = [Environment]::GetFolderPath('Programs')
 $menu = if ($programs) { Join-Path $programs 'Claude-WSL' }
 if ($menu -and (Test-Path -LiteralPath $menu) -and
     (([IO.File]::GetAttributes($menu) -band 'ReparsePoint') -or ![IO.Directory]::Exists($menu))) { $menu = $null }
-$names = [ordered]@{ panel=''; desktop='Claude Desktop'; code='Claude Code'; browser='Firefox'; files='文件管理器'; shell='Linux 终端'; trial='Xfce 桌面' }
+# WScript.Shell can replace non-ANSI filename characters with '?' on some Windows locales.
+$names = [ordered]@{ panel=''; desktop='Claude Desktop'; code='Claude Code'; browser='Firefox'; files='File Manager'; shell='Linux Terminal'; trial='Xfce Desktop' }
 $shell = New-Object -ComObject WScript.Shell
 $power = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 
