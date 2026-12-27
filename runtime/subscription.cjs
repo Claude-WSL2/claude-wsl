@@ -214,6 +214,7 @@ async function refresh(dir, exe, fallback) {
   const wanted = [info.node, info.exitNode].filter(Boolean);
   const missing = wanted.find(name => ![...found.nodes, ...found.groups].some(n => n.name === name));
   if (missing) throw new Error(`新的订阅里没有“${missing}”，已保留原来的节点。请重新选择。`);
+  if (info.member !== undefined) groups.pinMember(groups.parse(content), info.exitNode || info.node, info.member);
   const file = fileName(content);
   // A running mihomo watches this file and would start all its checks again.
   if (!fs.existsSync(path.join(dir, file))) fs.writeFileSync(path.join(dir, file), content, { mode: 0o600 });

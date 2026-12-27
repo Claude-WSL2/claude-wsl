@@ -629,7 +629,7 @@ test('a saved subscription feeds the fixed exit and hides its token', async t =>
   // Later changes reuse the stored nodes without loading the link again.
   save({ subscription: { node: '🇭🇰 HK (1) `x`' }, exit: { ...exit, password: '' } }, null);
   c = generate(f.dir);
-  assert.equal(c['proxy-groups'][0].filter, '^🇭🇰 HK \\(1\\) .x.$');
+  assert.equal(c['proxy-groups'][0].filter, '^🇭🇰 HK \\(1\\) \\x60x\\x60$');
 
   save({ subscription: { node: '' }, exit: { type: 'subscription', node: 'Static' } });
   c = generate(f.dir);
@@ -1217,6 +1217,89 @@ test('subscription cards show nested policies in order without listing hidden re
   assert.equal(initialChoice(policySections({ nodes, groups: [] }), top, new Map()), 'A');
   assert.equal(initialChoice(policySections({ nodes, groups: [groups[2]] }), top, new Map()), 'Auto');
   assert.doesNotMatch(html, /自动选择最快的节点|id="subNode"|id="exitNode"/);
+});
+
+test('the selected automatic group stays highlighted when pinning and restoring a shared node', () => {
+  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
+  const source = html.slice(html.indexOf('const kind = () => F.exitKind'), html.indexOf('function policySections('));
+  const card = (name, pinGroup, header = false) => ({
+    dataset: { name, pinGroup }, classList: { contains: () => header },
+    setAttribute(key, value) { this[key] = value; },
+  });
+  const cards = [card('Auto'), card('Auto', '', true), card('B', 'Auto'), card('B', 'Other'), card('B')];
+  const context = {
+    F: { exitKind: { value: 'proxy' } }, wantedNode: 'Auto', sub: {},
+    document: { createElement: () => ({}) },
+    $: () => ({ replaceChildren() {}, querySelectorAll: selector => selector === '[data-fallback]' ? [] : cards }),
+  };
+  const choose = require('node:vm').runInNewContext(source + '\nchooseLine', context);
+  choose('Auto', 'B');
+  assert.deepEqual(cards.map(c => c['aria-pressed']), ['true', 'true', 'true', 'false', 'false']);
+  assert.equal(cards[1].textContent, '恢复自动');
+  choose('Auto', '');
+  assert.deepEqual(cards.map(c => c['aria-pressed']), ['true', 'true', 'false', 'false', 'false']);
+  assert.equal(cards[1].textContent, '✓ 已选此组');
+});
+
+test('pinning a member keeps its group through save and restores the original policy', async t => {
+  const f = await fixture(t);
+  const config = require('../../panel/config.cjs');
+  const root = path.join(f.dir, '../..');
+  const content = Buffer.from(`
+proxies:
+  - {name: A, type: socks5}
+  - {name: B, type: socks5, dialer-proxy: Relay}
+  - {name: Relay, type: socks5}
+proxy-groups:
+  - {name: Main, type: select, proxies: [Auto, B]}
+  - {name: Auto, type: fallback, proxies: [A, B]}
+`);
+  const form = { ...input(), nodes: [], subscription: { node: 'Auto', member: 'B' } };
+  config.stage(root, form, true, { name: 'test.yaml', content, nodes: [], groups: [{ name: 'Auto' }] });
+  const view = (await f.request('/api/config')).json().subscription;
+  assert.deepEqual([view.node, view.member], ['Auto', 'B']);
+  const policies = () => generate(f.dir)['proxy-groups'];
+  const pinned = policies();
+  assert.deepEqual(pinned[0].proxies, ['Auto']);
+  assert.deepEqual(pinned.find(g => g.name === 'Auto'), { name: 'Auto', type: 'select', use: ['subscription'], filter: '^B$' });
+  assert.ok(pinned.some(g => g.name === 'Relay'));
+  for (const member of ['Relay', 'DIRECT', 'missing']) {
+    assert.throws(() => config.stage(root, { ...form, subscription: { node: 'Auto', member } }, true), config.InputError);
+  }
+  assert.deepEqual(policies(), pinned);
+  config.stage(root, { ...form, latencyGroup: 'Auto' }, true);
+  assert.deepEqual(policies().find(g => g.name === 'Auto'), pinned.find(g => g.name === 'Auto'));
+  assert.equal((await f.request('/api/config')).json().latencyGroup, 'Auto');
+  config.stage(root, { ...form, latencyGroup: 'Auto', subscription: { node: 'Auto' } }, true);
+  assert.equal(policies().find(g => g.name === 'Auto').type, 'url-test');
+  form.exit = { type: 'subscription', node: 'Auto' };
+  form.subscription = { node: '', member: 'A' };
+  config.stage(root, form, true);
+  assert.equal(policies().find(g => g.name === 'Auto').filter, '^A$');
+  delete form.subscription.member;
+  config.stage(root, form, true);
+  const restored = policies().find(g => g.name === 'Auto');
+  assert.deepEqual([restored.type, restored.filter], ['fallback', '^A$`^B$']);
+  assert.equal(f.json('subscription.json').member, undefined);
+});
+
+test('automatic groups can pin inline members without affecting other groups', () => {
+  const clash = require('../../runtime/clash-groups.cjs');
+  const parsed = clash.parse(`
+proxy-providers:
+  pool: {type: inline, payload: [{name: A, type: ss}, {name: B, type: ss}]}
+proxy-groups:
+  - {name: Speed, type: url-test, use: [pool]}
+  - {name: Balance, type: load-balance, use: [pool]}
+  - {name: Main, type: select, proxies: [Speed, Balance]}
+`);
+  assert.throws(() => clash.pinMember(parsed, 'Main', 'Speed'));
+  assert.throws(() => clash.pinMember(parsed, 'Speed', 'removed'));
+  clash.pinMember(parsed, 'Speed', 'B');
+  assert.equal(parsed.groups.get('Balance').payload.length, 2);
+  clash.pinMember(parsed, 'Balance', 'A');
+  const made = clash.rebuild(parsed, ['Main']);
+  assert.deepEqual(Object.values(made.providers).map(p => p.payload.map(n => n.name)), [['B'], ['A']]);
 });
 
 test('live route follows only the applied process and never returns its controller credentials', async t => {

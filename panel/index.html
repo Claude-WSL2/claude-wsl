@@ -391,7 +391,7 @@ summary:hover{color:var(--accent)}
   <div>
   <div class="kinds">
   <label class="check"><input type="radio" name="exitKind" value="proxy" checked><span>我单独买了固定 IP 代理<small>例如静态住宅 IP，供应商会给地址、端口、用户名和密码。</small></span></label>
-  <label class="check"><input type="radio" name="exitKind" value="subscription"><span>订阅里的节点或策略组就是固定 IP<small>例如自己的 VPS。选策略组时，组里所有线路都要从同一个 IP 出去，某条线路断了会自动换下一条。</small></span></label>
+  <label class="check"><input type="radio" name="exitKind" value="subscription"><span>订阅里的节点或策略组就是固定 IP<small>例如自己的 VPS。选策略组时，组里所有线路都要从同一个 IP 出去，手动指定线路后不会自动切换。</small></span></label>
   </div>
   <div class="grid" id="exitProxy">
     <label class="full">快速填写：粘贴供应商给的整串信息，会自动拆开<input id="paste" autocomplete="off" spellcheck="false" placeholder="例如 203.0.113.8:1080:用户名:密码"></label>
@@ -1043,6 +1043,7 @@ const count = s => {
 const kind = () => F.exitKind.value;
 const choice = () => kind() === 'subscription' ? wantedExit : wantedNode;
 let latencyGroup;
+let pins = {};
 function latencyTarget() {
   return kind() === 'proxy' && sub?.groups?.find(g => g.name === wantedNode)?.latencyTarget;
 }
@@ -1051,7 +1052,7 @@ $('byLatency').onchange = () => {
   updateSelection();
 };
 function showLatency() {
-  const target = latencyTarget();
+  const target = pins[kind()] ? undefined : latencyTarget();
   $('latencyRow').hidden = !target;
   $('byLatency').checked = Boolean(target && target === latencyGroup);
   $('latencyHint').textContent = target
@@ -1059,7 +1060,8 @@ function showLatency() {
   for (const label of $('policies').querySelectorAll('[data-fallback]'))
     label.textContent = $('byLatency').checked && label.dataset.fallback === target ? GROUPS['url-test'] : GROUPS.fallback;
 }
-function chooseLine(name) {
+function chooseLine(name, member = name === choice() ? pins[kind()] : '') {
+  pins[kind()] = member;
   if (kind() === 'subscription') wantedExit = name;
   else wantedNode = name;
   updateSelection();
@@ -1067,12 +1069,19 @@ function chooseLine(name) {
 function updateSelection() {
   showLatency();
   const name = choice(), picked = document.createElement('strong');
-  picked.textContent = name || '请选择';
+  const pin = pins[kind()];
+  picked.textContent = pin ? name + ' → ' + pin + '（手动指定）' : name || '请选择';
   $('selection').replaceChildren(kind() === 'subscription' ? '固定出口　' : '已选线路　', picked);
   for (const b of $('policies').querySelectorAll('button[data-name]')) {
-    const selected = b.dataset.name === name;
+    const selected = b.dataset.pinGroup
+      ? b.dataset.pinGroup === name && b.dataset.name === pin
+      : b.dataset.name === name;
     b.setAttribute('aria-pressed', String(selected));
-    if (b.classList.contains('chooseGroup')) b.textContent = selected ? '✓ 已选此组' : b.dataset.action;
+    if (b.classList.contains('chooseGroup')) {
+      const restore = selected && pin;
+      b.textContent = restore ? '恢复自动' : selected ? '✓ 已选此组' : b.dataset.action;
+      b.setAttribute('aria-label', b.textContent + ' · ' + b.dataset.name);
+    }
   }
   if (name && sub.nodes && ![...sub.nodes, ...sub.groups].some(n => n.name === name))
     $('selection').append('（已不在订阅中，请重新选择）');
@@ -1148,7 +1157,8 @@ function renderPolicies() {
   const search = $('findNode').value.trim().toLowerCase();
   const match = name => name.toLowerCase().includes(search);
   $('pickHint').textContent = search ? '搜索只筛选显示内容，选择整组时仍使用全部成员。'
-    : sections.some(g => g.type) ? '使用策略组会保留组内规则。点具体节点可固定线路。' : '点选一个节点作为固定线路。';
+    : sections.some(g => g.type && g.type !== 'select') ? '点击自动组内的线路可手动指定，断线时不会切换。点击组头「恢复自动」可取消指定。保存后生效。'
+    : '点选一个节点或策略组，保存后生效。';
   for (const [i, g] of sections.entries()) {
     const members = match(g.name) ? g.members : g.members.filter(match);
     if (!members.length) continue;
@@ -1187,17 +1197,18 @@ function renderPolicies() {
       header.append(measure);
     }
     if (g.type) {
-      const use = button('', 'small chooseGroup', () => chooseLine(g.name));
+      const use = button('', 'small chooseGroup', () => chooseLine(g.name, ''));
       use.dataset.name = g.name;
       use.dataset.action = g.type === 'select' ? '跟随首项' : '使用此组';
-      use.setAttribute('aria-label', use.dataset.action + ' · ' + g.name);
       if (g.type === 'select') use.title = '使用此组时跟随第一项，也可以点下方卡片单独选择';
       header.append(use);
     }
+    const automatic = g.type && g.type !== 'select';
     for (const name of members) {
       const child = groups.get(name);
-      const selectable = nodes.has(name) || (child && !child.hidden);
-      const card = selectable ? button('', 'member', () => chooseLine(name)) : document.createElement('div');
+      const selectable = automatic ? !child?.hidden : nodes.has(name) || (child && !child.hidden);
+      const card = selectable ? button('', 'member', () => automatic ? chooseLine(g.name, name) : chooseLine(name)) : document.createElement('div');
+      if (automatic && selectable) card.dataset.pinGroup = g.name;
       card.className = 'member';
       card.dataset.member = name;
       if (selectable) card.dataset.name = name;
@@ -1291,7 +1302,7 @@ async function readSubscription(source) {
   const has = name => [...r.nodes, ...r.groups].some(n => n.name === name);
   if (source) latencyGroup = undefined;
   sub = { id: r.id, version: r.version, host: r.host, saved: !source && sub?.saved, refreshable: sub?.refreshable, nodes: r.nodes, groups: r.groups };
-  if (source) { $('subUrl').value = ''; if (!has(wantedNode)) wantedNode = ''; if (!has(wantedExit)) wantedExit = ''; }
+  if (source) { pins = {}; $('subUrl').value = ''; if (!has(wantedNode)) wantedNode = ''; if (!has(wantedExit)) wantedExit = ''; }
   showSubscription();
   if (source) say(`读取成功，共 ${count(r)}。`, 'ok');
   else say('');
@@ -1313,7 +1324,7 @@ $('file').onchange = async () => {
 };
 $('subUrl').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('subLoad').click(); } };
 $('subChange').onclick = () => { showSubscription(true); $('subUrl').focus(); };
-$('subRemove').onclick = () => { sub = null; wantedNode = wantedExit = ''; F.exitKind.value = 'proxy'; showSubscription(); say('已移除，保存后生效。', 'wait'); };
+$('subRemove').onclick = () => { sub = null; pins = {}; wantedNode = wantedExit = ''; F.exitKind.value = 'proxy'; showSubscription(); say('已移除，保存后生效。', 'wait'); };
 $('subUpdate').onclick = async () => {
   const previous = sub;
   const r = await act('subscription-update');
@@ -1761,7 +1772,7 @@ function collect() {
     throw new Error('选择的线路已不在订阅中，请重新选择。');
   const exit = kind() === 'subscription' ? { type: 'subscription', node: wantedExit } : { type: F.xType.value, server: F.xServer.value, port: F.xPort.value.trim(), username: F.xUser.value, password: F.xPass.value };
   return { latencyGroup: automatic ? latencyGroup : undefined,
-    subscription: sub ? { id: sub.id, node: kind() === 'subscription' ? '' : wantedNode } : null, nodes: sub ? [] : nodes, exit, egressIp: F.egress.value };
+    subscription: sub ? { id: sub.id, member: pins[kind()] || undefined, node: kind() === 'subscription' ? '' : wantedNode } : null, nodes: sub ? [] : nodes, exit, egressIp: F.egress.value };
 }
 async function loadConfig() {
   const c = await api('config');
@@ -1773,6 +1784,7 @@ async function loadConfig() {
   sub = c.subscription ? { id, version, host, saved: true, refreshable, ...(sub?.version === version ? { nodes: sub.nodes, groups: sub.groups } : {}) } : null;
   wantedNode = c.subscription?.node ?? ''; wantedExit = c.exit?.type === 'subscription' ? c.exit.node : '';
   F.exitKind.value = wantedExit ? 'subscription' : 'proxy';
+  pins = { [kind()]: c.subscription?.member };
   showSubscription();
   if ($('main').dataset.page === 'proxy') needNodes();
   const x = c.exit?.type === 'subscription' ? {} : c.exit || {};

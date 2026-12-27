@@ -14,7 +14,7 @@ const PROBE_URL = 'https://www.gstatic.com/generate_204';
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const list = v => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
 // An exact name. A backtick would separate two expressions.
-const only = name => '^' + name.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&').replace(/`/g, '.') + '$';
+const only = name => '^' + name.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&').replace(/`/g, '\\x60') + '$';
 
 // mihomo accepts several expressions separated by backticks, usually starting with (?i).
 function patterns(text) {
@@ -109,6 +109,20 @@ function options(g) {
   };
 }
 
+// Narrow only the parsed copy. Removing the pin rebuilds the original policy from the file.
+function pinMember({ groups }, name, member) {
+  const group = groups.get(name);
+  if (group && !group.hidden && group.type !== 'select' && typeof member === 'string' && member) {
+    const members = group.members.filter(m => m === member);
+    const payload = group.payload.filter(p => String(p.name) === member);
+    if (members.length + payload.length === 1) {
+      groups.set(name, { type: 'select', members, payload, options: {} });
+      return;
+    }
+  }
+  throw new Error('无法唯一确定策略组内指定的线路，请重新选择或恢复自动。');
+}
+
 // mihomo groups for everything that the given names reach. A node becomes a group of one with
 // its own name: "dialer-proxy" and ordered members can only refer to such names.
 function rebuild({ nodes, groups }, names) {
@@ -142,4 +156,4 @@ function rebuild({ nodes, groups }, names) {
   return { groups: [...result.values()], providers };
 }
 
-module.exports = { NOTICE, LOCAL_TYPES, only, parse, rebuild, latencyTarget };
+module.exports = { NOTICE, LOCAL_TYPES, only, parse, pinMember, rebuild, latencyTarget };
