@@ -13,6 +13,7 @@ light = {"guest": False, "windows": False, "resume": False, "wsl": []}
 
 def jobs(tests):
     needs = {name: {"result": "success" if enabled else "skipped"} for name, enabled in tests.items()}
+    needs["integration"] = {"result": "success"}
     needs["linux"] = {"result": "success"}
     needs["select"] = {"result": "success", "outputs": {
         "reason": "paths", **{name: json.dumps(value) for name, value in tests.items()}}}
@@ -22,6 +23,8 @@ def jobs(tests):
 class TestCI(unittest.TestCase):
     def test_paths(self):
         self.assertEqual(select(["README.md", "panel/index.html"]), light)
+        self.assertEqual(select(["README.md", "panel/updates.json"]), light)
+        self.assertEqual(select(["panel/server.cjs", "panel/updates.json"]), select(["panel/server.cjs"]))
         self.assertEqual(select(["outputs/Window.cs"]), dict(light, windows=True))
         self.assertEqual(select(["panel/server.cjs"])["wsl"], ["new"])
         self.assertTrue(select(["work/linux/claude-files"])["guest"])
@@ -46,8 +49,8 @@ class TestCI(unittest.TestCase):
                 return message
             self.assertEqual(args[-1], base + "..." + head)
             if "--check" not in args:
-                self.assertEqual(args[1:-1], ("--name-only", "--no-renames", "-z"))
-            return "a\nb.md\0"
+                self.assertEqual(args[1:-1], ("--raw", "-z", "--no-renames"))
+            return ":100644 100644 abc def M\0a\nb.md\0"
         message = "docs"
         self.assertEqual(plan(event, git), (light, "low", "paths"))
         self.assertEqual(plan({}, None)[0], full)
@@ -61,20 +64,79 @@ class TestCI(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             plan(event, failed_diff)
 
-    def test_gate(self):
-        self.assertFalse(check(jobs(light), False)[1])
-        self.assertFalse(check(jobs(full), True)[1])
+    def test_quick_paths(self):
+        for path in ["panel/index.html", "README.md", "LICENSE"]:
+            event = {"pull_request": {"head": {"sha": "a"*40}, "base": {"sha": "b"*40}}}
+            def git(*args):
+                return ":100644 100644 abc def M\0" + path + "\0" if "--raw" in args else ""
+            self.assertEqual(plan(event, git)[2], "pr-quick")
+            event["pull_request"]["labels"] = [{"name": "ci:full"}]
+            self.assertEqual(plan(event, git)[0], full)
+        for raw in ("", ":100644 000000 a b D\0README.md\0", ":100644 120000 a b T\0README.md\0",
+                    ":000000 100644 a b A\0README.md\0", ":100644 100644 a b M\0work/linux/guide.md\0"):
+            self.assertFalse(ci["changes"](lambda *args: raw, "a..b")[1])
+
+    def test_queue_prefix(self):
+        main, first, head = "a"*40, "b"*40, "c"*40
+        event = {"merge_group": {"base_ref": "refs/heads/main", "base_sha": first, "head_sha": head}}
+        files = {main + ".." + first: "README.md", first + ".." + head: "panel/index.html"}
+        def git(*args):
+            if args[0] == "rev-parse":
+                return head
+            if args[0] == "merge-base":
+                return main if args[1] == "origin/main" else first
+            if args[0] == "rev-list":
+                self.assertEqual(args[-1], main + ".." + head)
+                return f"{first} {main}\n{head} {first}\n"
+            return ":100644 100644 abc def M\0" + files[args[-1]] + "\0"
+        def entry():
+            return {"headRefOid": "revision", "labels": {"pageInfo": {"hasNextPage": False}, "nodes": []},
+                    "commits": {"nodes": [{"commit": {"oid": "revision", "message": "ui"}}]}}
+        prs = {first: entry(), head: entry()}
+        self.assertEqual(plan(event, git, lambda: prs), (light, "low", "queue-quick"))
+        for path in ("outputs/Setup.ps1", "panel/server.cjs", ".github/workflows/test.yml", "other.md"):
+            files[main + ".." + first] = path
+            self.assertEqual(plan(event, git, lambda: prs)[0], full)
+        files[main + ".." + first] = "LICENSE"
+        prs[first]["labels"]["nodes"] = [{"name": "ci:full"}]
+        self.assertEqual(plan(event, git, lambda: prs)[0], full)
+        prs[first] = entry()
+        prs[head]["commits"]["nodes"][0]["commit"]["message"] = "ui\n[full]"
+        self.assertEqual(plan(event, git, lambda: prs)[0], full)
+        del prs[head]
+        self.assertEqual(plan(event, git, lambda: prs)[0], full)
+        event["merge_group"]["head_sha"] = main
+        self.assertEqual(plan(event, git, lambda: prs)[0], full)
+
+    def test_quick_gate(self):
+        needs = jobs(light)
+        needs["integration"]["result"] = "skipped"
+        for event, reason in [("pull_request", "pr-quick"), ("merge_group", "queue-quick")]:
+            needs["select"]["outputs"]["reason"] = reason
+            self.assertFalse(check(needs, event)[1])
+            for wrong in ("push", "schedule", "workflow_dispatch"):
+                with self.assertRaises(ValueError):
+                    check(needs, wrong)
+        needs["linux"]["result"] = "skipped"
+        self.assertIn("linux", check(needs, "merge_group")[1])
+        needs["select"]["outputs"]["reason"] = "pr-quick"
         with self.assertRaises(ValueError):
-            check(jobs(light), True)
+            check(needs, "merge_group")
+
+    def test_gate(self):
+        self.assertFalse(check(jobs(light), "pull_request")[1])
+        self.assertFalse(check(jobs(full), "merge_group")[1])
+        with self.assertRaises(ValueError):
+            check(jobs(light), "merge_group")
         for name in jobs(full):
             for status in ("failure", "cancelled", "skipped", "unknown"):
                 needs = jobs(full)
                 needs[name]["result"] = status
-                self.assertIn(name, check(needs, False)[1])
+                self.assertIn(name, check(needs, "pull_request")[1])
         needs = jobs(light)
         del needs["windows"]
         with self.assertRaises(ValueError):
-            check(needs, False)
+            check(needs, "pull_request")
 
 
 if __name__ == "__main__":
