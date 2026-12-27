@@ -238,6 +238,14 @@ dialog::backdrop{background:#0008}dialog p{margin:10px 0}
       <h2>打开</h2>
       <div id="launch" class="launch"></div>
       <p id="xfceStatus" class="dim gap" role="status" hidden></p>
+      <h3 id="explorerTitle" class="gap">用 Windows 资源管理器打开</h3>
+      <div id="explorer" class="actions note" role="group" aria-labelledby="explorerTitle">
+        <button type="button" data-folder="home">主目录</button>
+        <button type="button" data-folder="Downloads">下载</button>
+        <button type="button" data-folder="projects">项目</button>
+        <button type="button" data-folder="Desktop" id="explorerDesktop" hidden>桌面</button>
+      </div>
+      <p class="dim note">可以双向拖放文件。修改或删除会直接影响 Linux 原件。</p>
     </div>
     <div>
       <h2>搬运文件</h2>
@@ -750,6 +758,7 @@ function buttons(s = last) {
   $('close').hidden = s?.distro !== 'running' || s.guard?.reason === 'manual_close';
   $('importHint').hidden = !usable || !env?.installed?.includes('desktop');
   $('xfceStatus').hidden = !usable || !env?.installed?.includes('desktop');
+  $('explorerDesktop').hidden = !env?.installed?.includes('desktop');
   for (const b of $('use').querySelectorAll('button')) b.disabled = locked;
 }
 
@@ -1078,6 +1087,15 @@ async function watchXfce() {
     if (!opening || state.session === 'unknown' || (state.session === 'ready' && state.clipboard !== 'waiting')) return;
   }
 }
+for (const b of $('explorer').querySelectorAll('button')) b.onclick = async () => {
+  const folder = b.dataset.folder;
+  let result = await act('explorer', { folder });
+  if (result?.stopped) {
+    if (!confirm('打开目录会启动 Claude-WSL，可能影响其他 WSL 发行版和 Docker Desktop 的网络。继续？')) return;
+    result = await act('explorer', { folder, allowStart: true });
+  }
+  if (result?.ok) say('正在用资源管理器打开 Linux ' + b.textContent + '。', 'ok');
+};
 async function launch(name) {
   if (name === 'trial') {
     const center = [Math.round(window.screenX + window.outerWidth / 2), Math.round(window.screenY + window.outerHeight / 2)];
