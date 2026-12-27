@@ -1028,7 +1028,7 @@ const ready = () => env.checks.every(c => c.ok || c.later);
 const unknown = () => Boolean(env) && env.distro !== 'missing' && !env.installed && !env.unfinished && !env.old;
 const REPAIR = { 'WSL 2': ['wsl', '自动安装 WSL'], 'WSL 网络模式': ['nat', '改为 NAT 模式'] };
 const LAUNCH = [
-  ['code', '启动 Claude Code', 'core', 'main'], ['desktop', 'Claude Desktop', 'gui'], ['browser', '浏览器', 'gui'], ['files', '文件管理器', 'gui'],
+  ['desktop', 'Claude Desktop', 'gui'], ['code', '启动 Claude Code', 'core'], ['browser', '浏览器', 'gui'], ['files', '文件管理器', 'gui'],
   ['trial', 'Xfce 桌面', 'desktop'],
 ];
 // Title, hint, then the buttons: action, text, and a full name for screen readers.
@@ -1118,8 +1118,8 @@ async function loadEnvironment() {
     box.onchange = () => follow(c.name, box.checked);
     return label;
   }));
-  $('launch').replaceChildren(...LAUNCH.filter(l => !have ? l[2] === 'core' : have.includes(l[2])).map(([name, text, , kind]) => {
-    const b = button(text, kind || '', () => launch(name));
+  $('launch').replaceChildren(...LAUNCH.filter(l => !have ? l[2] === 'core' : have.includes(l[2])).map(([name, text], index) => {
+    const b = button(text, index === 0 ? 'main' : '', () => launch(name));
     b.prepend(icon(name));
     return b;
   }));
