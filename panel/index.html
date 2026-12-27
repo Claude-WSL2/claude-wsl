@@ -520,11 +520,11 @@ function createPenguin(canvas) {
   };
   const body = [
     '..KKKKKK..', '.KKKKKKKK.', 'KKBKKKKBKK', 'KKKKYYKKKK',
-    'KRRRYYRRRK', 'KRKRRRRKRK', 'KRKRRRRKRK', 'KRRRRRRRRK',
+    'KRRRYYRRRK', 'KRRRRRRRRK', 'KRRRRRRRRK', 'KRRRRRRRRK',
     'KKBBBBBBKK', 'KBBBBBBBBK', 'KBBBBBBBBK', 'KKBBBBBBKK',
   ];
   // Paint the moving parts first so that the white outline follows the silhouette.
-  function draw({ x = 0, y = 0, dip = 0, lean = 0, look = 0, eye, blink, chirp, left, right, feet, laptop, cursor, fx = [] }) {
+  function draw({ x = 0, y = 0, dip = 0, lean = 0, look = 0, eye, left, right, feet, laptop, cursor, fx = [] }) {
     const cells = Array(canvas.width * canvas.height).fill('.');
     let ox = 8 + x, oy = 11 + y;
     function box(x, y, w, h, color = 'K') {
@@ -544,20 +544,21 @@ function createPenguin(canvas) {
     });
     if (lean) box(6, 17 + dip, 20, 1);
     const face = (x, y, w, h, color) => box(x + lean, y + dip, w, h, color);
+    // Only the dark eyes on the orange face move. The white dots belong to the hood.
     for (const x of [10, 20]) {
-      face(x, 6, 2, 2, 'K');
-      if (eye === 'shut' || (eye === 'wink' && x === 20)) face(x - 1 + look, 7, 4, 1, 'B');
-      else if (eye === 'happy') {
-        face(x, 6, 2, 1, 'B'); face(x - 1, 7, 1, 1, 'B'); face(x + 2, 7, 1, 1, 'B');
-      } else face(x + look, 6, 2, 2, 'B');
-      if (blink) { face(x, 12, 2, 4, 'R'); face(x - 1, 14, 4, 1, 'K'); }
+      const p = x + look;
+      if (eye === 'happy' || (eye === 'wink' && x === 20)) {
+        face(p, 13, 2, 1, 'K');
+        face(p - 1, 14, 1, 1, 'K');
+        face(p + 2, 14, 1, 1, 'K');
+      } else if (eye === 'shut') face(p - 1, 14, 4, 1, 'K');
+      else if (eye === 'half') face(p, 14, 2, 2, 'K');
+      else face(p, 12, 2, 4, 'K');
     }
-    if (look) { face(14, 8, 4, 2, 'K'); face(14, 10, 4, 2, 'R'); face(14 + look, 8, 4, 4, 'Y'); }
-    if (chirp) { face(14, 10, 4, 1, 'K'); face(15, 11, 2, 1, 'Y'); }
 
     // Mirror the same set of poses for the right flipper.
     [left, right].forEach((pose, i) => {
-      const wing = (x, y, w, h) => box(i ? 32 - x - w : x, 16 + dip + y, w, h);
+      const wing = (x, y, w, h) => box(i ? 32 - x - w : x, 16 + Math.min(dip, 2) + y, w, h);
       switch (pose) {
         case -2: wing(5, 1, 4, 5); wing(7, 4, 4, 3); wing(10, 5, 2, 2); break;
         case -1: wing(4, 0, 4, 6); wing(5, 6, 2, 1); break;
@@ -617,21 +618,26 @@ function createPenguin(canvas) {
   // Key times are in 40 ms ticks. Wave and jump play once, other tracks repeat.
   const at = (t, keys) => keys.findLast(([start]) => start <= t)[1];
   function wave(t) {
-    const right = at(t, [[0,0],[5,1],[7,2],[10,3],[13,4],[17,3],[20,2],[24,3],[28,4],[33,3],[36,2],[40,3],[43,4],[48,3],[51,2],[54,1],[56,0]]);
+    const right = at(t, [[0,0],[7,-1],[10,1],[12,2],[14,3],[17,4],[22,3],[25,2],[29,3],[32,4],
+      [38,3],[41,2],[44,3],[47,4],[51,3],[54,2],[57,1],[60,0]]);
+    const eye = at(t, [[0,'open'],[7,'half'],[8,'shut'],[10,'open'],[29,'wink'],[39,'open'],
+      [60,'half'],[61,'shut'],[64,'open']]);
     const fx = [];
-    if ([11, 27, 42].some(start => t >= start && t < start + 9)) {
-      const high = [13, 29, 44].some(start => t >= start && t < start + 5);
-      fx.push(['ray', 31, high ? 2 : 3, high ? 4 : 2, 'A'], ['dash', 34, high ? 5 : 6, high ? 4 : 2, 'A']);
+    for (const start of [16, 31, 46]) {
+      const age = t - start;
+      if (age < 0 || age >= 8) continue;
+      const n = age < 2 || age >= 6 ? 2 : 4, d = Math.floor(age / 3);
+      fx.push(['ray', 32 + d, 3 - d, n, 'A'], ['dash', 34 + d, 6, n, 'A']);
     }
-    return { right, lean: right >= 2 ? -1 : 0, left: right >= 2 ? -1 : 0, dip: t >= 3 && t < 7 || t >= 55 && t < 59 ? 1 : 0,
-      eye: t >= 23 && t < 34 ? 'wink' : t >= 66 && t < 69 ? 'shut' : 'open', chirp: right === 4, fx };
+    return { right, eye, fx, lean: right >= 2 ? -1 : 0, left: right >= 2 ? -1 : 0,
+      dip: t >= 6 && t < 10 || t >= 59 && t < 64 ? 1 : 0 };
   }
   function type(t) {
     const typing = t < 29 || (t >= 38 && t < 68);
     const laptop = typing ? [1, 3, 2, 3][Math.floor(t / 2) % 4] : 3;
     const x = laptop === 1 ? -3 : 31;
-    return { laptop, cursor: t % 20 < 12, dip: typing ? (laptop === 3 ? 1 : 2) : 0, look: t >= 30 && t < 38 ? 1 : 0,
-      eye: t >= 26 && t < 29 || t >= 70 && t < 73 ? 'shut' : 'open', blink: t >= 33 && t < 36, left: -1, right: -1,
+    return { laptop, cursor: t % 20 < 12, dip: laptop === 3 ? 0 : 1, look: t >= 30 && t < 38 ? 1 : 0,
+      eye: t >= 26 && t < 29 || t >= 70 && t < 73 ? 'shut' : 'open', left: -1, right: -1,
       fx: laptop === 3 ? [] : [['dash', x, 17, 4, 'G'], ['ray', x + 1, 15, 2, 'G']] };
   }
   function jump(t) {
@@ -651,7 +657,7 @@ function createPenguin(canvas) {
       fx.push(['dash', -2 * d, 27 - d, 4 - d, 'A'], ['dash', 28 + 3 * d, 27 - d, 4 - d, 'A']);
     }
     return { y, dip, left: wing, right: wing, eye: y < -2 ? 'happy' : dip > 1 ? 'shut' : 'open',
-      blink: dip > 1, chirp: y < -4, feet: y < -2 ? [[-2,0,6,2],[0,0,6,2]] : null, fx };
+      feet: y < -2 ? [[-2,0,6,2],[0,0,6,2]] : null, fx };
   }
   function walk(t) {
     const step = Math.floor(t / 2) % 10, phase = step % 5;
@@ -662,7 +668,7 @@ function createPenguin(canvas) {
     const x = [-2,-1,0,0,1,2,1,0,0,-1][step];
     return { x, y: phase === 2 ? -1 : 0, dip: phase === 0 ? 1 : 0, lean: Math.sign(x),
       feet: step < 5 ? feet : feet.map(([x, y, w, h]) => [4 - x - w, y, w, h]).reverse(),
-      look: t < 36 ? 1 : t < 42 ? 0 : -1, eye: t >= 38 && t < 41 ? 'shut' : 'open',
+      look: t < 36 ? 1 : t < 42 || t >= 76 ? 0 : -1, eye: t >= 38 && t < 41 ? 'shut' : 'open',
       left: x > 0 ? -2 : x < 0 ? 1 : 0, right: x < 0 ? -2 : x > 0 ? 1 : 0,
       fx: phase < 3 ? [['dash', step < 5 ? 1 - 2 * phase : 28 + 3 * phase, 27 - phase, 3 - phase, 'G']] : [] };
   }
@@ -673,14 +679,13 @@ function createPenguin(canvas) {
       const a = t - delay;
       if (a >= 0 && a < 30) fx.push(['z', 27 + Math.floor(a / 5), 6 - Math.floor(a / 2), 3 + Math.floor(a / 10), a >= 20 ? 'U' : 'Z']);
     }
-    return { dip, lean: dip >= 2 ? -1 : 0, eye: t >= 5 && t < 71 ? 'shut' : 'open',
-      blink: t >= 14 && t < 68, left: dip >= 2 ? -2 : 0, right: dip >= 2 ? -2 : 0, fx };
+    return { dip, lean: dip >= 2 ? -1 : 0, eye: t >= 9 && t < 68 ? 'shut' : t >= 4 && t < 73 ? 'half' : 'open',
+      left: dip >= 2 ? -2 : 0, right: dip >= 2 ? -2 : 0, fx };
   }
 
   const tracks = { wave, type, jump, walk, sleep };
-  const idle = [[0, {}], [47, { eye: 'shut' }], [50, {}], [93, { look: -1 }], [106, {}],
-    [109, { look: 1 }], [122, {}], [164, { dip: 1 }], [171, {}], [193, { eye: 'shut' }], [196, {}],
-    [200, { eye: 'shut' }], [203, {}]];
+  const idle = [[0, {}], [15, { look: -1 }], [26, {}], [29, { eye: 'shut' }], [32, {}],
+    [36, { look: 1 }], [49, {}], [59, { dip: 1 }], [66, {}]];
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let visible = false, timer, move = 'wave', started = performance.now(), touched = started;
   let paused = started;
@@ -708,9 +713,9 @@ function createPenguin(canvas) {
     const frame = Math.floor(elapsed / 40);
     if (move === 'idle') {
       // Let the timer sleep between blinks.
-      const t = frame % 225;
+      const t = frame % 80;
       draw(at(t, idle));
-      const next = idle.find(([start]) => start > t)?.[0] ?? 225;
+      const next = idle.find(([start]) => start > t)?.[0] ?? 80;
       timer = setTimeout(tick, Math.ceil(Math.min((next - t) * 40 - elapsed % 40, 60000 - (now - touched))));
     } else {
       draw(tracks[move](frame % 80));
