@@ -446,6 +446,21 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       });
       return { ...result, ...found };
     },
+    explorer: async input => {
+      const { folder, allowStart } = input ?? {};
+      if (!['home', 'Downloads', 'projects', 'Desktop'].includes(folder)) throw new config.InputError('请选择有效的 Linux 目录。');
+      const distro = await settledDistro();
+      if (job?.running) throw Object.assign(new Error('另一项操作正在进行。'), { status: 409 });
+      if (distro === 'missing') throw new config.InputError('请先安装 Claude-WSL。');
+      // Even checking the UNC path can start a stopped distribution.
+      if (distro === 'stopped' && allowStart !== true) return { stopped: true };
+      try {
+        await system.openFolder(folder);
+        return { ok: true };
+      } catch {
+        throw Object.assign(new Error('无法用资源管理器打开该目录。请确认 Linux 目录存在且不是符号链接，并检查 WSL 共享是否可用。'), { status: 502 });
+      } finally { forget(); }
+    },
     open: async ({ name, center }) => {
       if (!['code', 'desktop', 'browser', 'files', 'trial', 'import-files', 'import-folder', 'import-project', 'paste', 'export', 'diagnose'].includes(name)) throw new config.InputError('请求格式不正确。');
       // The result of these is only shown in their window.
