@@ -8,7 +8,13 @@ import subprocess
 
 
 def api(path):
-    return json.loads(subprocess.check_output(["gh", "api", "repos/" + os.environ["GITHUB_REPOSITORY"] + "/" + path]))
+    command = ["gh", "api", "repos/" + os.environ["GITHUB_REPOSITORY"] + "/" + path]
+    for attempt in range(2):
+        try:
+            return json.loads(subprocess.check_output(command, timeout=30))
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
+            if attempt:
+                raise
 
 
 def date(s):
