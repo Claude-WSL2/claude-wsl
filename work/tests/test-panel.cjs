@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const project = path.join(__dirname, '../..');
-const { createPanel, listen } = require('../../panel/server.cjs');
+const { createPanel, listen, noteFile } = require('../../panel/server.cjs');
 
 test('the inline scripts in the panel compile', () => {
   const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
@@ -699,7 +699,7 @@ test('local announcements work offline and keep receipts across restarts, not ac
   assert.equal((await f.request('/api/updates-read', { id })).status, 200);
   assert.equal((await f.request('/api/updates')).json().unread, false);
   const read = fs.readFileSync(path.join(f.dir, '../update-notes-read'), 'utf8');
-  assert.equal(read, id);
+  assert.match(read, /^[a-f0-9]{64}$/);
   const restarted = await boot([first], read);
   assert.equal((await restarted.request('/api/updates')).json().unread, false);
   const newer = await boot([second, first], read);
@@ -708,6 +708,36 @@ test('local announcements work offline and keep receipts across restarts, not ac
   assert.deepEqual(next.editions, [second, first]);
   assert.equal(next.unread, true);
   assert.notEqual(next.id, id);
+});
+
+test('independent announcements sort by date and time and late arrivals remain visible', async t => {
+  const boot = (late, receipt) => fixture(t, {}, root => {
+    const dir = path.join(root, 'panel/updates');
+    fs.mkdirSync(dir, { recursive: true });
+    const edition = (date, title) => ({ date, items: [{ title, icon: 'news', summary: '简介', detail: '详情' }] });
+    const today = '2026-12-27';
+    const write = (name, data) => fs.writeFileSync(path.join(dir, name), JSON.stringify(data));
+    write(today + '-120000-b.json', edition(today, '中午'));
+    write(today + '-130000-a.json', edition(today, '下午'));
+    write(today + '-140000-bad.json', null);
+    fs.writeFileSync(path.join(dir, today + '-150000-broken.json'), '{');
+    fs.writeFileSync(path.join(dir, '../updates.json'), JSON.stringify([
+      edition('2026-12-25', '旧刊'), edition(today, '同日旧刊')]));
+    if (late) write('2026-12-26-235959-late.json', edition('2026-12-26', '补发'));
+    if (receipt) fs.writeFileSync(path.join(root, 'runtime/update-notes-read'), receipt);
+  });
+  const first = await boot(false);
+  const notes = (await first.request('/api/updates')).json();
+  assert.deepEqual(notes.editions.map(e => e.items[0].title), ['下午', '中午', '同日旧刊', '旧刊']);
+  await first.request('/api/updates-read', { id: notes.id });
+  const read = fs.readFileSync(path.join(first.dir, '../update-notes-read'), 'utf8');
+  const late = await boot(true, read);
+  const next = (await late.request('/api/updates')).json();
+  assert.equal(next.unread, true);
+  assert.equal(next.editions[next.firstUnread].items[0].title, '补发');
+  assert.equal((await late.request('/api/updates-read', { id: notes.id })).status, 400);
+  await late.request('/api/updates-read', { id: next.id });
+  assert.equal((await late.request('/api/updates')).json().unread, false);
 });
 
 test('missing or unreadable announcements do not block the panel', async t => {
@@ -786,6 +816,9 @@ test('the list of program files is complete', () => {
   // Removing an old copy deletes only what is listed.
   const { stdout } = spawnSync('git', ['ls-files'], { cwd: project, encoding: 'utf8' });
   const listed = fs.readFileSync(path.join(project, 'outputs/program-files.list'), 'utf8').split('\n');
+  // Setup enumerates the running copy's announcement directory independently.
+  const dynamic = fs.readdirSync(path.join(project, 'panel/updates')).filter(n => noteFile.test(n));
+  listed.push(...dynamic.map(n => 'panel/updates/' + n));
   assert.deepEqual(stdout.trim().split('\n').filter(f => !listed.includes(f)), []);
 });
 
@@ -1103,7 +1136,18 @@ test('panel announcements have a valid date, icon and new user-facing text', () 
   const notes = JSON.parse(fs.readFileSync(path.join(project, 'panel/updates.json'), 'utf8'));
   assert.ok(Array.isArray(notes) && notes.length);
   const seen = new Set();
-  for (const { date, items } of notes.slice().reverse()) {
+  const dir = path.join(project, 'panel/updates');
+  const files = fs.readdirSync(dir);
+  assert.ok(files.length);
+  for (const name of files) {
+    assert.match(name, noteFile);
+    const file = path.join(dir, name);
+    assert.ok(fs.lstatSync(file).isFile(), name);
+    const entry = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(entry.date, name.slice(0, 10), name);
+    notes.unshift(entry);
+  }
+  for (const { date, items } of notes.reverse()) {
     assert.match(date, /^\d{4}-\d\d-\d\d$/);
     assert.equal(new Date(date).toISOString().slice(0, 10), date);
     assert.ok(Array.isArray(items) && items.length, date);
@@ -1120,17 +1164,13 @@ test('panel announcements have a valid date, icon and new user-facing text', () 
 });
 
 const notesBase = process.env.PANEL_NOTES_BASE;
-test('a PR to main prepends an announcement and keeps the history', { skip: !notesBase }, () => {
-  const file = 'panel/updates.json';
-  function git(...args) {
-    const result = spawnSync('git', args, { cwd: project, encoding: 'utf8' });
-    assert.equal(result.status, 0, result.stderr);
-    return result.stdout;
-  }
-  // The PR introducing the announcement file has no previous entries.
-  const previous = git('ls-tree', '--name-only', notesBase, '--', file)
-    ? JSON.parse(git('show', notesBase + ':' + file)) : [];
-  const current = JSON.parse(fs.readFileSync(path.join(project, file), 'utf8'));
-  assert.ok(current.length > previous.length, '请在 panel/updates.json 开头新增本次更新公告');
-  assert.deepEqual(current.slice(current.length - previous.length), previous, '请保留 main 上的所有历史公告');
+test('a PR to main adds one independent announcement without changing history', { skip: !notesBase }, () => {
+  const result = spawnSync('git', ['diff', '--no-renames', '--name-status', '-z', notesBase, '--',
+    'panel/updates.json', 'panel/updates'], { cwd: project, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  const [status, file, ...rest] = result.stdout.split('\0');
+  assert.equal(status, 'A', '请在 panel/updates/ 新增一期公告，保留所有历史文件');
+  assert.deepEqual(rest, [''], '每个 PR 只新增一个公告文件，不修改历史记录');
+  assert.equal(path.posix.dirname(file), 'panel/updates');
+  assert.match(path.posix.basename(file), noteFile);
 });

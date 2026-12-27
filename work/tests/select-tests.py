@@ -3,8 +3,9 @@ Prints lines for GITHUB_OUTPUT. The quick tests of the linux job always run."""
 import json, os, re, subprocess, sys
 
 ALL = ["new", "update", "replace", "components", "maintain", "reinstall", "uninstall", "resume"]
+NOTE = r"panel/updates/[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}-[a-z0-9]+(?:-[a-z0-9]+)*\.json"
 # Text and the page of the panel, which the linux job covers.
-LIGHT = r"\.md$|LICENSE$|^\.gitignore$|^panel/(index\.html|updates\.json)$"
+LIGHT = r"\.md$|LICENSE$|^\.gitignore$|^panel/(index\.html|updates\.json)$|^" + NOTE + r"\Z"
 NETWORK = r"^runtime/|^panel/config\.cjs$|^outputs/(Download|Forward-Port|.*Isolated-SSH)|^work/linux/.*(proxy|network|egress|nft)"
 INSTALL = r"^outputs/(Setup|Update-Project|program-files)|^work/rebuild/guest/|^work/linux/(bootstrap|install-|update-)"
 CORE = r"^\.github/|^work/tests/(select-tests\.py|test-ci\.py|Test-Windows\.ps1|panel-live\.cjs)$"
@@ -27,7 +28,7 @@ def select(files):
     return {"guest": match(GUEST), "resume": match(RESUME), "windows": bool(heavy), "wsl": cases}
 
 
-# Narrower than LIGHT: only edits to existing regular files can skip integration.
+# Narrower than LIGHT: only the announcement can be a new regular file.
 QUICK = {"README.md", "LICENSE", "panel/index.html"}
 FORCE = {"ci:full", "risk:network", "risk:install", "risk:wsl", "risk:windows"}
 
@@ -41,9 +42,11 @@ def changes(git, diff):
     if parts.pop() or len(parts) % 2:
         raise ValueError("Invalid git diff")
     paths = parts[1::2]
-    simple = all(header.startswith(":100644 100644 ") and header.endswith(" M")
-                 for header in parts[::2])
-    return paths, simple and set(paths) <= QUICK
+    simple = all(
+        (name in QUICK and header.startswith(":100644 100644 ") and header.endswith(" M")) or
+        (re.fullmatch(NOTE, name) and header.startswith(":000000 100644 ") and header.endswith(" A"))
+        for header, name in zip(parts[::2], paths))
+    return paths, simple
 
 
 def queue_entries():
