@@ -1,18 +1,26 @@
 name: test
-on: [push, pull_request, workflow_dispatch]
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  merge_group:
+    types: [checks_requested]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
 permissions:
   contents: read
-# A newer push to a branch replaces the run of the older one.
+# A newer commit replaces an older pull request run. Merge queue runs are kept
+# separate because each one validates a different temporary merge commit.
 concurrency:
-  group: test-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   select:
-    # Branches run what changed since their last successful run; see work/tests/select-tests.py.
+    # Pull requests run only the tests affected by their diff. Main, merge
+    # queue, and manual runs execute the full suite.
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      actions: read
     outputs:
       guest: ${{ steps.select.outputs.guest }}
       resume: ${{ steps.select.outputs.resume }}
@@ -24,17 +32,17 @@ jobs:
           fetch-depth: 0
       - id: select
         env:
-          GH_TOKEN: ${{ github.token }}
-          MESSAGE: ${{ github.event.head_commit.message }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           files=(full)
-          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" != refs/heads/main && "$MESSAGE" != *'[full]'* ]]; then
-            # Not the previous push: its run may have failed or been replaced.
-            base=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs" -f branch="$GITHUB_REF_NAME" \
-              -f event=push -f status=success -f per_page=1 --jq '.workflow_runs[0].head_sha // empty')
-            [[ "$base" ]] && git merge-base --is-ancestor "$base" HEAD || base=$(git merge-base origin/main HEAD)
-            echo "Changes since $base"
-            mapfile -t files < <(git -c core.quotePath=false diff --name-only --no-renames "$base" HEAD)
+          if [[ "$EVENT_NAME" == pull_request ]]; then
+            message=$(git log -1 --format=%s "$HEAD_SHA")
+            if [[ "$message" != *'[full]'* ]]; then
+              echo "Changes since $BASE_SHA"
+              mapfile -t files < <(git -c core.quotePath=false diff --name-only --no-renames "$BASE_SHA" "$HEAD_SHA")
+            fi
           fi
           python3 work/tests/select-tests.py "${files[@]}" | tee -a "$GITHUB_OUTPUT"
   linux:
@@ -42,7 +50,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: node --test work/tests/test-panel.cjs
-      - run: node --test work/tests/test-sync-auto-merge.cjs
       - run: python3 work/tests/test-import.py
       - run: python3 work/tests/test-clipboard-files.py
       - run: pwsh -NoProfile -File work/tests/Test-Diagnose.ps1
@@ -176,3 +183,29 @@ jobs:
           wsl -d Claude-WSL -u root --exec /usr/local/sbin/claude-egress-guard status
           wsl -d Claude-WSL -u root --exec /usr/bin/tail -n 30 /run/claude-egress-guard/monitor.log
           exit 0
+  gate:
+    name: pr-gate
+    if: ${{ always() }}
+    needs: [select, linux, guest, resume, windows, wsl]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check selected jobs
+        shell: bash
+        run: |
+          statuses=(
+            "select=${{ needs.select.result }}"
+            "linux=${{ needs.linux.result }}"
+            "guest=${{ needs.guest.result }}"
+            "resume=${{ needs.resume.result }}"
+            "windows=${{ needs.windows.result }}"
+            "wsl=${{ needs.wsl.result }}"
+          )
+          for status in "${statuses[@]}"; do
+            echo "$status"
+            case "$status" in
+              *=failure|*=cancelled)
+                echo "A selected test failed or was cancelled"
+                exit 1
+                ;;
+            esac
+          done

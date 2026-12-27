@@ -295,11 +295,10 @@ work/tests/setup-resume.sh /path/to/ubuntu-24.04-wsl-amd64.wsl   # 安装中断�
 
 在 Windows 上另外运行 `powershell.exe -NoProfile -File .\work\tests\Test-ProxyRestart.ps1` 和 `Test-Window.ps1`。GitHub Actions 还会在真实的 Windows 和 WSL 2 上运行 `Test-Windows.ps1`，覆盖安装、面板、隔离、导入、应用安装和更新。它会改动系统，只适合一次性机器。
 
-为了省时间，推送到分支时只运行和改动有关的测试，由 `work/tests/select-tests.py` 决定。推送到 `main`、拉取请求、在 Actions 页面手动运行，或者提交说明里带有 `[full]` 时，运行全部测试。合并到 `main` 之前请先用 `[full]` 运行一次。
+为了省时间，拉取请求只运行和改动有关的测试，由 `work/tests/select-tests.py` 决定。推送到 `main`、合并队列、在 Actions 页面手动运行，或者提交说明里带有 `[full]` 时，运行全部测试。拉取请求会通过 `pr-gate` 汇总已选择的检查，跳过与改动无关的任务。合并队列会在最新的 `main` 临时合并提交上再次验证。
 
-同仓库中已开启自动合并、目标为 `main` 的非草稿 PR 会在主线更新后自动同步，另有每 15 分钟一次的定时检查。同步有冲突时仍需手动解决。每次同步都会触发正常的 PR 全量测试，所有必需检查通过后才会合并。
+同仓库中已开启自动合并、目标为 `main` 的非草稿 PR 会在必需检查通过后进入合并队列。队列会按最新的 `main` 验证一个或多个临时合并提交，再使用 squash 合并。发生真实冲突时仍需手动解决，主线更新不会要求所有分支反复同步。
 
-维护者可用 `node .github/sync-auto-merge.cjs` 预览，用 `node --test work/tests/test-sync-auto-merge.cjs` 测试筛选逻辑。云端同步使用组织私有 GitHub App，限本仓库的 Contents 和 Pull requests 读写权限。将 App 的 Client ID 存入仓库变量 `SYNC_APP_CLIENT_ID`，工作负载联合策略仅信任 `main` 上 `.github/workflows/auto-merge.yml` 的 `push`、`schedule` 和 `workflow_dispatch` 事件。移除该变量即可暂停同步。
 
 </details>
 
