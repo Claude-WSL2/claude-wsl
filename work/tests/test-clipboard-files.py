@@ -63,6 +63,36 @@ class DesktopDrop(unittest.TestCase):
         with self.assertRaises(ValueError):
             read(io.BytesIO(), 16 * 1024 * 1024 + 1)
 
+    def test_native_web_selection(self):
+        sanitize = self.bridge['sanitized']
+        markup = ('<b>Bold</b> <i>Italic</i> <code>Code</code> '
+                  '<a href="https://example.invalid/">Link</a> 中文')
+        plain = 'Bold Italic Code Link 中文'
+        for fallback in ('', plain):
+            self.assertEqual(sanitize(markup.encode(), fallback), (plain, markup.encode()))
+        listing = '<s>旧</s><ul><li>一</li><li><a href="http://example.org/page">二</a></li></ul>'
+        for fallback in ('旧\n• 一\n• 二', '旧\r\n\r\n* 一\r\n* 二', '旧\n一\n二'):
+            self.assertEqual(sanitize(listing.encode(), fallback), (fallback, listing.encode()))
+        self.assertEqual(sanitize(listing.encode(), '旧\n• 一'), ('旧\n• 一', None))
+        md = '**Bold** *Italic*'
+        self.assertEqual(sanitize(b'<b>Bold</b> <i>Italic</i>', md), (md, None))
+
+    def test_link_keeps_only_safe_href(self):
+        sanitize = self.bridge['sanitized']
+        source = ('<a target="_blank" href="https://example.org/中文?a=1&amp;b=&quot;x&quot;#test" '
+                  'onclick="bad()" ping="https://example.invalid/"><code>链接</code></a>')
+        expected = '<a href="https://example.org/中文?a=1&amp;b=&quot;x&quot;#test"><code>链接</code></a>'
+        self.assertEqual(sanitize(source.encode(), '链接')[1], expected.encode())
+        for attr in ['href', 'href=""', 'href="javascript:alert(1)"', 'href="java&#115;cript:bad()"',
+                     'href="file:///tmp/file"', 'href="data:text/plain,x"', 'href="claude://test"',
+                     'href="//example.org/"', 'href="/relative"', 'href="https://user:pass@example.org"',
+                     'href="https://bad:65536/"', 'href="https://[bad"', 'href="https://a\\b"',
+                     'href="https://example.org/" href="javascript:bad()"', 'href="https://a&#10;b"']:
+            with self.subTest(attr=attr):
+                self.assertEqual(sanitize(f'<a {attr}>label</a>'.encode(), 'label'), ('label', b'label'))
+        self.assertEqual(sanitize(b'<a href="https://example.org/">ok', 'ok')[1],
+                         b'<a href="https://example.org/">ok</a>')
+
     def test_download_requires_explicit_proxy_tunnel(self):
         fetch = self.bridge['fetch']
         with tempfile.TemporaryDirectory() as root, patch('http.client.HTTPSConnection') as connect:

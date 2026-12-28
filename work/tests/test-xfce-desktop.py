@@ -484,14 +484,16 @@ with Drop() as drop:
     try:
         text = ('拖放中文 abc https://example.invalid/demo\n' * 26000).encode()
         assert len(text) > 1024 * 1024
-        rich = '<strong>中文</strong>'.encode()
+        rich = '<code>Code</code> <a href="https://example.invalid/">链接</a>'.encode()
+        fallback = 'Code 链接'.encode()
         for action in ('cancel', 'drop', 'text', 'rich'):
             cmd = [sys.executable, '-B', '-c', driver, str(LINUX / 'claude-desktop-drop'),
                    str(LINUX / 'claude-clipboard-files'), str(xid), action]
             with subprocess.Popen(cmd, stdin=subprocess.PIPE) as peer:
                 try:
                     if action == 'rich':
-                        peer.stdin.write(f'rich {batch} 0 50000 50000 {len(rich)}\n'.encode() + rich)
+                        header = f'rich {batch} {len(fallback)} 50000 50000 {len(rich)}\n'
+                        peer.stdin.write(header.encode() + fallback + rich)
                     elif action == 'text':
                         peer.stdin.write(f'text {batch} {len(text)} 50000 50000\n'.encode() + text)
                     else:
