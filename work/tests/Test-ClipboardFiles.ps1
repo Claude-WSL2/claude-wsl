@@ -227,6 +227,28 @@ namespace ClaudeFilePaste {
             batch.Write(System.IO.Stream.Null);
             if (batch.Items != 4 || batch.Bytes != 7 || batch.TotalBytes != batch.Bytes) throw new Exception("Incomplete directory drop");
         }
+        public static void CheckTargets(string[] paths) {
+            foreach (string target in new[] { "attachment", "manager", "terminal", "desktop" }) {
+                var job = new Batch(paths, true);
+                job.SelectTarget(target);
+                job.Prepare();
+                var fake = new TestShell();
+                using (var wire = new System.IO.MemoryStream()) {
+                    job.Write(wire);
+                    string action = System.Text.Encoding.ASCII.GetString(wire.ToArray()).Split(' ')[2];
+                    if (action != (target == "attachment" ? "copy" : "cut")) throw new Exception("Wrong action " + target);
+                }
+                try { job.CompleteMove(fake); }
+                catch (System.IO.InvalidDataException) { if (target != "attachment") throw; }
+                if (fake.step != (target == "attachment" ? 0 : 2)) throw new Exception("Unsafe Shell transfer");
+            }
+            if (!DesktopDrop.AppWindow("msrdc","RAIL_WINDOW","Claude (Claude-WSL)") ||
+                !DesktopDrop.AppWindow("wslg","RAIL_WINDOW","Conversation - Claude [Claude-WSL]") ||
+                DesktopDrop.AppWindow("mstsc","RAIL_WINDOW","Claude - Mozilla Firefox (Claude-WSL)") ||
+                DesktopDrop.AppWindow("msrdc","RAIL_WINDOW","Claude (Ubuntu)") ||
+                DesktopDrop.AppWindow("notepad","RAIL_WINDOW","Claude (Claude-WSL)"))
+                throw new Exception("Wrong app window");
+        }
         // Exercise the real Windows decoders and wire serializer without RegisterDragDrop,
         // a visible window, the clipboard, keyboard hooks or a running WSLg session.
         public static string BackgroundSample() {
@@ -321,6 +343,7 @@ try {
         !$wire.EndsWith("E" + [char]10) -or $batch.Items -ne 4 -or $batch.Bytes -ne 7) { throw 'Invalid paste stream' }
     $batch.VerifySources()
     [ClaudeFilePaste.TestShell]::CheckDrop($files)
+    [ClaudeFilePaste.TestShell]::CheckTargets($files)
     $batch.VerifyDestination($files)
     [IO.File]::WriteAllBytes($inner, [byte[]]@(35,33,13,11))
     Assert-Rejected { $batch.VerifyDestination($files) }

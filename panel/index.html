@@ -333,6 +333,7 @@ summary:hover{color:var(--accent)}
     <div>
       <h2>打开</h2>
       <div id="launch" class="launch"></div>
+      <p id="desktopHint" class="dim gap" hidden>再次点击 Claude Desktop 可返回已有窗口。点 × 关闭当前窗口，在 Claude 中按 Ctrl+Q 退出应用。其他隔离任务会继续运行。</p>
       <p id="xfceStatus" class="dim gap" role="status" hidden></p>
       <h3 id="explorerTitle" class="gap">用 Windows 资源管理器打开</h3>
       <div id="explorer" class="actions note" role="group" aria-labelledby="explorerTitle">
@@ -1025,6 +1026,7 @@ function buttons(s = last) {
     $('shortcut').disabled = locked || !env;
   $('subLoad').disabled = $('verge').disabled = $('pick').disabled = $('subUpdate').disabled = locked;
   $('use').hidden = !usable;
+  $('desktopHint').hidden = !usable || !env?.installed?.includes('gui');
   // Closing by hand also stops an automatic recovery, so only a network that was closed by hand hides it.
   $('start').hidden = Boolean(s?.protected);
   $('close').hidden = s?.distro !== 'running' || s.guard?.reason === 'manual_close';
@@ -1414,7 +1416,9 @@ async function launch(name) {
     }
     return;
   }
-  if ((await act('open', { name }))?.ok) say(name === 'paste' || name === 'export' ? '请看弹出的窗口。' : name.startsWith('import') ? '请在弹出的窗口中选择。导入后的位置会显示在黑色窗口里，看完按任意键关闭。' : '正在打开，第一次可能需要半分钟。', 'ok');
+  if (!(await act('open', { name }))?.ok) return;
+  if (name === 'desktop') return say('正在核验固定出口并打开或恢复 Claude Desktop。', 'ok');
+  say(name === 'paste' || name === 'export' ? '请看弹出的窗口。' : name.startsWith('import') ? '请在弹出的窗口中选择。导入后的位置会显示在黑色窗口里，看完按任意键关闭。' : '正在打开，第一次可能需要半分钟。', 'ok');
 }
 async function loadEnvironment() {
   try { env = await api('environment'); } catch (e) { return say(e.message, 'bad'); }
@@ -1826,7 +1830,7 @@ $('close').onclick = async () => {
   catch (e) { say(e.message, 'bad'); }
   poll();
 };
-$('stop').onclick = () => { if (confirm('会关闭 Claude-WSL 里的所有程序，未保存的工作会丢失。继续？')) act('stop'); };
+$('stop').onclick = () => { if (confirm('全部停止会关闭 Claude Desktop、终端和其他隔离任务，未保存的工作会丢失。只想退出 Claude Desktop 时，请在应用中按 Ctrl+Q。确定全部停止？')) act('stop'); };
 $('add').onclick = () => {
   const node = addNode();
   reveal(node);

@@ -364,6 +364,28 @@ test('Xfce checks live files even after a successful install and never starts a 
   assert.equal(probes, previous);
 });
 
+test('Claude Desktop starts hidden through the shortcut launcher and reports spawn failures', async t => {
+  const { open } = require('../../panel/system.cjs');
+  const { EventEmitter } = require('node:events');
+  const root = path.resolve('desktop path & test');
+  await open(root, 'desktop', false, null, (file, args, opts) => {
+    assert.equal(path.basename(file), 'powershell.exe');
+    assert.deepEqual(args.slice(-4), ['-File', path.join(root, 'outputs', 'Start-App.ps1'), 'desktop', '-Detach']);
+    assert.equal(opts.windowsHide, true);
+    assert.equal(opts.stdio, 'ignore');
+    assert.equal(opts.shell, undefined);
+    const child = new EventEmitter();
+    process.nextTick(() => child.emit('exit', 0));
+    return child;
+  });
+  const f = await fixture(t, { open: () => open(root, 'desktop', false, null, () => {
+    const child = new EventEmitter();
+    process.nextTick(() => child.emit('error', new Error('ENOENT')));
+    return child;
+  }) });
+  assert.match((await f.request('/api/open', { name: 'desktop' })).json().error, /PowerShell/);
+});
+
 test('Xfce starts without a console while interactive commands keep theirs', () => {
   const { open } = require('../../panel/system.cjs');
   const root = path.resolve('desktop path & test');

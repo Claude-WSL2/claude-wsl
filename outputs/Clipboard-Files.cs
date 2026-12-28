@@ -23,7 +23,8 @@ namespace ClaudeFilePaste
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
         readonly byte[] buffer = new byte[1024 * 1024];
         readonly string[] sources;
-        readonly bool cut;
+        readonly bool requestedMove;
+        internal bool Move { get { return requestedMove && Target != "attachment"; } }
         readonly List<Entry> list = new List<Entry>();
         public readonly string Id = DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N");
         public string[] Paths { get; private set; }
@@ -86,7 +87,7 @@ namespace ClaudeFilePaste
         {
             Check(paths != null && paths.Length > 0 && paths.Length <= 100000, "没有可粘贴的本地文件");
             sources = (string[])paths.Clone();
-            cut = move;
+            requestedMove = move;
         }
 
         readonly byte[] textDrop;
@@ -142,7 +143,7 @@ namespace ClaudeFilePaste
         {
             var a = Attributes(e.Source);
             Check(((a & FileAttributes.Directory) != 0) == e.Folder, "来源类型发生变化");
-            if (cut)
+            if (Move)
             {
                 Check((a & FileAttributes.Encrypted) == 0, "不能移动加密文件");
                 CheckStreams(e.Source, e.Folder);
@@ -239,7 +240,7 @@ namespace ClaudeFilePaste
         public void Write(Stream stream)
         {
             Phase = "正在传输";
-            Line(stream, Version + " " + Id + (cut ? " cut " : " copy ") + sources.Length);
+            Line(stream, Version + " " + Id + (Move ? " cut " : " copy ") + sources.Length);
             foreach (var e in list)
             {
                 Active();
@@ -302,7 +303,7 @@ namespace ClaudeFilePaste
         string[] MapPaths(string[] paths)
         {
             string prefix = managerPrefix ?? GuestHome + (Target == "desktop" ? "Desktop/" :
-                            (cut ? "ClipboardFiles/" : "Downloads/Imports/") + Id + "/");
+                            (Move ? "ClipboardFiles/" : "Downloads/Imports/") + Id + "/");
             Check(paths != null && paths.Length == sources.Length, "路径清单不完整");
             var roots = new string[paths.Length];
             for (int i = 0; i < paths.Length; ++i)
@@ -318,7 +319,7 @@ namespace ClaudeFilePaste
                       Regex.Escape(original.Substring(0, dot)) + @" \([0-9]+\)" +
                       Regex.Escape(original.Substring(dot)) + "$"), "目标文件名不符");
                 roots[i] = DistroHome + paths[i].Substring(GuestHome.Length - 1).Replace('/', '\\');
-                if (cut) CheckParents(roots[i], DistroHome);
+                if (Move) CheckParents(roots[i], DistroHome);
             }
             return roots;
         }
@@ -359,12 +360,26 @@ namespace ClaudeFilePaste
             return r;
         }
 
+        // The guest identifies the actual paste target before we inspect or serialize files.
+        // Never infer a destructive Shell action from the window caption.
+        internal void SelectTarget(string target)
+        {
+            Check(new[] { "terminal", "manager", "attachment", "desktop" }.Contains(target), "未知粘贴目标");
+            Target = target;
+        }
+
+        internal void CompleteMove(System.Runtime.InteropServices.ComTypes.IDataObject source)
+        {
+            Check(Move && Target != null, "此粘贴位置不允许移动原件");
+            Shell.Complete(source);
+        }
+
         public void Run(string gateway, string mode, string token)
         {
             Check(System.Net.IPAddress.Parse(gateway).AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork &&
                   Regex.IsMatch(mode, @"\A(trial|remote|terminal|gui|drop)\z") &&
                   Regex.IsMatch(token, @"\A([a-f0-9]{32}|none)\z"), "无效的会话");
-            Check((mode == "drop") == (Hover != null || textDrop != null) && (Hover == null || !cut), "无效的拖放操作");
+            Check((mode == "drop") == (Hover != null || textDrop != null) && (Hover == null || !requestedMove), "无效的拖放操作");
             using (var peer = new Process())
             {
                 peer.StartInfo = new ProcessStartInfo {
@@ -386,9 +401,8 @@ namespace ClaudeFilePaste
                 try
                 {
                     var ready = Read(peer, "ready");
-                    Target = ready.target;
+                    SelectTarget(ready.target);
                     Check(AcceptTarget(Target, ready.title), "目标窗口不匹配");
-                    Check(new[] { "terminal", "manager", "attachment", "desktop" }.Contains(Target), "未知粘贴目标");
                     if (Target == "manager")
                     {
                         managerPrefix = ready.folder + "/";
@@ -435,7 +449,7 @@ namespace ClaudeFilePaste
                     Reply saved = Read(peer, "stored");
                     string[] roots = MapPaths(saved.paths);
                     Paths = saved.paths;
-                    if (cut) VerifyDestination(roots);
+                    if (Move) VerifyDestination(roots);
                     Active();
                     Phase = "正在粘贴";
                     // A web page may change its title in its paste handler. The
@@ -446,7 +460,7 @@ namespace ClaudeFilePaste
                     Read(peer, "delivered");
                     peer.StandardInput.Close();
                     Check(peer.WaitForExit(5000) && peer.ExitCode == 0 && errors.Wait(2000), "接收程序退出异常");
-                    if (cut)
+                    if (Move)
                     {
                         VerifyDestination(MapPaths(saved.paths));
                         VerifySources();
@@ -803,9 +817,14 @@ namespace ClaudeFilePaste
                 if (!Active() || job.Cancel) throw new OperationCanceledException();
                 if (job.Paths != null && job.Paths.Length == 1)
                     location = "\n保存位置：" + job.Paths[0];
-                if (source == null)
+                if (job.Target == "attachment")
                 {
-                    Notice((job.Target == "attachment" ? "已保存，请在应用内确认附件。" : "已复制文件。") + location);
+                    Notice("附件已复制，Windows 原件已保留。请在应用内确认附件。" + location);
+                    return;
+                }
+                if (!job.Move || source == null)
+                {
+                    Notice("已复制文件。" + location);
                     return;
                 }
                 // Allow a conservative copy-only deployment without disabling file paste.
@@ -822,11 +841,10 @@ namespace ClaudeFilePaste
                 }
                 if (!Active()) throw new OperationCanceledException();
                 notified = true;
-                Shell.Complete(source);
+                job.CompleteMove(source);
                 bool remaining = originals.Any(p => !ConfirmedMissing(p));
                 File.AppendAllText(journal, remaining ? " check" : " completed");
-                Notice((remaining ? "Linux 已保存，请核对 Windows 原件。" : "已移动文件。") + location +
-                    (job.Target == "attachment" ? "\n请在应用中确认附件状态。" : ""));
+                Notice((remaining ? "Linux 已保存，请核对 Windows 原件。" : "已移动文件。") + location);
             }
             catch (Exception ex)
             {

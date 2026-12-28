@@ -221,15 +221,21 @@ $terminal = '/usr/local/libexec/claude-clipboard-terminal'
 $interactive = ($Mode -in 'Claude','Shell') -and ![Console]::IsInputRedirected -and ![Console]::IsOutputRedirected -and
     ($Command.Count -eq 0 -or ($Mode -eq 'Claude' -and $Command.Count -eq 1 -and $Command[0] -notmatch '^-|;'))
 $gui = $Mode -eq 'Browser' -or ($Mode -eq 'Run' -and $Command[0] -in '/usr/local/bin/claude-desktop','/usr/local/bin/claude-files','/usr/local/bin/claude-browser')
-if ($Mode -eq 'Run' -and $Command.Count -eq 1 -and $Command[0] -eq '/usr/local/bin/claude-desktop' -and
-    $env:CLAUDE_NO_NATIVE_DIALOGS -ne '1') {
-    & wsl.exe -d Claude-WSL -u claude --exec /usr/bin/test -r /usr/local/libexec/claude-native-dialogs
-    if ($LASTEXITCODE -eq 0) {
-        . (Join-Path $PSScriptRoot 'Clipboard-Files.ps1')
-        try {
-            Initialize-FileHost -DesktopDrop:($env:CLAUDE_NO_DESKTOP_DROP -ne '1') -NativeDialogs
-            $nativeDialogs = $true
-        } catch { Write-Warning 'Native file dialogs unavailable. Using Linux dialogs.' }
+if ($Mode -eq 'Run' -and $Command.Count -eq 1 -and $Command[0] -eq '/usr/local/bin/claude-desktop') {
+    # Reusing a window skips claude-workspace run, so check the same guard here too.
+    & wsl.exe -d Claude-WSL -u root --exec /usr/local/sbin/claude-egress-guard ensure $taskGateway | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw '固定出口核验失败。请在控制面板查看网络状态。' }
+    . (Join-Path $PSScriptRoot 'Clipboard-Files.ps1')
+    try {
+        # Compile together even when one integration is disabled. This does not start any listeners.
+        Initialize-FileHost -DesktopDrop -NativeDialogs
+        if (![ClaudeFilePaste.DesktopDrop]::BeginLaunch()) { exit 0 }
+        if ($env:CLAUDE_NO_NATIVE_DIALOGS -ne '1') {
+            & wsl.exe -d Claude-WSL -u claude --exec /usr/bin/test -r /usr/local/libexec/claude-native-dialogs
+            $nativeDialogs = $LASTEXITCODE -eq 0
+        }
+    } catch {
+        Write-Warning 'Windows integration unavailable. Using the isolated Linux launcher.'
     }
 }
 if (($interactive -or $gui) -and $env:CLAUDE_NO_FILE_PASTE -ne '1') {

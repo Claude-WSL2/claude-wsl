@@ -488,7 +488,11 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       // The result of these is only shown in their window.
       const point = name === 'trial' && Array.isArray(center) && center.length === 2 &&
         center.every(n => Number.isInteger(n) && Math.abs(n) < 100000) ? center.join(',') : null;
-      system.open(root, name, name.startsWith('import-') || ['paste', 'export', 'diagnose'].includes(name), point);
+      try {
+        await system.open(root, name, name.startsWith('import-') || ['paste', 'export', 'diagnose'].includes(name), point);
+      } catch {
+        throw new config.InputError('无法启动 Windows 启动器，请检查程序目录和 PowerShell。');
+      }
       return { ok: true };
     },
     'update-check': () => checkUpdate(true),
