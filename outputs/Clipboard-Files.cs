@@ -161,7 +161,6 @@ namespace ClaudeFilePaste
                   "文件名包含控制字符或路径过长");
             Entry e = new Entry { Source = source, Name = name, Index = index,
                                   Folder = (Attributes(source) & FileAttributes.Directory) != 0 };
-            Check(Hover == null || !e.Folder, "请拖入文件，文件夹请先压缩");
             Inspect(e, false);
             list.Add(e);
             if (e.Folder)
@@ -366,7 +365,6 @@ namespace ClaudeFilePaste
                             Check(part.Length > 0 && part.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 &&
                                   !part.EndsWith(".") && !part.EndsWith(" "), "目录名称无法核验");
                     }
-                    Prepare();
                     Stream stream = peer.StandardInput.BaseStream;
                     if (Hover != null)
                     {
@@ -374,6 +372,8 @@ namespace ClaudeFilePaste
                         Hover(stream);
                         Read(peer, "accepted");
                     }
+                    // Wait for release and XDND acceptance before walking a directory tree.
+                    Prepare();
                     Write(stream);
                     Read(peer, "staged");
                     Line(stream, "publish " + Id);

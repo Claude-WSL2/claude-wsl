@@ -378,13 +378,15 @@ with Drop() as drop:
         else:
             assert sys.argv[4] == 'drop'
             drop.paths[0].parent.mkdir(parents=True)
-            for path in drop.paths:
+            (drop.paths[0] / 'empty').mkdir(parents=True)
+            (drop.paths[0] / 'nested.txt').write_text('nested')
+            for path in drop.paths[1:]:
                 path.write_text('sample')
             drop.deliver(drop.paths)
 """
     batch = '20261227-120000-' + 'a' * 32
-    names = ['first #.txt', '中文.txt']
-    wire = f'hover {batch} 2\n'.encode() + b''.join(base64.b64encode(n.encode()) + b'\n' for n in names)
+    names = ['项目 #1', '中文.txt'] + [f'{n}.txt' for n in range(63)]
+    wire = f'hover {batch} {len(names)}\n'.encode() + b''.join(base64.b64encode(n.encode()) + b'\n' for n in names)
     try:
         for action in ('cancel', 'drop'):
             cmd = [sys.executable, '-B', '-c', driver, str(LINUX / 'claude-desktop-drop'),

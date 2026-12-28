@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-28",
+  "items": [
+    {
+      "icon": "files",
+      "title": "Claude Desktop 拖放支持文件夹",
+      "summary": "可同时拖入本地文件和文件夹，取消拖放专用的 64 项上限。",
+      "detail": "更新 Windows 程序和 Linux 环境后重开独立窗口。松手后按原结构复制目录，包含隐藏文件。请确认没有敏感内容。Claude 当前界面决定是否接收目录和附件。",
+      "trial": true
+    }
+  ]
+}

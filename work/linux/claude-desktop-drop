@@ -200,7 +200,7 @@ class Drop(gui['Display']):
 
     def hover(self, stream, home, line, relative, pattern):
         cmd, self.batch, count = line(stream, first=True).split()
-        require(cmd == 'hover' and pattern.fullmatch(self.batch) and 1 <= int(count) <= 64)
+        require(cmd == 'hover' and pattern.fullmatch(self.batch) and 1 <= int(count) <= 100000)
         names = file_names(relative(line(stream)) for _ in range(int(count)))
         self.paths = [home / 'Downloads/Imports' / self.batch / n for n in names]
         self.payload = ''.join(p.as_uri() + '\r\n' for p in self.paths).encode('ascii')
@@ -226,7 +226,8 @@ class Drop(gui['Display']):
         raise TimeoutError('Drag expired')
 
     def deliver(self, paths):
-        require(paths == self.paths and self.current() and all(p.is_file() for p in paths))
+        require(paths == self.paths and self.current() and
+                all(not p.is_symlink() and (p.is_file() or p.is_dir()) for p in paths))
         self.accept()
         self.send('XdndDrop', 0, self.timestamp())
         self.entered = False
