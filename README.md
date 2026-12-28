@@ -363,7 +363,9 @@ python -B work/tests/background-desktop.py --live --json
 1. 在 Windows Claude 选择[第三方 Gateway](https://claude.com/docs/third-party/claude-desktop/gateway)，保持一个可访问的客户端窗口。工具读取 `%LOCALAPPDATA%\Claude-3p\configLibrary` 中已应用的地址和认证方式。当前支持公网 HTTPS 域名、443 端口、Bearer 或 x-api-key 认证，网关需能从 `GET /v1/models` 返回含 Claude 标识的模型。
 2. 在本机交互式 PowerShell 运行 `python -B work/tests/background-desktop.py --configure-gateway`。核对域名后输入专用 Key，不要通过聊天或命令行参数传入。工具用当前 Windows 用户的 DPAPI 加密，保存在 `%LOCALAPPDATA%\Claude-WSL-TestGateway`，绑定所选配置、地址和认证方式。切换配置或轮换密钥后重新运行。清除本机测试凭据时只删除该目录下对应的测试文件。
 3. 运行 `python -B work/tests/background-desktop.py --live`。Windows 侧只读检查现有窗口的进程和控件，不读取对话内容，不能据此判断日常 Windows 客户端自身的出口。Linux 侧在独立虚拟桌面启动真实 Claude，持久配置位于 `/home/claude/.local/state/claude-wsl-gateway-tests`，同一时间仅允许一个实例。启动时用一次性本地凭据读取真实网关返回的模型列表，检查窗口渲染、拖放请求和取消。真实 Key 经标准输入进入 WSL 测试进程，不写入 Linux 配置，不复制日常登录态。
-4. 需要验证付费推理时才用 `python -B work/tests/background-desktop.py --send`。该命令包含上述检查，随后向网关的 `/v1/messages` 发送一条固定短消息，限制输出为 16 个 token，无自动重试。优先选择名称含 Haiku、其次含 Sonnet 的模型，否则使用列表中的首个 Claude 模型。只核对是否收到文本，报告不包含响应内容。此项验证 API 连通性，未覆盖客户端聊天框发送。测试窗口中的本地服务只提供模型列表，不转发聊天或附件。
+4. 需要验证客户端与真实网关完整连接时运行 `python -B work/tests/background-desktop.py --send`。该命令包含上述检查，还允许 Linux 客户端向 `/v1/messages` 发出一次内置连接探测，限制输出为 1 个 token，可能计费。测试服务仅允许模型列表中的模型和已知的单字符探测，不转发普通聊天、附件或额外字段。请求失败不重试。客户端升级后如探测格式改变，工具会报告无法确认。此项未覆盖在聊天框中发送消息。
+
+普通 `--live` 会拒绝所有推理请求，因此客户端可能显示网关探测失败。它只验证模型发现、渲染与拖放请求。首次在新环境运行时，客户端还可能要求选择工作角色。测试结果不代表已经完成首次引导或进入聊天页。
 
 #### 其他专项测试
 

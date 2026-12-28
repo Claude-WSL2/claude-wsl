@@ -156,12 +156,18 @@ class GatewayTests(unittest.TestCase):
             self.assertEqual(client.request.call_args.args, ('GET', '/prefix/v1/models'))
             self.assertEqual(client.request.call_args.kwargs['headers']['Authorization'], 'Bearer unit-test-key')
             response.read.return_value = b'{"content":[{"type":"text","text":"OK"}]}'
-            self.gateway['send_once'](self.auth, catalog)
+            sample = dict(model='claude-test', max_tokens=1, messages=[dict(role='user', content='.')])
+            probe = self.gateway['probe']
+            for change in (dict(max_tokens=32), dict(model='claude-other'), dict(system='ignored'),
+                           dict(messages=[dict(role='user', content='private data')])):
+                with self.assertRaises(ValueError):
+                    probe(json.dumps({**sample, **change}), catalog)
+            message = probe(json.dumps(sample), catalog)
+            self.gateway['request'](*self.auth, message=message)
             self.assertEqual(client.request.call_count, 2)
             self.assertEqual(client.request.call_args.args, ('POST', '/prefix/v1/messages'))
             body = json.loads(client.request.call_args.kwargs['body'])
-            self.assertEqual(body['max_tokens'], 16)
-            self.assertEqual(body['messages'], [dict(role='user', content='Reply with just OK.')])
+            self.assertEqual(body, sample)
 
     def test_rejected_gateway_never_retries_or_prints_body(self):
         for status in (301, 401, 403, 429, 503):

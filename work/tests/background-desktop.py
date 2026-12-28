@@ -62,6 +62,7 @@ def run(args, data=b'', timeout=30):
             hint = '，请核对权限或运行 --configure-gateway' if code in ('401', '403') else ''
             raise Unavailable('Gateway 返回 HTTP ' + code + hint)
         for marker, reason in ((b'CW_PROFILE_BUSY', '专用配置正被另一次测试使用'),
+                               (b'CW_NO_PROBE', '未确认客户端的单次 Gateway 连接探测，禁止自动重发'),
                                (b'CW_NO_MODELS', '网关没有返回可识别的 Claude 模型'),
                                (b'CW_NOT_CONNECTED', 'Linux 客户端没有读取 Gateway 模型列表')):
             if marker in result.stdout.splitlines():
@@ -93,7 +94,8 @@ if ($window.Current.ProcessId -ne $proc[0].Id) { return }
 foreach ($kind in 'Edit','Document','Button') {
     $type = [System.Windows.Automation.ControlType]::$kind
     $condition = [System.Windows.Automation.PropertyCondition]::new($ui::ControlTypeProperty, $type)
-    if (!$window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)) { return }
+    $element = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+    if (!$element -or ($kind -eq 'Edit' -and !$element.Current.IsEnabled)) { return }
 }
 Write-Output 'CW_WINDOWS_UI'
 """)
@@ -185,7 +187,7 @@ def check(live, send=False):
             guest(payload, True, send)
             passed.append('Windows Gateway 配置、真实模型列表、Linux Claude 独立窗口、XDND 请求与取消及前后固定出口')
             if send:
-                passed.append('Gateway Messages API 单条合成消息收到文本回复')
+                passed.append('Linux Claude Desktop 自带的单条 Gateway 探测收到有效 Messages API 回复')
             if not windows:
                 raise Unavailable('没有唯一且可访问的 Windows Claude 窗口，未自动启动或切换前台')
         return 0, passed, ''
@@ -199,7 +201,7 @@ def main():
     parser = argparse.ArgumentParser(description='Claude Desktop 后台验证，无前台回退', allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--live', action='store_true', help='用独立 Gateway 配置验证真实客户端')
-    mode.add_argument('--send', action='store_true', help='包含 --live，并向真实 Gateway 发一条简短 API 测试消息，可能计费')
+    mode.add_argument('--send', action='store_true', help='包含 --live，允许客户端发送一次 1 token 的网关探测，可能计费')
     mode.add_argument('--configure-gateway', action='store_true', help='在本机终端输入并加密保存专用测试 Key')
     parser.add_argument('--json', action='store_true', help='输出机器可读的验证结果')
     args = parser.parse_args()
@@ -215,8 +217,11 @@ def main():
         return 0
     live = args.live or args.send
     code, passed, reason = check(live, args.send)
+    manual = list(MANUAL)
+    if live and not args.send:
+        manual.append('--live 阻止推理，客户端可能显示连接错误。使用 --send 允许一次可能计费的连接探测。')
     report = dict(status=['passed', 'failed', 'unavailable'][code], passed=passed, reason=reason,
-                  manual=MANUAL, live_requested=live, send_requested=args.send)
+                  manual=manual, live_requested=live, send_requested=args.send)
     if args.json:
         print(json.dumps(report))
     else:
@@ -226,7 +231,7 @@ def main():
             print('[停止]', reason)
         if not live:
             print('[未运行] 真实 Claude Desktop，可用 --live 单独启用')
-        for item in MANUAL:
+        for item in manual:
             print('[未验证，需单独安排]', item)
     return code
 

@@ -137,14 +137,15 @@ def models(auth):
                                 for name in ids], 'has_more': False}).encode()
 
 
-def send_once(auth, body):
-    names = [item['id'] for item in json.loads(body)['data']]
-    model = next((name for tier in ('haiku', 'sonnet') for name in names if tier in name.lower()), names[0])
-    message = json.dumps(dict(model=model, max_tokens=16, stream=False,
-                              messages=[dict(role='user', content='Reply with just OK.')])).encode()
-    reply = request(*auth, message=message)
-    if not any(item.get('type') == 'text' and item.get('text', '').strip() for item in reply['content']):
-        raise ValueError('No text reply')
+def probe(raw, body):
+    """Accept only Desktop's built-in one-token connectivity check, never chat traffic."""
+    data = json.loads(raw)
+    for item in json.loads(body)['data']:
+        for text in ('a', '.'):
+            allowed = dict(model=item['id'], max_tokens=1, messages=[dict(role='user', content=text)])
+            if data == allowed and type(data['max_tokens']) is int:
+                return json.dumps(allowed).encode()
+    raise ValueError('Not a connectivity check')
 
 
 @contextmanager
@@ -152,7 +153,7 @@ def profile(url, token, parent=Path('/home/claude/.local/state')):
     """One persistent test profile. Session-specific endpoints never contain the upstream key."""
     import fcntl
     root = parent / 'claude-wsl-gateway-tests'
-    root.mkdir(mode=0o700, exist_ok=True)
+    root.mkdir(mode=0o700, exist_ok=True, parents=True)
 
     def private(path):
         if path.resolve(strict=True) != path or path.stat().st_uid != os.geteuid() or path.stat().st_mode & 0o077:
@@ -190,33 +191,73 @@ def profile(url, token, parent=Path('/home/claude/.local/state')):
 
 
 @contextmanager
-def catalog(body, marker):
-    """Serve only the verified catalog. No forwarding, inference, telemetry or request logs."""
+def catalog(body, marker, auth=None):
+    """Offer real models and, if requested, a single client-initiated connection test."""
     token = secrets.token_hex(24)
     seen = threading.Event()
+    sent = threading.Event()
+    once = threading.Lock()
 
     class Catalog(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
 
-        def do_GET(self):
-            # Desktop appends pagination parameters. Never relay them upstream.
-            if self.path.partition('?')[0] != '/v1/models' or self.headers.get('Authorization') != 'Bearer ' + token:
-                self.send_error(403)
-                return
+        def valid(self, path):
+            return self.path.partition('?')[0] == path and self.headers.get('Authorization') == 'Bearer ' + token
+
+        def respond(self, data):
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
-            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Content-Length', str(len(data)))
             self.end_headers()
-            self.wfile.write(body)
-            seen.set()
-            marker.touch()
+            self.wfile.write(data)
 
-    with ThreadingHTTPServer(('127.0.0.1', 0), Catalog) as server:
+        def do_GET(self):
+            # Desktop appends pagination parameters. Never relay them upstream.
+            if not self.valid('/v1/models'):
+                return self.send_error(403)
+            self.respond(body)
+            seen.set()
+            if auth is None:
+                marker.touch()
+
+        def do_POST(self):
+            if not self.valid('/v1/messages') or not auth:
+                return self.send_error(403)
+            try:
+                size = int(self.headers.get('Content-Length', '0'))
+                if not 0 < size <= 1024 or self.headers.get('Transfer-Encoding'):
+                    return self.send_error(400)
+                self.connection.settimeout(3)
+                message = probe(self.rfile.read(size), body)
+            except (ValueError, OSError, RecursionError):
+                return self.send_error(400)
+            if not once.acquire(blocking=False):
+                return self.send_error(409)
+            try:
+                reply = request(*auth, message=message)
+                if (reply.get('type') != 'message' or reply.get('role') != 'assistant'
+                        or not isinstance(reply.get('content'), list)):
+                    return self.send_error(502)
+                data = json.dumps(reply).encode()
+                if auth[2].encode() in data:
+                    return self.send_error(502)
+                self.respond(data)
+                sent.set()
+            except (SystemExit, OSError, ValueError, AttributeError, http.client.HTTPException):
+                self.send_error(502)
+            finally:
+                marker.touch()
+
+    class PrivateServer(ThreadingHTTPServer):
+        def handle_error(self, *args):
+            pass  # Never log request details.
+
+    with PrivateServer(('127.0.0.1', 0), Catalog) as server:
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
         try:
-            yield 'http://127.0.0.1:%d' % server.server_port, token, seen
+            yield 'http://127.0.0.1:%d' % server.server_port, token, seen, sent
         finally:
             server.shutdown()
             worker.join()

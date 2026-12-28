@@ -114,8 +114,9 @@ def smoke():
             inspect_window(app)
             # Wait for the parent catalog to observe this Electron instance.
             deadline = time.monotonic() + 20
-            while not (HERE / 'catalog-read').is_file() and time.monotonic() < deadline and app.poll() is None:
+            while not (HERE / 'gateway-ready').is_file() and time.monotonic() < deadline and app.poll() is None:
                 time.sleep(.2)
+            time.sleep(.5)
         finally:
             try:
                 os.killpg(app.pid, signal.SIGTERM)
@@ -147,15 +148,17 @@ def main(mode, inside):
     if live:
         os.umask(0o077)
         body = gateway['models'](AUTH)
-        with gateway['catalog'](body, HERE / 'catalog-read') as (url, token, seen):
+        send = sys.argv[2:] == ['--send']
+        with gateway['catalog'](body, HERE / 'gateway-ready', AUTH if send else None) as (url, token, seen, sent):
             with gateway['profile'](url, token) as root:
                 suite['private_session'](command, live=True, config=root)
                 if not seen.is_set():
                     print('CW_NOT_CONNECTED', flush=True)
                     sys.exit(2)
-        if sys.argv[2:] == ['--send']:
-            network(True)
-            gateway['send_once'](AUTH, body)
+        if send:
+            if not sent.is_set():
+                print('CW_NO_PROBE', flush=True)
+                sys.exit(2)
             print('CW_SENT', flush=True)
     else:
         suite['private_session'](command)
