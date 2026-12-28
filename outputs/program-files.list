@@ -219,6 +219,7 @@ work/rebuild/package.py
 work/rebuild/README.md
 work/rebuild/rebuild.py
 work/tests/background-desktop.py
+work/tests/desktop-gateway.py
 work/tests/download-server.cjs
 work/tests/fake-proxy.py
 work/tests/fake-wsl.sh

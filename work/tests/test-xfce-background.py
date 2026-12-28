@@ -14,13 +14,15 @@ HERE = Path(__file__).resolve().parent
 CLAUDE = Path('/usr/lib/claude-desktop/claude-desktop')
 NS = Path('/run/claude-workspace/netns-id')
 suite = runpy.run_path(str(HERE / 'test-xfce-desktop.py'))
+gateway = runpy.run_path(str(HERE / 'desktop-gateway.py'))
 
 
 def network(live):
     if os.geteuid() == 0:
         raise RuntimeError('Unprivileged execution required')
     if live:
-        if os.readlink('/proc/self/ns/net') != NS.read_text().strip():
+        if (os.readlink('/proc/self/ns/net') != NS.read_text().strip()
+                or [name for _, name in socket.if_nameindex()] != ['lo']):
             raise RuntimeError('Outside workspace')
     elif any(name != 'lo' for _, name in socket.if_nameindex()):
         raise RuntimeError('Offline network namespace required')
@@ -100,13 +102,21 @@ def inspect_window(app):
 def smoke():
     network(True)
     suite['private_display']()
-    with subprocess.Popen([CLAUDE, '--user-data-dir=' + str(Path.home() / 'profile'),
+    root = Path(os.environ['XDG_CONFIG_HOME'])
+    if root != Path('/home/claude/.local/state/claude-wsl-gateway-tests') or root.resolve() != root:
+        raise RuntimeError('Missing isolated profile')
+    with subprocess.Popen([CLAUDE,
                            '--password-store=basic', '--ozone-platform=x11', '--disable-quic',
                            '--proxy-server=http://127.0.0.1:3128', '--proxy-bypass-list=localhost;127.0.0.1;[::1]'],
                           start_new_session=True, stdin=subprocess.DEVNULL,
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as app:
         try:
             inspect_window(app)
+            # Wait for the parent catalog to observe this Electron instance.
+            deadline = time.monotonic() + 20
+            while not (HERE / 'gateway-ready').is_file() and time.monotonic() < deadline and app.poll() is None:
+                time.sleep(.2)
+            time.sleep(.5)
         finally:
             try:
                 os.killpg(app.pid, signal.SIGTERM)
@@ -134,7 +144,24 @@ def main(mode, inside):
     dependencies(live)
     if not live:
         subprocess.run([sys.executable, '-IB', HERE / 'test-clipboard-files.py'], check=True, timeout=20)
-    suite['private_session']([sys.executable, '-IB', str(Path(__file__).resolve()), mode, '--inside'], live)
+    command = [sys.executable, '-IB', str(Path(__file__).resolve()), mode, '--inside']
+    if live:
+        os.umask(0o077)
+        body = gateway['models'](AUTH)
+        send = sys.argv[2:] == ['--send']
+        with gateway['catalog'](body, HERE / 'gateway-ready', AUTH if send else None) as (url, token, seen, sent):
+            with gateway['profile'](url, token) as root:
+                suite['private_session'](command, live=True, config=root)
+                if not seen.is_set():
+                    print('CW_NOT_CONNECTED', flush=True)
+                    sys.exit(2)
+        if send:
+            if not sent.is_set():
+                print('CW_NO_PROBE', flush=True)
+                sys.exit(2)
+            print('CW_SENT', flush=True)
+    else:
+        suite['private_session'](command)
     print('CW_READY', mode, flush=True)
 
 

@@ -355,8 +355,17 @@ python -B work/tests/background-desktop.py --live --json
 ```
 
 - 默认用内存中的 Windows OLE 对象生成文本、HTML、图片和虚拟文件，通过标准输入把合成样本送入断网的 Linux 网络命名空间。在独立 X 桌面用 GTK 验证拖放接收、取消、私有剪贴板粘贴和文件对话框协议。禁用 VNC 剪贴板同步，只在内存中检查测试窗口画面。
-- `--live` 在以上检查通过后额外启动真实 Claude Desktop。请先按正常流程启用隔离工作区并通过固定出口校验。测试经 `claude-workspace run` 启动，核对网络命名空间和前后出口，失败即停止，禁止回退直连。使用一次性空配置，检查窗口渲染和悬停时的数据请求后取消拖放，不使用日常登录会话，不发送消息。
+- 真实客户端默认运行 `--live`，复用独立的 Gateway 测试环境，不发送消息。先按正常流程启用隔离工作区并通过固定出口校验。所有测试请求经 `claude-workspace run` 和隔离命名空间内的代理发出，启动前和退出后核对固定出口，失败停止，禁止回退直连。
 - `--json` 输出结构化报告。退出码 `0` 表示所选后台检查通过，`1` 表示检查失败，`2` 表示环境不可用或参数错误。报告的 `manual` 始终列出未验证项。资源管理器、浏览器、微信和 QQ 的真实跨窗口拖动，多屏命中、遮挡和光标反馈，Windows 原生对话框外观、宿主剪贴板互通以及已登录聊天中的附件上传，均需单独验证。
+
+#### 首次配置真实 Gateway
+
+1. 在 Windows Claude 选择[第三方 Gateway](https://claude.com/docs/third-party/claude-desktop/gateway)，保持一个可访问的客户端窗口。工具读取 `%LOCALAPPDATA%\Claude-3p\configLibrary` 中已应用的地址和认证方式。当前支持公网 HTTPS 域名、443 端口、Bearer 或 x-api-key 认证，网关需能从 `GET /v1/models` 返回含 Claude 标识的模型。
+2. 在本机交互式 PowerShell 运行 `python -B work/tests/background-desktop.py --configure-gateway`。核对域名后输入专用 Key，不要通过聊天或命令行参数传入。工具用当前 Windows 用户的 DPAPI 加密，保存在 `%LOCALAPPDATA%\Claude-WSL-TestGateway`，绑定所选配置、地址和认证方式。切换配置或轮换密钥后重新运行。清除本机测试凭据时只删除该目录下对应的测试文件。
+3. 运行 `python -B work/tests/background-desktop.py --live`。Windows 侧只读检查现有窗口的进程和控件，不读取对话内容，不能据此判断日常 Windows 客户端自身的出口。Linux 侧在独立虚拟桌面启动真实 Claude，持久配置位于 `/home/claude/.local/state/claude-wsl-gateway-tests`，同一时间仅允许一个实例。启动时用一次性本地凭据读取真实网关返回的模型列表，检查窗口渲染、拖放请求和取消。真实 Key 经标准输入进入 WSL 测试进程，不写入 Linux 配置，不复制日常登录态。
+4. 需要验证客户端与真实网关完整连接时运行 `python -B work/tests/background-desktop.py --send`。该命令包含上述检查，还允许 Linux 客户端向 `/v1/messages` 发出一次内置连接探测，限制输出为 1 个 token，可能计费。测试服务仅允许模型列表中的模型和已知的单字符探测，不转发普通聊天、附件或额外字段。请求失败不重试。客户端升级后如探测格式改变，工具会报告无法确认。此项未覆盖在聊天框中发送消息。
+
+普通 `--live` 会拒绝所有推理请求，因此客户端可能显示网关探测失败。它只验证模型发现、渲染与拖放请求。首次在新环境运行时，客户端还可能要求选择工作角色。测试结果不代表已经完成首次引导或进入聊天页。
 
 #### 其他专项测试
 
