@@ -215,11 +215,23 @@ if ($Mode -eq 'Run' -and $Command.Count -eq 1 -and $Command[0] -eq '/usr/local/b
     exit $LASTEXITCODE
 }
 $filePaste = $null
+$nativeDialogs = $false
 $terminal = '/usr/local/libexec/claude-clipboard-terminal'
 # Leave scripted invocations, CLI flags and tmux command separators alone.
 $interactive = ($Mode -in 'Claude','Shell') -and ![Console]::IsInputRedirected -and ![Console]::IsOutputRedirected -and
     ($Command.Count -eq 0 -or ($Mode -eq 'Claude' -and $Command.Count -eq 1 -and $Command[0] -notmatch '^-|;'))
 $gui = $Mode -eq 'Browser' -or ($Mode -eq 'Run' -and $Command[0] -in '/usr/local/bin/claude-desktop','/usr/local/bin/claude-files','/usr/local/bin/claude-browser')
+if ($Mode -eq 'Run' -and $Command.Count -eq 1 -and $Command[0] -eq '/usr/local/bin/claude-desktop' -and
+    $env:CLAUDE_NO_NATIVE_DIALOGS -ne '1') {
+    & wsl.exe -d Claude-WSL -u claude --exec /usr/bin/test -r /usr/local/libexec/claude-native-dialogs
+    if ($LASTEXITCODE -eq 0) {
+        . (Join-Path $PSScriptRoot 'Clipboard-Files.ps1')
+        try {
+            Initialize-FileHost -DesktopDrop:($env:CLAUDE_NO_DESKTOP_DROP -ne '1') -NativeDialogs
+            $nativeDialogs = $true
+        } catch { Write-Warning 'Native file dialogs unavailable. Using Linux dialogs.' }
+    }
+}
 if (($interactive -or $gui) -and $env:CLAUDE_NO_FILE_PASTE -ne '1') {
     # Keep a new launcher compatible with an older guest until it is updated.
     & wsl.exe -d Claude-WSL -u claude --exec /usr/bin/test -x $terminal
@@ -251,6 +263,9 @@ try {
         . (Join-Path $PSScriptRoot 'Wslg-Pointer.ps1')
         $env:CLAUDE_WSLG_POINTER = Get-LaunchPointerSize
         $env:WSLENV = (@($savedWslEnv, 'CLAUDE_WSLG_POINTER/u') | Where-Object { $_ }) -join ':'
+    }
+    if ($nativeDialogs) {
+        exit ([ClaudeFilePaste.NativeDialogs]::Run($taskGateway))
     }
     & wsl.exe -d Claude-WSL -u root --exec /usr/local/sbin/claude-workspace $taskAction $taskGateway @taskLinuxCommand
     exit $LASTEXITCODE

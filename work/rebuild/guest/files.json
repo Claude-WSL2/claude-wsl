@@ -25,6 +25,7 @@
   {"component": "core", "source": "claude-clipboard-files", "path": "/usr/local/libexec/claude-clipboard-files", "owner": "root", "group": "root", "mode": "755"},
   {"component": "core", "source": "claude-clipboard-terminal", "path": "/usr/local/libexec/claude-clipboard-terminal", "owner": "root", "group": "root", "mode": "755"},
   {"component": "gui", "source": "claude-desktop-drop", "path": "/usr/local/libexec/claude-desktop-drop", "owner": "root", "group": "root", "mode": "644"},
+  {"component": "gui", "source": "claude-native-dialogs", "path": "/usr/local/libexec/claude-native-dialogs", "owner": "root", "group": "root", "mode": "644"},
   {"component": "gui", "source": "claude-clipboard-target", "path": "/usr/local/libexec/claude-clipboard-target", "owner": "root", "group": "root", "mode": "755"},
   {"component": "core", "source": "claude-code", "path": "/usr/local/bin/claude-code", "owner": "root", "group": "root", "mode": "755"},
   {"component": "core", "source": "claude-egress-line", "path": "/usr/local/bin/claude-egress-line", "owner": "root", "group": "root", "mode": "755"},

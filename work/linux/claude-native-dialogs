@@ -1,0 +1,257 @@
+#!/usr/bin/python3 -I
+"""FileChooser portal on a private session bus for one isolated Claude Desktop."""
+import base64
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+from gi.repository import Gio, GLib
+
+files = runpy.run_path(str(Path(__file__).with_name('claude-clipboard-files')))
+require = files['require']
+PORTAL = '/org/freedesktop/portal/desktop'
+BUS = 'org.freedesktop.DBus'
+CHOOSER = Gio.DBusNodeInfo.new_for_xml(
+    '<node><interface name="org.freedesktop.portal.FileChooser">'
+    '<property name="version" type="u" access="read"/>' +
+    ''.join(f'<method name="{name}"><arg type="s" direction="in"/>'
+            '<arg type="s" direction="in"/><arg type="a{sv}" direction="in"/>'
+            '<arg type="o" direction="out"/></method>' for name in ('OpenFile', 'SaveFile')) +
+    '</interface></node>')
+REQUEST = Gio.DBusNodeInfo.new_for_xml(
+    '<node><interface name="org.freedesktop.portal.Request"><method name="Close"/></interface></node>')
+
+
+def prompt(action, **kwargs):
+    print('chooser ' + json.dumps(dict(action=action, **kwargs)), flush=True)
+
+
+def record(source):
+    raw = source.readline(65540)
+    require(raw.endswith(b'\n'))
+    return raw.removeprefix(b'\xef\xbb\xbf').rstrip(b'\r\n')
+
+
+class Cancelled(Exception):
+    pass
+
+
+class Upload(io.RawIOBase):
+    """Decode bounded frames so a failed batch can be discarded up to its terminator."""
+    def __init__(self, source):
+        self.source = source
+        self.pending = b''
+        self.ended = False
+
+    def readable(self):
+        return True
+
+    def readinto(self, buf):
+        if not self.pending and not self.ended:
+            data = record(self.source)
+            if data in (b'.', b'!'):
+                self.ended = True
+                if data == b'!':
+                    raise Cancelled()
+            else:
+                require(data)
+                self.pending = base64.b64decode(data, validate=True)
+        n = min(len(buf), len(self.pending))
+        buf[:n] = self.pending[:n]
+        self.pending = self.pending[n:]
+        return n
+
+    def discard(self):
+        while not self.ended:
+            self.ended = record(self.source) in (b'.', b'!')
+
+
+def receive(source, home, active):
+    upload = Upload(source)
+    try:
+        with io.BufferedReader(upload) as stream:
+            version, batch, action, count = files['line'](stream, first=True).split()
+            require(version == files['VERSION'] and action == 'copy')
+            return files['store'](stream, home, 'imports', batch, int(count),
+                                  lambda: stream.read(1) == b'' and active())
+    finally:
+        upload.discard()
+
+
+def transmit(path, output):
+    # Never read through a link or publish an incomplete/changing download.
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as stream:
+        before = os.fstat(stream.fileno())
+        require(stat.S_ISREG(before.st_mode) and before.st_uid == os.getuid() and before.st_nlink == 1)
+        digest = hashlib.sha256()
+        while data := stream.read(49152):
+            digest.update(data)
+            output.write(base64.b64encode(data) + b'\n')
+        after = os.fstat(stream.fileno())
+        require(before.st_ctime_ns == after.st_ctime_ns and stream.tell() == before.st_size and
+                os.path.samestat(after, path.lstat()))
+        output.write(b'end %d %s\n' % (before.st_size, base64.b64encode(digest.digest())))
+        output.flush()
+
+
+class Portal:
+    busy = False
+
+    def __init__(self, bus):
+        self.bus = bus
+        bus.register_object(PORTAL, CHOOSER.interfaces[0], self.choose,
+                            lambda *_: GLib.Variant('u', 4), None)
+        result = self.dbus('RequestName', '(su)', ('org.freedesktop.portal.Desktop', 4))
+        require(result == 1)
+
+    def dbus(self, method, signature, args):
+        return self.bus.call_sync(BUS, '/org/freedesktop/DBus', BUS, method,
+                                  GLib.Variant(signature, args), None, 0, 2500, None).unpack()[0]
+
+    def choose(self, conn, sender, path, interface, method, args, invocation):
+        try:
+            require(not self.busy and self.app.poll() is None)
+            require(self.dbus('GetConnectionUnixProcessID', '(s)', (sender,)) == self.app.pid)
+            options = args.unpack()[2]
+            token = options['handle_token']
+            require(re.fullmatch('[a-zA-Z0-9_]+', token))
+            handle = PORTAL + '/request/' + sender[1:].replace('.', '_') + '/' + token
+            self.registration = conn.register_object(handle, REQUEST.interfaces[0], self.close, None, None)
+        except Exception:
+            invocation.return_dbus_error('org.freedesktop.portal.Error.Failed', 'Chooser unavailable')
+            return
+        self.busy = True
+        self.sender, self.handle = sender, handle
+        self.cancelled = False
+        invocation.return_value(GLib.Variant('(o)', (handle,)))
+        threading.Thread(target=self.transfer, args=(method, options), daemon=True).start()
+
+    def close(self, conn, sender, path, interface, method, args, invocation):
+        if sender != self.sender:
+            invocation.return_dbus_error('org.freedesktop.portal.Error.NotAllowed', 'Invalid sender')
+            return
+        self.cancelled = True
+        invocation.return_value(None)
+
+    def reply(self, code, paths=()):
+        if not self.registration:
+            return
+        self.bus.unregister_object(self.registration)
+        self.registration = None
+        if not self.cancelled:
+            result = {'uris': GLib.Variant('as', [p.as_uri() for p in paths])} if not code else {}
+            self.bus.emit_signal(self.sender, self.handle, 'org.freedesktop.portal.Request', 'Response',
+                                 GLib.Variant('(ua{sv})', (code, result)))
+
+    def finish(self, code, paths):
+        self.reply(code, paths)
+        self.busy = False
+
+    def active(self):
+        return not self.cancelled and self.app.poll() is None
+
+    def transfer(self, method, options):
+        code, paths = 1, []
+        try:
+            if method == 'OpenFile':
+                prompt('open', multiple=bool(options.get('multiple')), directory=bool(options.get('directory')))
+                paths = receive(sys.stdin.buffer, Path.home(), self.active)
+            else:
+                self.save(options.get('current_name', 'download'))
+            code = 0
+        except Cancelled:
+            pass
+        except Exception:
+            code = 2
+            if method == 'OpenFile':
+                prompt('error')
+            else:
+                print('!', flush=True)
+                record(sys.stdin.buffer)
+        finally:
+            GLib.idle_add(self.finish, code, paths)
+
+    def save(self, name):
+        if not name or name in ('.', '..') or '/' in name or '\0' in name or len(name.encode()) > 255:
+            name = 'download'
+        prompt('save', name=name)
+        if record(sys.stdin.buffer) != b'save':
+            raise Cancelled()
+        require(self.active())
+        root = files['private_folder'](Path.home(), 'Downloads', 'Imports')
+        with tempfile.TemporaryDirectory(prefix='.save-', dir=root) as folder:
+            target = Path(folder) / name
+            done = threading.Event()
+
+            def changed(monitor, file, other, event):
+                events = Gio.FileMonitorEvent
+                if file.get_path() == str(target) and event in (events.CREATED, events.CHANGED,
+                                                                 events.DELETED, events.MOVED_OUT):
+                    done.clear()
+                if ((event == events.CHANGES_DONE_HINT and file.get_path() == str(target)) or
+                        (event == events.MOVED_IN and file.get_path() == str(target)) or
+                        (event == events.RENAMED and other and other.get_path() == str(target))):
+                    done.set()
+
+            watch = Gio.File.new_for_path(folder).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
+            watch.connect('changed', changed)
+            try:
+                # Arm the monitor before handing the URI to Electron (even for zero-byte files).
+                GLib.idle_add(self.reply, 0, [target])
+                deadline = time.monotonic() + 1800
+                while self.active() and time.monotonic() < deadline:
+                    if not done.wait(.25):
+                        continue
+                    try:
+                        before = target.lstat()
+                        # Chromium can reserve the final name before renaming its .crdownload.
+                        time.sleep(.4 if before.st_size else 1)
+                        if (done.is_set() and before.st_ctime_ns == target.lstat().st_ctime_ns
+                                and not any(f != target for f in target.parent.glob('*.crdownload'))):
+                            break
+                    except FileNotFoundError:
+                        continue
+                else:
+                    raise TimeoutError('Download did not finish')
+                require(self.active() and target.parent.resolve() == Path(folder))
+                transmit(target, sys.stdout.buffer)
+                if record(sys.stdin.buffer) != b'saved':
+                    raise Cancelled()
+            finally:
+                watch.cancel()
+
+
+def main():
+    require(os.geteuid() != 0 and os.readlink('/proc/self/ns/net') ==
+            Path('/run/claude-workspace/netns-id').read_text().strip())
+    os.umask(0o077)
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+    portal = Portal(bus)
+    loop = GLib.MainLoop()
+    with subprocess.Popen(sys.argv[1:], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL) as app:
+        portal.app = app
+
+        def check_app():
+            if app.poll() is None:
+                return True
+            loop.quit()
+            return False
+
+        GLib.timeout_add(250, check_app)
+        loop.run()
+        return app.returncode
+
+
+if __name__ == '__main__':
+    sys.exit(main())

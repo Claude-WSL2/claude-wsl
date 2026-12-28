@@ -204,6 +204,15 @@ Windows 与 Xfce 可以双向复制文字和图片。单次复制失败时可重
 
 直接在支持图片的应用中粘贴截图可得到图片。用控制面板的“粘贴截图或文件”会把文件保存到 `~/Downloads/Imports` 并尝试复制 Linux 路径。如果剪贴板被占用，导入窗口中仍会显示已保存的路径。
 
+## 在 Claude Desktop 中打开和保存 Windows 文件（试用）
+
+更新 Windows 程序和 Linux 环境，完全退出 Claude Desktop，再通过 Windows 快捷方式或 `Claude-WSL.cmd desktop` 打开独立窗口。
+
+- **上传附件**。在聊天输入框点“+” → “上传”，在 Windows 窗口中按住 Ctrl 或 Shift 选择多个文件。确认后，程序将所选内容复制到隔离环境的 `~/Downloads/Imports` 批次目录，核验后交给 Claude。Windows 原件保留，同批次重名的副本会追加编号。Claude 可能在发送消息前上传附件。
+- **保存下载**。点击 Claude 生成文件的下载按钮，选择 Windows 目录和文件名。遇到同名文件时，可确认覆盖、返回改名或取消。下载先写入临时文件，校验长度与 SHA-256 后才提交。如果目标在传输期间发生变化，程序会停止保存。请等文件出现在目标目录后再退出。
+- 请选择本地固定磁盘上的文件和目录。网络路径、重解析点和未下载的云端文件不受支持。一次处理一个选择或保存请求。Claude 的附件格式和大小限制仍然适用。
+- 仅接管独立窗口的文件选择请求。Claude 的联网和下载仍通过隔离环境及固定出口。启动前设置 Windows 环境变量 `CLAUDE_NO_NATIVE_DIALOGS=1` 可恢复 Linux 对话框。只更新 Windows 程序时，旧 Linux 环境继续使用原有窗口。
+
 ## 从 Windows 拖放到 Claude Desktop（试用）
 
 更新 Windows 程序和 Linux 环境后，关闭并重新运行 `Claude-WSL.cmd desktop`，打开独立的 WSLg 窗口。在 Windows 资源管理器中选中本地文件、文件夹或两者的组合，用鼠标左键拖到 Claude 聊天区，看到 Claude 的拖放提示后松手。窗口移动、调整大小或换到不同缩放的屏幕时，会自动跟踪位置。
