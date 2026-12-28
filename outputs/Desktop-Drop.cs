@@ -221,7 +221,7 @@ namespace ClaudeFilePaste
                     else if (!t.Batch.Cancel)
                     {
                         explorer = false;
-                        Notify("无法确认拖放目标或文件，请检查 Linux 更新并使用本地普通文件。");
+                        Notify("无法确认拖放目标或文件，请检查 Linux 更新和本地文件或文件夹。");
                     }
                 }
                 Cancel();
@@ -295,7 +295,6 @@ namespace ClaudeFilePaste
                     // OLE supplies screen pixels even when the callback virtualizes Cursor.Position.
                     string position = Position(frame, new Point(e.X, e.Y));
                     if (files == null || files.Length == 0 || position == null) return;
-                    if (files.Length > 64) { Notify("一次最多拖入 64 个文件。"); return; }
                     try { ownsGate = gate.WaitOne(0); } catch (AbandonedMutexException) { ownsGate = true; }
                     if (!ownsGate) return;
                     var t = new Transfer(files, target, caption, position);

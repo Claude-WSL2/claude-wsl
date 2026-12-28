@@ -10,6 +10,13 @@ namespace ClaudeFilePaste {
     using System.Runtime.InteropServices.ComTypes;
     public class TestShell : IDataObject {
         int step;
+        public static void CheckDrop(string[] paths) {
+            var batch = new Batch(paths, false);
+            batch.Hover = delegate(System.IO.Stream stream) {};
+            batch.Prepare();
+            batch.Write(System.IO.Stream.Null);
+            if (batch.Items != 4 || batch.Bytes != 7) throw new Exception("Incomplete directory drop");
+        }
         public static void Test() {
             var fake = new TestShell();
             Shell.Complete(fake);
@@ -61,6 +68,7 @@ try {
     if (!$wire.StartsWith("file-paste-1 $($batch.Id) cut 2" + [char]10) -or
         !$wire.EndsWith("E" + [char]10) -or $batch.Items -ne 4 -or $batch.Bytes -ne 7) { throw 'Invalid paste stream' }
     $batch.VerifySources()
+    [ClaudeFilePaste.TestShell]::CheckDrop($files)
     $batch.VerifyDestination($files)
     [IO.File]::WriteAllBytes($inner, [byte[]]@(35,33,13,11))
     Assert-Rejected { $batch.VerifyDestination($files) }
