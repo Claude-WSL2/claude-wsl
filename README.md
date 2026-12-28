@@ -2,12 +2,20 @@
 
 # Claude-WSL
 
-在 Windows 上用独立的 WSL 2 发行版运行 Claude Code、Claude Desktop 和 Firefox。你指定一个固定的公网 IPv4，Claude-WSL 持续核对实际出口。检测到地址不符时，立即切断工作环境的网络。
+Claude-WSL 的首要目标是**在保持网络隔离和固定公网 IPv4 出口的前提下，让 Claude Desktop 在 Windows 上用起来像原生应用**。
+
+Claude Desktop 运行在独立的 WSL 2 发行版中。你指定固定出口，Claude-WSL 持续核对实际地址，检测到不符时立即切断工作环境的网络。项目同时支持 Claude Code、Firefox 和 Linux 桌面。
 
 **[下载 Windows x64 压缩包](https://github.com/Claude-WSL2/claude-wsl/archive/refs/heads/main.zip)** · [安装](#安装) · [让 AI 协助安装](#让-ai-协助安装) · [日常使用](#日常使用) · [出错时](#出错时) · [更新](#更新) · [卸载](#卸载) · [网络限制](#网络隔离与限制)
 
 > [!IMPORTANT]
 > Claude-WSL 运行时，共享网络的其他 WSL 2 发行版和 Docker Desktop 也会失去直连能力。需要恢复时，先保存 Claude-WSL 里的工作，再点“状态” → “全部停止”。关闭面板不会停止已启动的环境。
+
+## 项目目标与取舍
+
+优先完善 Claude Desktop 的日常操作，包括从资源管理器拖放、选择附件、保存下载、复制粘贴、跨屏使用窗口和接收通知。目标是让用户在熟悉的 Windows 界面完成这些操作，无需手动转换路径或在两个桌面之间搬运文件。各功能的实际支持范围见下文。
+
+评估新功能时，先确认 Claude 的联网操作始终经过隔离环境和指定出口。代理不可用或出口校验失败时，不得回退到直连，也不得把联网请求转交给未受同等保护的 Windows 程序。满足这一前提后，优先复用 Windows 原生控件和 Claude 自身的交互。验收时从真实 Claude Desktop 入口检查操作、取消与失败后的行为，并复核出口状态。
 
 ## 安装
 
