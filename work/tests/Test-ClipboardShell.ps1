@@ -41,12 +41,20 @@ namespace ClaudeFilePaste {
                     throw new Exception("Missing cut intent");
                 string copy = Path.Combine(dir, "verified.txt");
                 File.Copy(path, copy);
+                var attachment = new Batch(paths, true);
+                attachment.SelectTarget("attachment");
+                attachment.Prepare();
+                attachment.Write(Stream.Null);
+                try { attachment.CompleteMove(obj); throw new Exception("Attachment accepted move"); }
+                catch (InvalidDataException) {}
+                if (File.ReadAllBytes(path)[0] != 23) throw new Exception("Lost attachment source");
                 var batch = new Batch(paths, true);
+                batch.SelectTarget("manager");
                 batch.Prepare();
                 batch.Write(Stream.Null);
                 batch.VerifyDestination(new[] { copy });
                 batch.VerifySources();
-                Shell.Complete(obj);
+                batch.CompleteMove(obj);
                 for (int i=0;i<30 && File.Exists(path);++i) {
                     System.Windows.Forms.Application.DoEvents();
                     System.Threading.Thread.Sleep(100);
