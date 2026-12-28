@@ -639,6 +639,12 @@ namespace ClaudeFilePaste
             return text.ToString();
         }
 
+        static bool DesktopCaption(string caption)
+        {
+            return caption.StartsWith("Claude ", StringComparison.Ordinal) ||
+                   caption.Contains(" - Claude ") || caption.Contains(" — Claude ");
+        }
+
         bool Active()
         {
             return !stopped && window != IntPtr.Zero && window == GetForegroundWindow() &&
@@ -714,6 +720,10 @@ namespace ClaudeFilePaste
         {
             if (m.Msg == 0x031D && window != IntPtr.Zero && sequence != Shell.GetClipboardSequenceNumber())
                 InvalidateTarget();
+            if (m.Msg == 0x031D && job == null && !handling && !stopped && Handle != IntPtr.Zero)
+            {
+                try { Tick(); } catch (Exception) { Disarm(); }
+            }
             if (m.Msg != 0x0312) { base.WndProc(ref m); return; }
             if (handling || job != null || !Active()) return;
             handling = true;
@@ -725,7 +735,8 @@ namespace ClaudeFilePaste
                 var data = Clipboard.GetDataObject();
                 originals = data == null ? null : data.GetData(DataFormats.FileDrop, false) as string[];
                 if (originals == null || originals.Length == 0) throw new InvalidDataException("请先复制文件");
-                source = Shell.CutSource(data);
+                source = Environment.GetEnvironmentVariable("CLAUDE_PREVIEW_COPY_ONLY") == "1" &&
+                    DesktopCaption(title) ? null : Shell.CutSource(data);
                 if (!Active()) throw new InvalidDataException("剪贴板发生变化，请重新粘贴");
                 if (source != null)
                 {

@@ -96,6 +96,10 @@ module.exports = {
   open(root, name, hold = false, point = null, launch = spawn) {
     // "start cmd.exe" creates a second, visible console even with windowsHide.
     // Xfce has its own launcher and reports failures in a dialog.
+    if (name === 'preview-imports') {
+      return launch(POWERSHELL, ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File',
+        path.join(root, 'outputs', 'Preview-Imports.ps1')], { stdio: 'ignore', windowsHide: true }).on('error', () => {});
+    }
     if (name === 'trial') {
       return launch(POWERSHELL, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
         path.join(root, 'outputs', 'Start-Trial-Desktop.ps1'), '-Detach'],

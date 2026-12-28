@@ -178,11 +178,28 @@ namespace ClaudeFilePaste
 
         public static int Run(string gateway)
         {
+            return Run(gateway, null, null, null);
+        }
+
+        public static int Run(string gateway, string script, string portal, Action notify)
+        {
+            return Run(gateway,script,portal,notify,null);
+        }
+
+        public static int Run(string gateway,string script,string portal,Action notify,Action<string> progress)
+        {
+            string command = " /usr/bin/env CLAUDE_NATIVE_DIALOGS=1 /usr/local/bin/claude-desktop";
+            if (script != null) {
+                Convert.FromBase64String(script);
+                Convert.FromBase64String(portal);
+                command = " /usr/bin/python3 -IB -c \"import gzip,base64;exec(gzip.decompress(base64.b64decode('" +
+                    script + "')))\" " + portal;
+            }
             Application.EnableVisualStyles();
             var start = new ProcessStartInfo {
                 FileName = Path.Combine(Environment.SystemDirectory, "wsl.exe"),
                 Arguments = "-d Claude-WSL -u root --cd / --exec /usr/local/sbin/claude-workspace run " +
-                    System.Net.IPAddress.Parse(gateway) + " /usr/bin/env CLAUDE_NATIVE_DIALOGS=1 /usr/local/bin/claude-desktop",
+                    System.Net.IPAddress.Parse(gateway) + command,
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true,
                 RedirectStandardOutput = true, StandardOutputEncoding = new UTF8Encoding(false)
             };
@@ -196,6 +213,11 @@ namespace ClaudeFilePaste
                 {
                     if (!line.StartsWith("chooser ", StringComparison.Ordinal)) continue;
                     Request request = json.Deserialize<Request>(line.Substring(8));
+                    if (request.action == "observer-off" || request.action == "observer-ready" || request.action == "generating") {
+                        if (progress != null) progress(request.action);
+                        continue;
+                    }
+                    if (request.action == "notify") { if (notify != null) notify(); continue; }
                     if (request.action == "error") { Warn("Claude 未收到所选文件，请检查 Linux 空间和文件类型。"); continue; }
                     try
                     {

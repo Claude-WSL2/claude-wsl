@@ -1,0 +1,67 @@
+"""Compare GTK IM paths on an offline, disposable Xtigervnc display."""
+import subprocess, pathlib, base64
+root=pathlib.Path(__file__).resolve().parents[2]
+def source(name):
+    return (root/'work'/name).read_text(encoding='utf8')
+test=r"""
+import os,time,ctypes as C,gi
+gi.require_version('Gtk','3.0')
+from gi.repository import Gtk,Gdk,GdkX11
+assert int(os.environ['DISPLAY'][1:])>=4000 and os.environ['HOME'].startswith('/tmp/')
+window=Gtk.Window()
+entry=Gtk.Entry()
+window.add(entry)
+window.show_all()
+entry.grab_focus()
+def wait(delay):
+    until=time.monotonic()+delay
+    while time.monotonic()<until:
+        while Gtk.events_pending(): Gtk.main_iteration()
+        time.sleep(.005)
+wait(.35)
+x=C.CDLL('libX11.so.6')
+x.XOpenDisplay.restype=C.c_void_p
+d=C.c_void_p(x.XOpenDisplay(None))
+xt=C.CDLL('libXtst.so.6')
+x.XSetInputFocus(d,C.c_ulong(window.get_window().get_xid()),2,0)
+x.XSync(d,0)
+wait(.35)
+def key(symbol,state):
+    code=x.XKeysymToKeycode(d,symbol)
+    assert code and xt.XTestFakeKeyEvent(d,code,state,0)
+    x.XSync(d,0)
+    wait(.045)
+def tap(symbol):
+    key(symbol,1)
+    key(symbol,0)
+key(0xffe3,1)
+tap(32)
+key(0xffe3,0)
+wait(.35)
+for ch in 'nihao': tap(ord(ch))
+wait(.35)
+tap(32)
+wait(.4)
+print(os.environ['GTK_IM_MODULE'],repr(entry.get_text()),flush=True)
+"""
+driver="""
+from pathlib import Path
+import subprocess,os,sys,time
+conf=Path.home()/'.config/fcitx5'
+conf.mkdir(parents=True)
+(conf/'profile').write_text(%r)
+(conf/'config').write_text(%r)
+os.environ['XMODIFIERS']='@im=fcitx'
+app=subprocess.Popen(['fcitx5','--disable=wayland,cloudpinyin'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+try:
+    time.sleep(1.5)
+    assert app.poll() is None
+    for mode in ['fcitx','xim']:
+        os.environ['GTK_IM_MODULE']=mode
+        subprocess.run(['dbus-run-session','--',sys.executable,'-IB','-c',%r],check=True,timeout=12,stderr=subprocess.DEVNULL)
+finally:
+    app.terminate()
+    app.wait(timeout=4)
+"""%(source('linux/fcitx5-profile'),source('linux/fcitx5-config'),test)
+outer="__file__='/tmp/work/tests/test-xfce-desktop.py'\n"+source("tests/test-xfce-desktop.py").split("if __name__")[0]+"\nprivate_session([sys.executable,'-IB','-c',"+repr(driver)+"])"
+subprocess.run(['wsl.exe','-d','Claude-WSL','-u','root','--cd','/','--exec','/usr/bin/unshare','--net','/usr/sbin/runuser','-u','claude','--','/usr/bin/python3','-IB','-'],input=outer.encode(),check=True)

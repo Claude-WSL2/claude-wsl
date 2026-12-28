@@ -1,6 +1,16 @@
 .gitattributes
 .gitignore
 Claude-WSL.cmd
+Preview.cmd
+Attachments.cmd
+outputs/Preview-Imports.ps1
+outputs/Preview-Shell.cs
+outputs/Start-Preview.ps1
+work/linux/preview-imports.py
+work/linux/preview-notify.py
+work/linux/preview-ime.py
+work/linux/preview-attention.py
+work/linux/preview-start.py
 LICENSE
 outputs/Assist.ps1
 outputs/Check-WSLg-Display.ps1
