@@ -151,8 +151,11 @@ class Drop(gui['Display']):
         require(r.owner == self.source and r.selection == self.selection and self.current())
         prop = 0
         if r.prop and r.target == self.uri:
-            self.x.XChangeProperty(self.d, U(r.requestor), U(r.prop), U(self.uri), 8, 0,
-                                   self.payload, len(self.payload))
+            # Split large selections into X11 requests below the base request size.
+            for offset in range(0, len(self.payload), 65536):
+                block = self.payload[offset:offset + 65536]
+                self.x.XChangeProperty(self.d, U(r.requestor), U(r.prop), U(self.uri), 8,
+                                       2 if offset else 0, block, len(block))
             prop = r.prop
         elif r.prop and r.target == self.atom('TARGETS'):
             self.x.XChangeProperty(self.d, U(r.requestor), U(r.prop), U(4), 32, 0, C.byref(U(self.uri)), 1)
@@ -198,17 +201,36 @@ class Drop(gui['Display']):
             time.sleep(.035)
         raise ValueError('Drop refused')
 
-    def hover(self, stream, home, line, relative, pattern):
-        cmd, self.batch, count = line(stream, first=True).split()
-        require(cmd == 'hover' and pattern.fullmatch(self.batch) and 1 <= int(count) <= 100000)
-        names = file_names(relative(line(stream)) for _ in range(int(count)))
-        self.paths = [home / 'Downloads/Imports' / self.batch / n for n in names]
-        self.payload = ''.join(p.as_uri() + '\r\n' for p in self.paths).encode('ascii')
+    def enter(self):
         require(not self.x.XGetSelectionOwner(self.d, U(self.selection)))
         self.x.XSetSelectionOwner(self.d, U(self.selection), U(self.source), self.timestamp())
         require(self.current())
         self.send('XdndEnter', 5 << 24, self.uri, 0, 0)
         self.entered = True
+
+    def hover(self, stream, home, line, relative, pattern):
+        header = line(stream, first=True).split()
+        if header[0] == 'text':
+            _, self.batch, size, x, y = header
+            require(pattern.fullmatch(self.batch) and 0 < int(size) <= 1024 * 1024)
+            self.point = int(x), int(y)
+            self.uri = self.atom('text/plain;charset=utf-8')
+            data = bytearray()
+            while len(data) < int(size):
+                part = stream.read(int(size) - len(data))
+                require(part)
+                data.extend(part)
+            self.payload = bytes(data)
+            require('\0' not in self.payload.decode('utf-8'))
+            self.enter()
+            self.finish()
+            return True
+        cmd, self.batch, count = header
+        require(cmd == 'hover' and pattern.fullmatch(self.batch) and 1 <= int(count) <= 100000)
+        names = file_names(relative(line(stream)) for _ in range(int(count)))
+        self.paths = [home / 'Downloads/Imports' / self.batch / n for n in names]
+        self.payload = ''.join(p.as_uri() + '\r\n' for p in self.paths).encode('ascii')
+        self.enter()
         deadline = time.monotonic() + 65
         while time.monotonic() < deadline:
             require(select.select([stream], [], [], 3)[0])
@@ -228,6 +250,9 @@ class Drop(gui['Display']):
     def deliver(self, paths):
         require(paths == self.paths and self.current() and
                 all(not p.is_symlink() and (p.is_file() or p.is_dir()) for p in paths))
+        self.finish()
+
+    def finish(self):
         self.accept()
         self.send('XdndDrop', 0, self.timestamp())
         self.entered = False

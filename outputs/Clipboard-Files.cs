@@ -85,6 +85,22 @@ namespace ClaudeFilePaste
             cut = move;
         }
 
+        readonly byte[] textDrop;
+        readonly string dropPoint;
+
+        private Batch(byte[] text, string point)
+        {
+            textDrop = text;
+            dropPoint = point;
+            sources = new string[0];
+        }
+
+        internal static Batch ForText(string text, string point)
+        {
+            Check(!String.IsNullOrEmpty(text) && Regex.IsMatch(point, @"\A[0-9]{1,5} [0-9]{1,5}\z"), "无效拖放");
+            return new Batch(Utf8.GetBytes(text), point);
+        }
+
         void Active()
         {
             if (Cancel || !StillActive()) throw new OperationCanceledException();
@@ -333,7 +349,7 @@ namespace ClaudeFilePaste
             Check(System.Net.IPAddress.Parse(gateway).AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork &&
                   Regex.IsMatch(mode, @"\A(trial|remote|terminal|gui|drop)\z") &&
                   Regex.IsMatch(token, @"\A([a-f0-9]{32}|none)\z"), "无效的会话");
-            Check((mode == "drop") == (Hover != null) && (Hover == null || !cut), "无效的拖放操作");
+            Check((mode == "drop") == (Hover != null || textDrop != null) && (Hover == null || !cut), "无效的拖放操作");
             using (var peer = new Process())
             {
                 peer.StartInfo = new ProcessStartInfo {
@@ -366,6 +382,17 @@ namespace ClaudeFilePaste
                                   !part.EndsWith(".") && !part.EndsWith(" "), "目录名称无法核验");
                     }
                     Stream stream = peer.StandardInput.BaseStream;
+                    if (textDrop != null)
+                    {
+                        Check(Target == "attachment", "请拖到 Claude 输入框");
+                        Line(stream, "text " + Id + " " + textDrop.Length + " " + dropPoint);
+                        stream.Write(textDrop, 0, textDrop.Length);
+                        stream.Flush();
+                        Read(peer, "delivered");
+                        peer.StandardInput.Close();
+                        Check(peer.WaitForExit(5000) && peer.ExitCode == 0, "文字拖放失败");
+                        return;
+                    }
                     if (Hover != null)
                     {
                         Check(Target == "attachment", "请拖到 Claude Desktop");

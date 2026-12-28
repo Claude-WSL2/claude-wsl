@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-28",
+  "items": [
+    {
+      "icon": "files",
+      "title": "从更多 Windows 应用拖放到 Claude Desktop",
+      "summary": "可以从 Chrome 拖入图片、选中文字和网址。其他应用提供兼容数据时也可使用。",
+      "detail": "更新 Windows 程序和 Linux 环境，重开独立窗口。文件和图片拖到聊天区，文字和网址拖进输入框。只有下载链接时不会自动下载。微信和 QQ 暂未实测。",
+      "trial": true
+    }
+  ]
+}

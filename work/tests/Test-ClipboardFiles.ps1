@@ -11,6 +11,37 @@ namespace ClaudeFilePaste {
     using System.Runtime.InteropServices.ComTypes;
     public class TestShell : IDataObject {
         int step;
+        string format;
+        static short Format(string name) {
+            return unchecked((short)System.Windows.Forms.DataFormats.GetFormat(name).Id);
+        }
+        static byte[] Descriptor(string name) {
+            var data = new byte[596];
+            data[0] = 1;
+            System.Text.Encoding.Unicode.GetBytes(name).CopyTo(data, 76);
+            return data;
+        }
+        public static void TestDropFormats() {
+            foreach (var name in new[] { "..\\file", "/root", "bad:stream", "NUL.txt", ".", "a." }) {
+                try { DropData.Names(Descriptor(name)); }
+                catch (System.IO.InvalidDataException) { continue; }
+                throw new Exception("Unsafe virtual name");
+            }
+            foreach (var name in new[] { "UnicodeText", "UniformResourceLocatorW", "PNG", "FileGroupDescriptorW" }) {
+                var fake = new TestShell { format = name };
+                string temp = null;
+                using (var drop = new DropData()) {
+                    if (!DropData.Supports(fake) || fake.step != 0) throw new Exception("Read before drop");
+                    drop.Extract(fake);
+                    if (name == "PNG" || name == "FileGroupDescriptorW") {
+                        temp = drop.Files[0];
+                        if (System.IO.File.ReadAllBytes(temp)[1] != 42) throw new Exception("Image missing");
+                    } else if (drop.Text != "https://example.invalid/drop") throw new Exception("Wrong text");
+                }
+                if (temp != null && System.IO.Directory.Exists(System.IO.Path.GetDirectoryName(temp)))
+                    throw new Exception("Leaked staging file");
+            }
+        }
         public static void CheckDrop(string[] paths) {
             var batch = new Batch(paths, false);
             batch.Hover = delegate(System.IO.Stream stream) {};
@@ -35,9 +66,20 @@ namespace ClaudeFilePaste {
         public int EnumDAdvise(out IEnumSTATDATA e) { throw new NotSupportedException(); }
         public IEnumFORMATETC EnumFormatEtc(DATADIR d) { throw new NotSupportedException(); }
         public int GetCanonicalFormatEtc(ref FORMATETC f, out FORMATETC g) { throw new NotSupportedException(); }
-        public void GetData(ref FORMATETC f, out STGMEDIUM m) { throw new NotSupportedException(); }
+        public void GetData(ref FORMATETC f, out STGMEDIUM m) {
+            step++;
+            byte[] data;
+            if (f.cfFormat == Format("FileGroupDescriptorW")) data = Descriptor("test.png");
+            else if (f.cfFormat == Format("PNG") || (f.cfFormat == Format("FileContents") && f.lindex == 0))
+                data = new byte[] { 0, 42, 255 };
+            else if (f.cfFormat == Format(format))
+                data = System.Text.Encoding.Unicode.GetBytes("https://example.invalid/drop\0");
+            else throw new Exception("Wrong format or index");
+            m = new STGMEDIUM { tymed = TYMED.TYMED_HGLOBAL, unionmember = Marshal.AllocHGlobal(data.Length) };
+            Marshal.Copy(data, 0, m.unionmember, data.Length);
+        }
         public void GetDataHere(ref FORMATETC f, ref STGMEDIUM m) { throw new NotSupportedException(); }
-        public int QueryGetData(ref FORMATETC f) { throw new NotSupportedException(); }
+        public int QueryGetData(ref FORMATETC f) { return f.cfFormat == Format(format) ? 0 : 1; }
     }
 }
 "@
@@ -108,6 +150,7 @@ try {
     }
     Assert-Rejected { [ClaudeFilePaste.Batch]::new($files,$true).Run('127.0.0.1','drop','none') }
     [ClaudeFilePaste.TestShell]::Test()
+    [ClaudeFilePaste.TestShell]::TestDropFormats()
     $native = [ClaudeFilePaste.NativeDialogs]
     foreach ($unsafe in '..\escape','C:\file','file.txt:stream','NUL.txt','trail.') {
         if ($native::SuggestedName($unsafe) -ne 'download') { throw 'Unsafe suggested name' }
