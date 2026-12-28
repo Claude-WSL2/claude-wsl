@@ -28,10 +28,14 @@ namespace ClaudeFilePaste
     internal sealed class DropData : IDisposable
     {
         const string Descriptor = "FileGroupDescriptorW", Contents = "FileContents", Url = "UniformResourceLocatorW";
-        const int MaxText = 1024 * 1024;
+        const int MaxText = 16 * 1024 * 1024;
+        // 17 is CF_DIBV5, a predefined format without a WinForms constant.
+        static readonly string DibV5 = DataFormats.GetFormat(17).Name;
         readonly System.Collections.Generic.List<string> temporary = new System.Collections.Generic.List<string>();
         public string[] Files;
         public string Text;
+        public byte[] Html;
+        public bool Download;
 
         [DllImport("ole32.dll")] static extern void ReleaseStgMedium(ref STGMEDIUM medium);
         [DllImport("kernel32.dll")] static extern IntPtr GlobalLock(IntPtr h);
@@ -44,7 +48,8 @@ namespace ClaudeFilePaste
         {
             return new FORMATETC { cfFormat = unchecked((short)DataFormats.GetFormat(name).Id),
                 dwAspect = DVASPECT.DVASPECT_CONTENT, lindex = index,
-                tymed = index < 0 ? TYMED.TYMED_HGLOBAL : TYMED.TYMED_HGLOBAL | TYMED.TYMED_ISTREAM };
+                tymed = name == DataFormats.Bitmap ? TYMED.TYMED_GDI :
+                    index < 0 ? TYMED.TYMED_HGLOBAL : TYMED.TYMED_HGLOBAL | TYMED.TYMED_ISTREAM };
         }
 
         static bool Has(OleData data, string name)
@@ -53,11 +58,22 @@ namespace ClaudeFilePaste
             return data.QueryGetData(ref fmt) == 0;
         }
 
-        public static bool Supports(OleData data)
+        static System.Collections.Generic.IEnumerable<string> Images(OleData data)
         {
-            return Has(data, DataFormats.FileDrop) || Has(data, Descriptor) || Has(data, "PNG") ||
-                   Has(data, Url) || Has(data, DataFormats.UnicodeText);
+            return new[] { "PNG", "image/png", "image/jpeg", DibV5, DataFormats.Dib, DataFormats.Bitmap }
+                .Where(name => Has(data, name));
         }
+
+        internal static string Preview(OleData data)
+        {
+            if (Has(data, DataFormats.FileDrop)) return "files";
+            if (Images(data).Any()) return "image";
+            if (Has(data, Url)) return "link";
+            if (Has(data, Descriptor) && !Has(data, "chromium/x-ignore-file-contents")) return "file";
+            return Has(data, DataFormats.UnicodeText) || Has(data, DataFormats.Html) ? "text" : null;
+        }
+
+        public static bool Supports(OleData data) { return Preview(data) != null; }
 
         static void Read(OleData data, string name, int index, Action<STGMEDIUM> use)
         {
@@ -165,39 +181,141 @@ namespace ClaudeFilePaste
             return names;
         }
 
-        string Stage(OleData data, string format, int index, string leaf)
+        string Stage(string leaf, Action<Stream> write)
         {
             string folder = Path.Combine(Path.GetTempPath(), "claude-drop-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(folder);
             string file = Path.Combine(folder, leaf);
-            using (var output = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                temporary.Add(file);
-                Read(data, format, index, m => Copy(m, output, Int64.MaxValue));
-            }
+            Directory.CreateDirectory(folder);
+            temporary.Add(file);
+            using (var output = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536))
+                write(output);
             return file;
         }
 
-        public void Extract(OleData data)
+        static void SaveBitmap(Bitmap image, Stream output)
         {
-            // Only called on release on the STA. Do not dereference a URL or interpret HTML.
+            if ((long)image.Width * image.Height > 64000000) throw new InvalidDataException();
+            image.Save(output, System.Drawing.Imaging.ImageFormat.Png);
+        }
+
+        // Packed uncompressed DIB. Validate dimensions, palette and stride before decoding.
+        internal static void WriteDib(byte[] data, Stream output)
+        {
+            if (data.Length < 40) throw new InvalidDataException();
+            int header = BitConverter.ToInt32(data, 0), w = BitConverter.ToInt32(data, 4);
+            int h = BitConverter.ToInt32(data, 8), bits = BitConverter.ToUInt16(data, 14);
+            int compression = BitConverter.ToInt32(data, 16), colors = BitConverter.ToInt32(data, 32);
+            if (!new[] { 40, 52, 56, 108, 124 }.Contains(header) || data.Length < header ||
+                w <= 0 || h == 0 || w * Math.Abs((long)h) > 64000000 ||
+                BitConverter.ToUInt16(data, 12) != 1 || !new[] { 1, 4, 8, 16, 24, 32 }.Contains(bits) ||
+                (compression != 0 && !(compression == 3 && (bits == 16 || bits == 32))) ||
+                colors < 0 || colors > (1 << Math.Min(8, bits))) throw new InvalidDataException();
+            if (colors == 0 && bits <= 8) colors = 1 << bits;
+            int start = header + (header == 40 && compression == 3 ? 12 : 0) + colors * 4;
+            int stride = (w * bits + 31) / 32 * 4, rows = Math.Abs(h);
+            int size = checked(start + stride * rows);
+            if (size > data.Length) throw new InvalidDataException();
+            // Ignore embedded/linked profiles. Preserve explicit BGRA alpha in V4/V5.
+            if (header >= 56 && bits == 32 && compression == 3 &&
+                BitConverter.ToUInt32(data, 52) == 0xff000000 &&
+                BitConverter.ToInt32(data, 40) == 0xff0000 && BitConverter.ToInt32(data, 44) == 0xff00 &&
+                BitConverter.ToInt32(data, 48) == 0xff)
+            {
+                var pin = GCHandle.Alloc(data, GCHandleType.Pinned);
+                try
+                {
+                    using (var image = new Bitmap(w, rows, h < 0 ? stride : -stride,
+                        System.Drawing.Imaging.PixelFormat.Format32bppArgb,
+                        IntPtr.Add(pin.AddrOfPinnedObject(), h < 0 ? start : size - stride)))
+                        SaveBitmap(image, output);
+                }
+                finally { pin.Free(); }
+                return;
+            }
+            // Normalize extended headers to BITMAPINFOHEADER, retaining channel masks.
+            using (var bmp = new MemoryStream())
+            {
+                var writer = new BinaryWriter(bmp);
+                int offset = 14 + 40 + (compression == 3 ? 12 : 0) + colors * 4;
+                writer.Write((ushort)0x4d42);
+                writer.Write(offset + stride * rows);
+                writer.Write(0);
+                writer.Write(offset);
+                writer.Write(40);
+                writer.Write(data, 4, 16);
+                writer.Write(stride * rows);
+                writer.Write(0); writer.Write(0); writer.Write(colors); writer.Write(0);
+                if (compression == 3) writer.Write(data, 40, 12);
+                writer.Write(data, start - colors * 4, colors * 4 + stride * rows);
+                bmp.Position = 0;
+                using (var image = new Bitmap(bmp)) SaveBitmap(image, output);
+            }
+        }
+
+        static void WriteImage(OleData data, string format, Stream output)
+        {
+            if (format == DibV5 || format == DataFormats.Dib)
+                WriteDib(Bytes(data, format, 256 * 1024 * 1024), output);
+            else if (format == DataFormats.Bitmap)
+                Read(data, format, -1, m => {
+                    using (var image = Image.FromHbitmap(m.unionmember)) SaveBitmap(image, output);
+                });
+            else Read(data, format, -1, m => Copy(m, output, Int64.MaxValue));
+        }
+
+        // CF_HTML offsets are byte offsets. Never forward the source URL or surrounding page.
+        internal static byte[] Fragment(byte[] data)
+        {
+            string header = Encoding.ASCII.GetString(data, 0, Math.Min(1024, data.Length));
+            var offsets = System.Text.RegularExpressions.Regex.Match(header,
+                @"(?m)^StartFragment:[ \t]*(\d{1,10})\r?\nEndFragment:[ \t]*(\d{1,10})\r?$");
+            int start, end;
+            if (!offsets.Success || !Int32.TryParse(offsets.Groups[1].Value, out start) ||
+                !Int32.TryParse(offsets.Groups[2].Value, out end) || start < offsets.Index + offsets.Length ||
+                end <= start || end > data.Length) throw new InvalidDataException();
+            var fragment = new byte[end - start];
+            Buffer.BlockCopy(data, start, fragment, 0, fragment.Length);
+            return fragment;
+        }
+
+        public void Extract(OleData data, bool download = false)
+        {
+            // Only called on release on the STA. Windows never dereferences a URL.
             if (Has(data, Descriptor) && !Has(data, "chromium/x-ignore-file-contents"))
             {
                 string[] names = Names(Bytes(data, Descriptor, 64 * 1024 * 1024));
                 if (!names.Any(n => n.EndsWith(".url", StringComparison.OrdinalIgnoreCase)))
                 {
-                    Files = names.Select((n, i) => Stage(data, Contents, i, n)).ToArray();
+                    Files = names.Select((n, i) => Stage(n, output =>
+                        Read(data, Contents, i, m => Copy(m, output, Int64.MaxValue)))).ToArray();
                     return;
                 }
             }
-            if (Has(data, "PNG"))
+            // Some providers advertise synthesized bitmap formats they cannot render.
+            foreach (var image in Images(data))
             {
-                Files = new[] { Stage(data, "PNG", -1, "image.png") };
-                return;
+                try
+                {
+                    var name = image == "image/jpeg" ? "image.jpg" : "image.png";
+                    Files = new[] { Stage(name, output => WriteImage(data, image, output)) };
+                    return;
+                }
+                catch (COMException) { }
+                catch (InvalidDataException) { }
+                catch (ArgumentException) { }
             }
             string format = Has(data, Url) ? Url : DataFormats.UnicodeText;
-            Text = Encoding.Unicode.GetString(Bytes(data, format, 2 * MaxText + 2)).Split('\0')[0];
-            if (String.IsNullOrEmpty(Text) || Encoding.UTF8.GetByteCount(Text) > MaxText)
+            Download = download && format == Url;
+            if (Has(data, format))
+                Text = Encoding.Unicode.GetString(Bytes(data, format, 2 * MaxText + 2)).Split('\0')[0];
+            if (format != Url && Has(data, DataFormats.Html))
+            {
+                try { Html = Fragment(Bytes(data, DataFormats.Html, MaxText)); }
+                catch (InvalidDataException) { if (String.IsNullOrEmpty(Text)) throw; }
+                catch (COMException) { if (String.IsNullOrEmpty(Text)) throw; }
+            }
+            if (Text == null) Text = "";
+            if ((Text.Length == 0 && Html == null) || Encoding.UTF8.GetByteCount(Text) > MaxText)
                 throw new InvalidDataException();
         }
 
@@ -253,6 +371,8 @@ namespace ClaudeFilePaste
         [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point pt);
         [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
         [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
+        delegate bool WindowCallback(IntPtr hwnd, IntPtr param);
+        [DllImport("user32.dll")] static extern bool EnumWindows(WindowCallback callback, IntPtr param);
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
         [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
@@ -296,16 +416,16 @@ namespace ClaudeFilePaste
             public volatile bool Dropped;
             public Task Work;
 
-            public Transfer(string[] files, IntPtr window, string title, string point, string text)
+            public Transfer(string[] files, IntPtr window, string title, string point, DropData data)
             {
                 Files = files;
                 Window = window;
                 Title = title;
                 Point = point;
-                Batch = text == null ? new Batch(files, false) : Batch.ForText(text, point);
+                Batch = files != null ? new Batch(files, false) : Batch.ForText(data.Text, point, data.Html, data.Download);
                 Batch.AcceptTarget = (kind, name) => kind == "attachment" && !String.IsNullOrEmpty(name) &&
                     (title == name + " (Claude-WSL)" || title == name + " [Claude-WSL]");
-                if (text == null) Batch.Hover = Hover;
+                if (files != null) Batch.Hover = Hover;
             }
 
             void Hover(Stream pipe)
@@ -331,6 +451,38 @@ namespace ClaudeFilePaste
             }
         }
 
+        // Keep the cursor and OLE target on the surface even when passing over the hint.
+        sealed class Hint : Form
+        {
+            readonly Label label = new Label { AutoSize = true, Padding = new Padding(9, 5, 9, 5) };
+            protected override bool ShowWithoutActivation { get { return true; } }
+            protected override CreateParams CreateParams
+            {
+                get { var p = base.CreateParams; p.ExStyle |= 0x08000000 | 0x80 | 0x20; return p; }
+            }
+            public Hint()
+            {
+                FormBorderStyle = FormBorderStyle.None;
+                StartPosition = FormStartPosition.Manual;
+                ShowInTaskbar = false;
+                TopMost = true;
+                Opacity = .95;
+                BackColor = SystemColors.Info;
+                label.ForeColor = SystemColors.InfoText;
+                Controls.Add(label);
+            }
+            public void Follow(Point point, string text)
+            {
+                if (label.Text != text) label.Text = text;
+                var area = Screen.FromPoint(point).WorkingArea;
+                var size = label.PreferredSize;
+                Bounds = new Rectangle(Math.Max(area.Left, Math.Min(point.X + 16, area.Right - size.Width)),
+                    point.Y + 42 + size.Height < area.Bottom ? point.Y + 42 : point.Y - size.Height - 16,
+                    size.Width, size.Height);
+                if (!Visible) Show();
+            }
+        }
+
         [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
         public sealed class Surface : Form, IOleDropTarget
         {
@@ -338,6 +490,10 @@ namespace ClaudeFilePaste
             readonly string gateway;
             readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
             readonly NotifyIcon notice = new NotifyIcon();
+            readonly Hint hint = new Hint();
+            string preview;
+            DateTime showProgress;
+            bool showingProgress;
             readonly Mutex gate = new Mutex(false, @"Local\ClaudeWSL-FilePaste");
             IntPtr target;
             string caption;
@@ -398,10 +554,39 @@ namespace ClaudeFilePaste
                     ? Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) : Rectangle.Empty;
             }
 
+            internal static string Selector(IntPtr window, string title)
+            {
+                // With duplicate titles, only an exact one-to-one frame mapping is safe.
+                var frames = new System.Collections.Generic.List<Rectangle> { BoundsOf(window) };
+                if (!EnumWindows(delegate(IntPtr w, IntPtr unused) {
+                    if (w != window && TextOf(w, true) == "RAIL_WINDOW" && TextOf(w, false) == title &&
+                        Matches(Shell.Owner(w), "RAIL_WINDOW", title))
+                    {
+                        var rect = BoundsOf(w);
+                        if (!rect.IsEmpty) frames.Add(rect);
+                    }
+                    return true;
+                }, IntPtr.Zero)) throw new InvalidOperationException();
+                return Convert.ToBase64String(Encoding.UTF8.GetBytes(title)) + " " +
+                    String.Join(" ", frames.Select(r => String.Format(System.Globalization.CultureInfo.InvariantCulture,
+                        "{0},{1},{2},{3}", r.Left, r.Top, r.Width, r.Height)));
+            }
+
+            void Feedback(int keys, long point)
+            {
+                if (!pending) return;
+                string text = preview == "link" ? ((keys & 8) != 0 ?
+                    "松开通过隔离代理下载 HTTPS 附件" : "拖至输入框插入网址 · 按 Ctrl 下载附件") :
+                    preview == "text" ? "拖至输入框插入文字" :
+                    preview == "image" ? "松开添加图片" : "松开添加附件";
+                hint.Follow(ScreenPoint(point), text);
+            }
+
             void Cancel()
             {
                 if (transfer != null && !transfer.Dropped) transfer.Batch.Cancel = true;
                 pending = false;
+                hint.Hide();
                 if (Visible) Hide();
                 target = IntPtr.Zero;
             }
@@ -419,7 +604,17 @@ namespace ClaudeFilePaste
                 if (t == null) return;
                 if (!t.Work.IsCompleted)
                 {
-                    if (t.Batch.Bytes != bytes) { bytes = t.Batch.Bytes; lastProgress = DateTime.UtcNow; }
+                    long transferred = Interlocked.Read(ref t.Batch.Bytes);
+                    if (transferred != bytes) { bytes = transferred; lastProgress = DateTime.UtcNow; }
+                    if (t.Dropped && !t.Batch.DeliveringAttachment && DateTime.UtcNow >= showProgress && !t.Batch.Cancel)
+                    {
+                        long total = Interlocked.Read(ref t.Batch.TotalBytes);
+                        string progress = total > 0 ? String.Format("正在传输 {0:P0}", (double)bytes / total) : t.Batch.Phase;
+                        if (!showingProgress) Notify(progress + "，点击托盘图标可取消。");
+                        showingProgress = true;
+                        notice.Text = "Claude Desktop · " + progress + " · 点击取消";
+                        hideNotice = DateTime.UtcNow.AddSeconds(2);
+                    }
                     if (DateTime.UtcNow - lastProgress > TimeSpan.FromSeconds(90) ||
                         !IsWindowVisible(t.Window) || IsIconic(t.Window) ||
                         (!t.Batch.DeliveringAttachment && TextOf(t.Window, false) != t.Title))
@@ -427,16 +622,19 @@ namespace ClaudeFilePaste
                     return;
                 }
                 transfer = null;
+                if (showingProgress) { notice.Visible = false; notice.Text = "Claude Desktop"; showingProgress = false; }
                 if (ownsGate) { gate.ReleaseMutex(); ownsGate = false; }
                 try { t.Work.GetAwaiter().GetResult(); }
                 catch (Exception)
                 {
-                    if (t.Dropped) Notify(t.Files == null ? "文字或链接请拖到 Claude 输入框内，请检查 Linux 环境版本。" :
+                    if (t.Batch.Cancel && t.Dropped) Notify("拖放已停止，请检查对话和导入目录。");
+                    else if (t.Dropped) Notify(t.Batch.Download ? "未确认下载附件。请使用可直接访问的 HTTPS 文件链接，检查隔离代理和当前对话。" :
+                        t.Files == null ? "文字或链接请拖到 Claude 输入框内，请检查 Linux 环境版本。" :
                         "未确认附件，请检查 Claude 和下载目录。Windows 原件已保留。");
                     else if (!t.Batch.Cancel)
                     {
                         external = false;
-                        Notify("无法确认拖放目标或文件，请检查 Linux 更新和本地文件或文件夹。");
+                        Notify("无法确认拖放目标或文件。请检查同名窗口、Linux 更新和本地文件。");
                     }
                 }
                 Cancel();
@@ -456,6 +654,7 @@ namespace ClaudeFilePaste
                     external = true;
                 }
                 pressed = down;
+                if (down && (GetAsyncKeyState(27) & 0x8000) != 0) { external = false; Cancel(); return; }
                 timer.Interval = down && external ? 16 : 40;
                 if (!down || !external)
                 {
@@ -504,8 +703,10 @@ namespace ClaudeFilePaste
                 if (!ownsGate) throw new InvalidOperationException();
                 try
                 {
-                    var t = new Transfer(paths, target, caption, position, payload == null ? null : payload.Text);
+                    var t = new Transfer(paths, target, caption, position, payload);
+                    t.Batch.DropTarget = Selector(target, caption);
                     t.Dropped = payload != null;
+                    showProgress = DateTime.UtcNow.AddSeconds(1.5);
                     lastProgress = DateTime.UtcNow;
                     bytes = 0;
                     t.Work = Task.Run(delegate {
@@ -529,10 +730,12 @@ namespace ClaudeFilePaste
                 {
                     if (!copy || transfer != null || target == IntPtr.Zero || owner.closing) return 0;
                     var position = Position(frame, ScreenPoint(point));
-                    if (position == null || !DropData.Supports(data)) return 0;
+                    preview = DropData.Preview(data);
+                    if (position == null || preview == null) return 0;
                     var paths = DropData.Paths(data);
                     if (paths != null) Start(paths, position, null);
                     else pending = true; // No stream, text or link reads before release.
+                    Feedback(keys, point);
                     effect = 1;
                 }
                 catch { Cancel(); }
@@ -542,11 +745,14 @@ namespace ClaudeFilePaste
             int IOleDropTarget.DragOver(int keys, long point, ref int effect)
             {
                 effect &= pending || (transfer != null && !transfer.Batch.Cancel) ? 1 : 0;
+                if (effect == 0) hint.Hide();
+                else Feedback(keys, point);
                 return 0;
             }
 
             int IOleDropTarget.DragLeave()
             {
+                hint.Hide();
                 pending = false;
                 if (transfer != null && !transfer.Dropped) transfer.Batch.Cancel = true;
                 return 0;
@@ -558,6 +764,7 @@ namespace ClaudeFilePaste
                 effect = 0;
                 DropData payload = null;
                 if (extracting) return 0;
+                hint.Hide();
                 extracting = true;
                 try
                 {
@@ -570,7 +777,7 @@ namespace ClaudeFilePaste
                     if (pending)
                     {
                         payload = new DropData();
-                        payload.Extract(data);
+                        payload.Extract(data, preview == "link" && (keys & 8) != 0);
                         if (!pending || owner.closing || TextOf(target, false) != caption ||
                             !IsWindowVisible(target) || IsIconic(target)) return 0;
                         Start(payload.Files, pos, payload);
@@ -583,6 +790,7 @@ namespace ClaudeFilePaste
                         if (t == null || t.Batch.Cancel || t.Dropped || paths == null ||
                             !t.Files.SequenceEqual(paths) || t.Window != target) return 0;
                         t.Point = pos;
+                        showProgress = DateTime.UtcNow.AddSeconds(1.5);
                         t.Dropped = true;
                     }
                     effect = 1;
@@ -602,6 +810,7 @@ namespace ClaudeFilePaste
                 if (disposing)
                 {
                     timer.Dispose();
+                    hint.Dispose();
                     if (transfer != null) transfer.Batch.Cancel = true;
                     if (ownsGate) { gate.ReleaseMutex(); ownsGate = false; }
                     gate.Dispose();
