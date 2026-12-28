@@ -165,7 +165,12 @@ case "$action" in
                 fi
                 cd /home/claude/projects
                 pointer=()
-                case "$1" in
+                # Native-Dialogs.cs prefixes the desktop command with env.
+                pointer_target=$1
+                if [[ $1 == /usr/bin/env && ${2-} == CLAUDE_NATIVE_DIALOGS=1 && ${3-} == /usr/local/bin/claude-desktop ]]; then
+                    pointer_target=$3
+                fi
+                case "$pointer_target" in
                     /usr/local/bin/claude-browser|/usr/local/bin/claude-files|/usr/local/bin/claude-desktop|/usr/local/bin/codex-desktop-isolated|/usr/local/bin/claude-open-file)
                         size=${XCURSOR_SIZE:-${CLAUDE_WSLG_POINTER:-}}
                         if [[ "$size" =~ ^[1-9][0-9]{0,3}$ ]]; then pointer=("XCURSOR_SIZE=$size"); fi
