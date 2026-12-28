@@ -911,14 +911,18 @@ test('the download proxy uses the system proxy, then the node, and spares the fi
   assert.deepEqual([last(config), config.proxies.length], [['Pinned exit'], 1]);
 });
 
-test('the list of program files is complete', () => {
+const developmentOnly = file => file.startsWith('work/tests/') || file.startsWith('.github/');
+
+test('the list of program files covers the release and excludes development tools', () => {
   // Removing an old copy deletes only what is listed.
-  const { stdout } = spawnSync('git', ['ls-files'], { cwd: project, encoding: 'utf8' });
+  const { status, stdout, stderr } = spawnSync('git', ['ls-files', '-z'], { cwd: project, encoding: 'utf8' });
+  assert.equal(status, 0, stderr);
   const listed = fs.readFileSync(path.join(project, 'outputs/program-files.list'), 'utf8').split('\n');
+  assert.deepEqual(listed.filter(developmentOnly), []);
   // Setup enumerates the running copy's announcement directory independently.
   const dynamic = fs.readdirSync(path.join(project, 'panel/updates')).filter(n => noteFile.test(n));
   listed.push(...dynamic.map(n => 'panel/updates/' + n));
-  assert.deepEqual(stdout.trim().split('\n').filter(f => !listed.includes(f)), []);
+  assert.deepEqual(stdout.split('\0').filter(f => f && !developmentOnly(f) && !listed.includes(f)), []);
 });
 
 test('the page knows whether the panel has its own window', async t => {
@@ -1410,13 +1414,36 @@ test('panel announcements have a valid date, icon and new user-facing text', () 
 });
 
 const notesBase = process.env.PANEL_NOTES_BASE;
-test('a PR to main adds one independent announcement without changing history', { skip: !notesBase }, () => {
-  const result = spawnSync('git', ['diff', '--no-renames', '--name-status', '-z', notesBase, '--',
-    'panel/updates.json', 'panel/updates'], { cwd: project, encoding: 'utf8' });
-  assert.equal(result.status, 0, result.stderr);
-  const [status, file, ...rest] = result.stdout.split('\0');
+function checkAnnouncements(changes) {
+  // --no-renames exposes both sides of a move across the release boundary.
+  if (changes.length && changes.every(([, file]) => developmentOnly(file))) return;
+  const notes = changes.filter(([, file]) => file === 'panel/updates.json' || file.startsWith('panel/updates/'));
+  assert.equal(notes.length, 1, '发布更新只新增一期公告，不修改历史记录');
+  const [[status, file]] = notes;
   assert.equal(status, 'A', '请在 panel/updates/ 新增一期公告，保留所有历史文件');
-  assert.deepEqual(rest, [''], '每个 PR 只新增一个公告文件，不修改历史记录');
   assert.equal(path.posix.dirname(file), 'panel/updates');
   assert.match(path.posix.basename(file), noteFile);
+}
+
+test('only development changes can omit the announcement', () => {
+  const dev = [['A', 'work/tests/tool.py'], ['M', '.github/workflows/test.yml']];
+  const note = ['A', 'panel/updates/2026-12-28-150000-example.json'];
+  checkAnnouncements(dev);
+  checkAnnouncements([...dev, ['M', 'outputs/Setup.ps1'], note]);
+  for (const file of ['work/tests-old/tool.py', 'work/linux/tool', 'README.md', 'panel/updates.json', note[1]]) {
+    assert.throws(() => checkAnnouncements([...dev, ['D', file]]));
+  }
+  assert.throws(() => checkAnnouncements([...dev, note, ['M', 'panel/updates.json']]));
+});
+
+test('a PR to main preserves announcement history', { skip: !notesBase }, () => {
+  const result = spawnSync('git', ['diff', '--no-renames', '--name-status', '-z', notesBase, '--'],
+    { cwd: project, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  const fields = result.stdout.split('\0');
+  assert.equal(fields.pop(), '');
+  assert.equal(fields.length % 2, 0);
+  const changes = [];
+  for (let i = 0; i < fields.length; i += 2) changes.push([fields[i], fields[i + 1]]);
+  checkAnnouncements(changes);
 });

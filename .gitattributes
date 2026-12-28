@@ -6,3 +6,6 @@
 *.dll binary
 # Archives from GitHub carry their commit, which the update check compares.
 version.txt export-subst
+# Keep development tools in Git checkouts only.
+/work/tests export-ignore
+/.github export-ignore

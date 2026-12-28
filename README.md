@@ -319,7 +319,9 @@ Claude Code / Claude Desktop / Firefox → 出口守卫 → 可选的中转节�
 
 ## 开发与测试
 
-每个 PR 在 [panel/updates/](panel/updates/) 新增一个 JSON 文件，文件里只写一期公告对象。文件名用 `YYYY-MM-DD-HHmmss-简短主题.json`，时间采用 24 小时制，主题用小写英文字母、数字和连字符。例如 [2026-12-27-170335-independent-notes.json](panel/updates/2026-12-27-170335-independent-notes.json)。文件名日期须与 `date` 一致，无需改动程序文件清单。
+开发测试工具和说明放在 `work/tests/`，CI 配置和脚本放在 `.github/`。请用 `git clone` 获取完整源码。GitHub ZIP 和在线更新通过 `.gitattributes` 的 `export-ignore` 排除这两个目录，不将其加入 `outputs/program-files.list`。发布程序不能依赖这两个目录。更新不会主动删除旧版本留下的测试文件。
+
+仅改动上述两个目录之一或两者的 PR 免公告，照常运行 CI。其他以 `main` 为目标的 PR（含混合改动）须在 [panel/updates/](panel/updates/) 新增一个 JSON 文件，文件里只写一期公告对象。文件名用 `YYYY-MM-DD-HHmmss-简短主题.json`，时间采用 24 小时制，主题用小写英文字母、数字和连字符。例如 [2026-12-27-170335-independent-notes.json](panel/updates/2026-12-27-170335-independent-notes.json)。文件名日期须与 `date` 一致，无需改动程序文件清单。
 
 面板合并读取独立文件和旧版 `panel/updates.json`，按日期倒序展示。同日先按文件名倒序，再按旧档案中的顺序展示。较早编写的公告晚合入时，自动弹窗优先展示未读公告。CI 检查新增文件和文案，禁止改写或删除历史公告。旧分支同步主线时，把本次新增的对象移到独立文件，旧档案保持与主线一致。
 
@@ -336,60 +338,14 @@ Claude Code / Claude Desktop / Firefox → 出口守卫 → 可选的中转节�
 | `work/linux/` | Linux 端文件 |
 | `work/rebuild/guest/` | 组件清单和部署工具，见[说明](work/rebuild/guest/README.md) |
 | `work/rebuild/` | 离线发布包，见[说明](work/rebuild/README.md)。远程桌面和远程 SSH 见[主机说明](work/rebuild/host/README.md) |
-| `work/tests/` | 测试 |
+| `work/tests/` | 测试工具和说明，仅源码检出包含 |
 
 </details>
 
 <details>
 <summary>本地测试与 CI</summary>
 
-#### 桌面集成默认在后台验证
-
-工具不切换日常桌面、不向宿主发送键鼠输入、不读写宿主剪贴板。无法隔离、缺少依赖或验证失败时停止并报告，不会改用日常窗口。需要操作用户桌面时，先说明范围并单独征得同意。
-
-在 Windows 源码检出根目录运行，使用 Python 3.10+ 和 Windows PowerShell 5.1。无参数默认断网，使用内存 OLE 对象和独立 Linux 桌面验证拖放、悬停取消、私有粘贴及文件选择协议。
-
-```powershell
-python -B work/tests/background-desktop.py
-python -B work/tests/background-desktop.py --live --json
-python -B work/tests/background-desktop.py --chat --target windows
-python -B work/tests/background-desktop.py --chat --target linux
-```
-
-| 真实客户端测试 | 每个选中客户端的验证范围 | 可能计费的请求上限 |
-| --- | --- | --- |
-| `--live` | 启动独立窗口，读取网关模型列表。阻止推理，客户端可能显示连接错误 | 0 |
-| `--send` | 额外放行一次客户端内置连接探测，最多输出 1 个 token | 1 |
-| `--chat` | 连接探测后，在新聊天输入框填写带随机标记的文字，附上合成的蓝色 PNG 并提交，核对网关回复 | 2 |
-
-省略 `--target` 时默认两端顺序运行，先 Linux 后 Windows。任一步失败即停止。只验证某一端时指定 `--target windows` 或 `--target linux`。不会为失败请求自动重发，手工重跑可能再次计费。测试会话可能保留在独立测试资料中。
-
-- **Windows 版使用 Windows 本机网络**，不经过 WSL，不要求 WSL 启动。需要 Windows Claude MSIX 和当前 Python 环境的 `pywin32`。工具创建独立的非交互窗口站和私有桌面，只在其中通过 UI Automation 和私有剪贴板操作测试进程。测试配置位于 `%LOCALAPPDATA%\Claude-WSL-Gateway-Tests\Private`。首次引导选择 Engineering。客户端控件按英文版识别，控件改变时停止。
-- **Linux 版仅通过固定出口联网**。先按正常流程启用隔离工作区并通过固定 IP 校验。需要已运行的 `Claude-WSL`、Xtigervnc、xauth、D-Bus、GTK 3、Python GI 和 XTest。经 `claude-workspace run` 启动，验证回环网络命名空间及前后固定出口，禁止直连。使用私有 X 桌面和 `/home/claude/.local/state/claude-wsl-gateway-tests`，关闭 VNC 剪贴板同步。真实聊天测试通过 XDND 拖入图片，其他模式仅测试悬停和取消。新建环境如仍停在工作角色引导页，聊天测试会报告未收到样本。
-
-#### 首次配置真实 Gateway
-
-1. 在 Windows Claude 选择[第三方 Gateway](https://claude.com/docs/third-party/claude-desktop/gateway)。工具读取 `%LOCALAPPDATA%\Claude-3p\configLibrary` 中已应用的地址和认证方式，无须打开日常窗口。支持公网 HTTPS 域名、443 端口、Bearer 或 x-api-key 认证。网关需支持 `GET /v1/models`，聊天测试还需要支持图像的 Claude 模型和 `POST /v1/messages`。
-2. 在本机交互式 PowerShell 运行 `python -B work/tests/background-desktop.py --configure-gateway`。核对域名后输入专用 Key，勿通过聊天或命令行参数传入。工具用当前 Windows 用户的 DPAPI 加密，保存在 `%LOCALAPPDATA%\Claude-WSL-TestGateway`，绑定所选配置、地址和认证方式。切换配置或轮换密钥后重新运行。测试窗口只持有临时本地凭据，真实 Key 不写入 Linux 配置。
-3. 使用 `--live` 检查启动，再按需要选用 `--send` 或 `--chat`。本地测试服务只允许本轮标记和逐字节匹配的 64×64 PNG 出现在同一条用户消息时提交聊天。向网关只发送这两项及必要的模型参数，最多输出 32 个 token，不转发历史、工具定义或其他文件。图片随消息内嵌上传。工具核对真实 OK 回复并转换为客户端事件流，Windows 端还核对聊天页上的标记与回复，Linux 自动判定止于回复已交给客户端。
-4. 添加 `--json` 可输出结构化报告。退出码 `0` 表示所选检查通过，`1` 表示检查失败，`2` 表示环境不可用、结果无法确认或参数错误。`manual` 列出未覆盖项目。真实来源跨窗口拖放、多屏命中、宿主剪贴板互通、其他文件类型和独立文件上传 API 需另行验证。
-
-#### 其他专项测试
-
-```sh
-node --test work/tests/test-panel.cjs
-node work/tests/test-mihomo.cjs /path/to/mihomo
-python3 work/tests/test-import.py
-python3 work/tests/test-clipboard-files.py
-powershell.exe -NoProfile -STA -File work/tests/Test-ClipboardFiles.ps1
-powershell.exe -NoProfile -STA -File work/tests/Test-ClipboardShell.ps1
-pwsh -NoProfile -File work/tests/Test-Diagnose.ps1
-pwsh -NoProfile -File work/tests/Test-XfceLaunch.ps1
-docker run --rm --privileged -v "$PWD:/src:ro" ubuntu:24.04 bash /src/work/tests/guest-e2e.sh
-work/tests/setup-resume.sh /path/to/ubuntu-24.04-wsl-amd64.wsl   # 安装中断后的继续和重装，需要 Docker 和 pwsh
-```
-
-在 Windows 上另外运行 `powershell.exe -NoProfile -File .\work\tests\Test-ProxyRestart.ps1` 和 `Test-Window.ps1`。GitHub Actions 还会在真实的 Windows 和 WSL 2 上运行 `Test-Windows.ps1`，覆盖安装、面板、隔离、导入、应用安装和更新。它会改动系统，只适合一次性机器。
+请在完整源码检出中按[本地测试指南](https://github.com/Claude-WSL2/claude-wsl/blob/main/work/tests/README.md)运行桌面后台验证和专项测试。
 
 每个 PR 聚焦一个主题。超过 500 行增删时，请在 PR 里说明拆分方式或需要一起提交的原因。测试随实现一起提交。草稿不会自动入队。
 
