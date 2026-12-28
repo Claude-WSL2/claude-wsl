@@ -153,6 +153,12 @@ def claude_storage(root):
         assert '--proxy-server=http://127.0.0.1:3128' in argv
         if name == 'claude-desktop-isolated':
             assert argv[-1] == 'claude://test'
+            wrapped = script.replace('/usr/bin/dbus-run-session', '/usr/bin/printf "%s\\n"')
+            native = subprocess.check_output(['bash', '-c', wrapped, name], text=True,
+                                             env=dict(HOME=str(root), PATH='/usr/bin:/bin',
+                                                      CLAUDE_NATIVE_DIALOGS='1')).splitlines()
+            assert '/usr/local/libexec/claude-native-dialogs' in native
+            assert '--proxy-server=http://127.0.0.1:3128' in native
 
     local = module('claude-local-desktop.py')
     with patch.object(local, 'application_environment', return_value={}), patch.object(os, 'execve') as run:
@@ -348,6 +354,89 @@ def clipboard():
                     raise AssertionError(errors)
 
 
+def native_dialogs(root):
+    import hashlib
+    import io
+    dialogs = module('claude-native-dialogs')
+    batch = '20261228-123456-' + 'b' * 32
+    wire = f'file-paste-1 {batch} copy 2\n'.encode()
+    blobs = (b'', bytes(range(256)) * 513)
+    for n, data in enumerate(blobs):
+        wire += (f'F {n} {len(data)} '.encode() + base64.b64encode('示例.txt'.encode()) +
+                 b'\n' + data + b'H ' + hashlib.sha256(data).hexdigest().encode() + b'\n')
+    wire += b'E\n'
+    lines = b''.join(base64.b64encode(wire[i:i+49152]) + b'\n' for i in range(0, len(wire), 49152))
+    source = io.BytesIO(b'\xef\xbb\xbf!\n' + lines + b'!\n' + lines + b'.\n')
+    for _ in range(2):
+        try:
+            dialogs.receive(source, root, lambda: True)
+        except dialogs.Cancelled:
+            pass
+        else:
+            raise AssertionError('Expected cancellation')
+        assert not (root / 'Downloads/Imports' / batch).exists()
+    paths = dialogs.receive(source, root, lambda: True)
+    assert [p.name for p in paths] == ['示例.txt', '示例 (2).txt']
+    for path, data in zip(paths, blobs):
+        output = io.BytesIO()
+        dialogs.transmit(path, output)
+        *frames, end = output.getvalue().splitlines()
+        assert b''.join(map(base64.b64decode, frames)) == data
+        assert end == b'end %d %s' % (len(data), base64.b64encode(hashlib.sha256(data).digest()))
+    link = root / 'unsafe-link'
+    link.symlink_to(paths[0])
+    try:
+        dialogs.transmit(link, io.BytesIO())
+    except OSError:
+        pass
+    else:
+        raise AssertionError('Followed a symlink')
+
+
+def portal_save():
+    from gi.repository import GLib
+    import io
+    import threading
+    dialogs = module('claude-native-dialogs')
+    portal = dialogs.Portal.__new__(dialogs.Portal)
+    portal.active = lambda: True
+    for rename in (False, True):
+        def save_as(code, paths):
+            assert code == 0
+            path, = paths
+            assert path.name == '结果.txt'
+            if rename:
+                tmp = path.with_suffix('.crdownload')
+                tmp.write_bytes(b'final')
+                path.touch()
+                def publish():
+                    tmp.replace(path)
+                    return False
+                GLib.timeout_add(150, publish)
+            else:
+                path.write_bytes(b'direct')
+        portal.reply = save_as
+        errors = []
+        def worker():
+            try:
+                portal.save('结果.txt')
+            except Exception as exc:
+                errors.append(exc)
+        output = io.BytesIO()
+        with patch.object(dialogs, 'prompt'), patch.object(dialogs, 'sys') as streams:
+            streams.stdin.buffer = io.BytesIO(b'save\nsaved\n')
+            streams.stdout.buffer = output
+            task = threading.Thread(target=worker, daemon=True)
+            task.start()
+            deadline = time.monotonic() + 5
+            while task.is_alive() and time.monotonic() < deadline:
+                GLib.MainContext.default().iteration(False)
+                time.sleep(.01)
+            assert not errors and not task.is_alive(), errors
+            assert base64.b64decode(output.getvalue().splitlines()[0]) == (b'final' if rename else b'direct')
+            assert not list((Path.home() / 'Downloads/Imports').glob('.save-*'))
+
+
 def desktop_drop():
     """Drive real XDND on the private X server, substituting GTK for Claude."""
     from gi.repository import Gdk, Gtk
@@ -418,6 +507,8 @@ def test(root):
     from gi.repository import Gtk
     assert Gtk.init_check()[0]
     (root / 'netns-id').write_text(os.readlink('/proc/self/ns/net'))
+    native_dialogs(root)
+    portal_save()
     desktop_drop()
     installation(root)
     icons(root)

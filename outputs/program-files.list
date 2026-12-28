@@ -16,6 +16,7 @@ outputs/Clipboard-Files.cs
 outputs/Clipboard-Files.ps1
 outputs/Connect-Isolated-SSH.cmd
 outputs/Desktop-Drop.cs
+outputs/Native-Dialogs.cs
 outputs/Diagnose.ps1
 outputs/Download-Proxy.cjs
 outputs/Download.ps1
@@ -88,6 +89,7 @@ work/linux/claude-code-collaboration.md
 work/linux/claude-code-url-handler.desktop
 work/linux/claude-desktop-archive-keyring.asc
 work/linux/claude-desktop-drop
+work/linux/claude-native-dialogs
 work/linux/claude-desktop-isolated
 work/linux/claude-desktop.desktop
 work/linux/claude-desktop.list
