@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-28",
+  "items": [
+    {
+      "icon": "desktop",
+      "title": "明确 Claude Desktop 的 Windows 体验目标",
+      "summary": "在保持网络隔离与固定 IP 出口的前提下，优先完善 Claude Desktop 在 Windows 上的日常操作。",
+      "detail": "README 新增项目目标与取舍，说明文件选择、保存、拖放和窗口交互的改进方向。本次只更新项目说明，现有功能和网络配置保持不变，无需更新 Linux 环境。"
+    }
+  ]
+}
