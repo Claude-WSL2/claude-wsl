@@ -1,5 +1,6 @@
 """Read the selected Windows Gateway. The real key never goes into an Electron profile."""
 from contextlib import contextmanager
+import base64
 import hashlib
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -12,6 +13,8 @@ import secrets
 import ssl
 import threading
 import uuid
+import struct
+import zlib
 
 HERE = Path(__file__).resolve().parent
 
@@ -95,8 +98,8 @@ def valid_key(key):
     return isinstance(key, str) and bool(re.fullmatch(r'[!-~]{1,8192}', key))
 
 
-def request(base, scheme, key, message=None):
-    """Use only the namespace proxy. No redirects, retries or user-supplied prompts."""
+def request(base, scheme, key, message=None, *, windows=False):
+    """Use the namespace proxy on Linux and the local network for explicit Windows tests only."""
     host, path = target(base)
     if scheme not in ('bearer', 'x-api-key') or not valid_key(key):
         raise ValueError('Invalid auth')
@@ -105,9 +108,13 @@ def request(base, scheme, key, message=None):
         headers['Authorization'] = 'Bearer ' + key
     else:
         headers['x-api-key'] = key
-    conn = http.client.HTTPSConnection('127.0.0.1', 3128, timeout=12, context=ssl.create_default_context())
+    if windows and os.name != 'nt':
+        raise ValueError('Local networking is Windows-only')
+    address = (host, 443) if windows else ('127.0.0.1', 3128)
+    conn = http.client.HTTPSConnection(*address, timeout=22, context=ssl.create_default_context())
     try:
-        conn.set_tunnel(host, 443)
+        if not windows:
+            conn.set_tunnel(host, 443)
         if message is None:
             conn.request('GET', path, headers=headers)
         else:
@@ -125,8 +132,8 @@ def request(base, scheme, key, message=None):
         conn.close()
 
 
-def models(auth):
-    rows = request(*auth)['data']
+def models(auth, *, windows=False):
+    rows = request(*auth, windows=windows)['data']
     ids = [row['id'] for row in rows if isinstance(row, dict)
            and re.fullmatch(r'[a-zA-Z0-9._:/@-]{1,200}', row.get('id', ''))
            and 'claude' in row['id'].lower() and auth[2] not in row['id']]
@@ -148,6 +155,59 @@ def probe(raw, body):
     raise ValueError('Not a connectivity check')
 
 
+def sample_png():
+    def chunk(name, data):
+        return struct.pack('>I', len(data)) + name + data + struct.pack('>I', zlib.crc32(name + data))
+    pixels = (b'\0' + b'\x18\x36\x98' * 64) * 64
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 64, 64, 8, 2, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(pixels)) + chunk(b'IEND', b''))
+
+
+class Chat:
+    """Only send the known synthetic turn. Never forward titles, tools, history or system context."""
+    def __init__(self):
+        self.prompt = 'test ' + secrets.token_hex(6) + ' reply only ok'
+        self.image = sample_png()
+        self.attempted = threading.Lock()
+        self.done = threading.Event()
+
+    def message(self, raw, body):
+        data = json.loads(raw)
+        if data.get('stream') is not True:
+            raise ValueError('Not an interactive request')
+        image = dict(type='image', source=dict(type='base64', media_type='image/png',
+                     data=base64.b64encode(self.image).decode()))
+        for msg in data['messages']:
+            parts = msg.get('content')
+            if (msg.get('role') == 'user' and isinstance(parts, list) and image in parts
+                    and any(part.get('type') == 'text' and part.get('text', '').strip() == self.prompt
+                            for part in parts)):
+                break
+        else:
+            raise ValueError('Missing synthetic turn')
+        catalog = json.loads(body)['data']
+        model = next((item['id'] for item in catalog if item['id'] == data.get('model')), catalog[0]['id'])
+        turn = dict(role='user', content=[image, dict(type='text', text=self.prompt)])
+        return json.dumps(dict(model=model, max_tokens=32, stream=False, messages=[turn])).encode()
+
+    def events(self, reply):
+        # Desktop expects SSE. The single upstream answer is read and checked before delivery.
+        text = ''.join(item['text'] for item in reply['content'] if item.get('type') == 'text').strip()
+        if not re.fullmatch(r'(?i)ok[.!]?', text):
+            raise ValueError('Unexpected chat response')
+        start = dict(type='message', id=reply['id'], model=reply['model'], role='assistant',
+                     content=[], stop_reason=None, stop_sequence=None, usage=reply['usage'])
+        events = [
+            dict(type='message_start', message=start),
+            dict(type='content_block_start', index=0, content_block=dict(type='text', text='')),
+            dict(type='content_block_delta', index=0, delta=dict(type='text_delta', text=text)),
+            dict(type='content_block_stop', index=0),
+            dict(type='message_delta', delta=dict(stop_reason='end_turn', stop_sequence=None),
+                 usage=dict(output_tokens=reply['usage']['output_tokens'])),
+            dict(type='message_stop')]
+        return ''.join('event: %s\ndata: %s\n\n' % (e['type'], json.dumps(e)) for e in events).encode()
+
+
 @contextmanager
 def profile(url, token, parent=Path('/home/claude/.local/state')):
     """One persistent test profile. Session-specific endpoints never contain the upstream key."""
@@ -166,33 +226,41 @@ def profile(url, token, parent=Path('/home/claude/.local/state')):
         except BlockingIOError:
             print('CW_PROFILE_BUSY', flush=True)
             raise SystemExit(2)
-        library = root / 'Claude-3p/configLibrary'
-        for path in (root / 'Claude', library.parent, library):
-            path.mkdir(mode=0o700, exist_ok=True)
-            private(path)
-
-        def save(path, data):
-            tmp = path.with_suffix('.' + uuid.uuid4().hex)
-            with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as handle:
-                json.dump(data, handle)
-            tmp.replace(path)
-
-        for directory in (root / 'Claude', library.parent):
-            path = directory / 'claude_desktop_config.json'
-            if path.is_symlink():
-                raise ValueError('Unsafe settings')
-            config = json.loads(path.read_bytes()) if path.exists() else {}
-            save(path, {**config, 'deploymentMode': '3p'})
-        ident = '9e16673e-721b-40b0-abbb-a3584fff9edd'
-        save(library / '_meta.json', dict(entries=[dict(id=ident, name='Claude-WSL Test')], appliedId=ident))
-        save(library / (ident + '.json'), dict(inferenceProvider='gateway', inferenceGatewayBaseUrl=url,
-             inferenceGatewayAuthScheme='bearer', inferenceGatewayApiKey=token, disableDeploymentModeChooser=True))
+        configure(root, url, token)
         yield root
 
 
+def configure(root, url, token, extra=None):
+    library = root / 'Claude-3p/configLibrary'
+    settings = [root / 'Claude', library.parent] + ([extra] if extra else [])
+    for path in [*settings, library]:
+        path.mkdir(mode=0o700, exist_ok=True)
+        if path.resolve() != path:
+            raise ValueError('Unsafe settings path')
+        if os.name != 'nt' and (path.stat().st_uid != os.geteuid() or path.stat().st_mode & 0o077):
+            raise ValueError('Unsafe owner or permissions')
+
+    def save(path, data):
+        tmp = path.with_suffix('.' + uuid.uuid4().hex)
+        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as handle:
+            json.dump(data, handle)
+        tmp.replace(path)
+
+    for directory in settings:
+        path = directory / 'claude_desktop_config.json'
+        if path.is_symlink():
+            raise ValueError('Unsafe settings')
+        config = json.loads(path.read_bytes()) if path.exists() else {}
+        save(path, {**config, 'deploymentMode': '3p'})
+    ident = '9e16673e-721b-40b0-abbb-a3584fff9edd'
+    save(library / '_meta.json', dict(entries=[dict(id=ident, name='Claude-WSL Test')], appliedId=ident))
+    save(library / (ident + '.json'), dict(inferenceProvider='gateway', inferenceGatewayBaseUrl=url,
+         inferenceGatewayAuthScheme='bearer', inferenceGatewayApiKey=token, disableDeploymentModeChooser=True))
+
+
 @contextmanager
-def catalog(body, marker, auth=None):
-    """Offer real models and, if requested, a single client-initiated connection test."""
+def catalog(body, marker, auth=None, *, windows=False, chat=None):
+    """Offer real models and at most one connection probe and one opted-in test turn."""
     token = secrets.token_hex(24)
     seen = threading.Event()
     sent = threading.Event()
@@ -205,9 +273,9 @@ def catalog(body, marker, auth=None):
         def valid(self, path):
             return self.path.partition('?')[0] == path and self.headers.get('Authorization') == 'Bearer ' + token
 
-        def respond(self, data):
+        def respond(self, data, mime='application/json'):
             self.send_response(200)
-            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Type', mime)
             self.send_header('Content-Length', str(len(data)))
             self.end_headers()
             self.wfile.write(data)
@@ -226,16 +294,20 @@ def catalog(body, marker, auth=None):
                 return self.send_error(403)
             try:
                 size = int(self.headers.get('Content-Length', '0'))
-                if not 0 < size <= 1024 or self.headers.get('Transfer-Encoding'):
+                if not 0 < size <= (1048576 if chat else 1024) or self.headers.get('Transfer-Encoding'):
                     return self.send_error(400)
                 self.connection.settimeout(3)
-                message = probe(self.rfile.read(size), body)
-            except (ValueError, OSError, RecursionError):
+                raw = self.rfile.read(size)
+                if chat and sent.is_set():
+                    message = chat.message(raw, body)
+                    return self.chat_reply(message)
+                message = probe(raw, body)
+            except (ValueError, OSError, RecursionError, TypeError, KeyError, AttributeError):
                 return self.send_error(400)
             if not once.acquire(blocking=False):
                 return self.send_error(409)
             try:
-                reply = request(*auth, message=message)
+                reply = request(*auth, message=message, windows=windows)
                 if (reply.get('type') != 'message' or reply.get('role') != 'assistant'
                         or not isinstance(reply.get('content'), list)):
                     return self.send_error(502)
@@ -244,10 +316,25 @@ def catalog(body, marker, auth=None):
                     return self.send_error(502)
                 self.respond(data)
                 sent.set()
+                marker.with_suffix('.probe').touch()
             except (SystemExit, OSError, ValueError, AttributeError, http.client.HTTPException):
                 self.send_error(502)
             finally:
                 marker.touch()
+
+        def chat_reply(self, message):
+            if not chat.attempted.acquire(blocking=False):
+                return self.send_error(409)
+            try:
+                reply = request(*auth, message=message, windows=windows)
+                data = chat.events(reply)
+                if auth[2].encode() in data:
+                    return self.send_error(502)
+                self.respond(data, 'text/event-stream')
+                chat.done.set()
+                marker.with_suffix('.chat').touch()
+            except (SystemExit, OSError, ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException):
+                self.send_error(502)
 
     class PrivateServer(ThreadingHTTPServer):
         def handle_error(self, *args):
