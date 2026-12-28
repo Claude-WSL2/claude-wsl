@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-28",
+  "items": [
+    {
+      "icon": "desktop",
+      "title": "桌面集成测试默认在后台运行",
+      "summary": "开发测试复用 Windows OLE 和 Linux 独立桌面，验证拖放和粘贴时不占用 Windows 鼠标、键盘或剪贴板。",
+      "detail": "在源码目录运行 python -B work/tests/background-desktop.py，默认断网验证。可加 --live 在固定出口校验通过后用临时空配置测试真实 Claude 窗口。需要前台或登录会话的项目会单独列出，不自动接管桌面。已有桌面组件无需更新，本次不改变日常应用行为。"
+    }
+  ]
+}

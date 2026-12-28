@@ -218,6 +218,7 @@ work/rebuild/host/templates/WSL-Desktop.rdp.in
 work/rebuild/package.py
 work/rebuild/README.md
 work/rebuild/rebuild.py
+work/tests/background-desktop.py
 work/tests/download-server.cjs
 work/tests/fake-proxy.py
 work/tests/fake-wsl.sh
@@ -237,6 +238,7 @@ work/tests/test-xfce-file-paste.py
 work/tests/test-mihomo.cjs
 work/tests/test-panel.cjs
 work/tests/Test-PanelIcons.ps1
+work/tests/test-xfce-background.py
 work/tests/test-xfce-desktop.py
 work/tests/Test-ProxyRestart.ps1
 work/tests/test-ci.py
