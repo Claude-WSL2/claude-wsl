@@ -12,6 +12,31 @@ namespace ClaudeFilePaste {
     public class TestShell : IDataObject {
         int step;
         string format;
+        public TestShell() {}
+        public TestShell(string name) { format = name; }
+        static byte[] Dib(bool alpha) {
+            int header = alpha ? 124 : 40;
+            var data = new byte[header + 8];
+            data[0] = (byte)header;
+            data[4] = 1;
+            data[8] = 2;
+            data[12] = 1;
+            data[14] = alpha ? (byte)32 : (byte)24;
+            if (alpha) {
+                data[16] = 3;
+                data[42] = data[45] = data[48] = data[55] = 255;
+            }
+            data[header] = 255;
+            data[header + 3] = 128;
+            data[header + 6] = data[header + 7] = 255;
+            return data;
+        }
+        static byte[] Html(string fragment) {
+            string header = "Version:1.0\r\nStartFragment:{0:D10}\r\nEndFragment:{1:D10}\r\n";
+            int start = String.Format(header, 0, 0).Length;
+            return System.Text.Encoding.UTF8.GetBytes(String.Format(header, start,
+                start + System.Text.Encoding.UTF8.GetByteCount(fragment)) + fragment + "ignored context");
+        }
         static short Format(string name) {
             return unchecked((short)System.Windows.Forms.DataFormats.GetFormat(name).Id);
         }
@@ -22,6 +47,37 @@ namespace ClaudeFilePaste {
             return data;
         }
         public static void TestDropFormats() {
+            string dibV5 = System.Windows.Forms.DataFormats.GetFormat(17).Name;
+            foreach (string kind in new[] { "DeviceIndependentBitmap", dibV5, "Bitmap" }) {
+                var fake = new TestShell(kind);
+                using (var drop = new DropData()) {
+                    if (DropData.Preview(fake) != "image" || fake.step != 0) throw new Exception("Image hover");
+                    drop.Extract(fake);
+                    using (var bitmap = new System.Drawing.Bitmap(drop.Files[0])) {
+                        if (bitmap.GetPixel(0,0).R != 255 || bitmap.GetPixel(0,1).B != 255 ||
+                            (kind == dibV5 && bitmap.GetPixel(0,1).A != 128)) throw new Exception("Bad pixels " + kind);
+                    }
+                }
+            }
+            var truncated = Dib(true);
+            Array.Resize(ref truncated, 125);
+            foreach (var input in new[] { new byte[0], new byte[40], new byte[124], truncated }) {
+                try { DropData.WriteDib(input, System.IO.Stream.Null); }
+                catch (System.IO.InvalidDataException) { continue; }
+                throw new Exception("Bad DIB accepted");
+            }
+            using (var drop = new DropData()) {
+                drop.Extract(new TestShell("HTML Format"));
+                if (System.Text.Encoding.UTF8.GetString(drop.Html) != "<b>test &#20013;</b>") throw new Exception("HTML offsets");
+            }
+            using (var drop = new DropData()) {
+                drop.Extract(new TestShell("UniformResourceLocatorW"), true);
+                if (!drop.Download) throw new Exception("Explicit download");
+            }
+            using (var drop = new DropData()) {
+                drop.Extract(new TestShell("UnicodeText"), true);
+                if (drop.Download) throw new Exception("Plain text must never trigger download");
+            }
             foreach (var name in new[] { "..\\file", "/root", "bad:stream", "NUL.txt", ".", "a." }) {
                 try { DropData.Names(Descriptor(name)); }
                 catch (System.IO.InvalidDataException) { continue; }
@@ -36,7 +92,7 @@ namespace ClaudeFilePaste {
                     if (name == "PNG" || name == "FileGroupDescriptorW") {
                         temp = drop.Files[0];
                         if (System.IO.File.ReadAllBytes(temp)[1] != 42) throw new Exception("Image missing");
-                    } else if (drop.Text != "https://example.invalid/drop") throw new Exception("Wrong text");
+                    } else if (drop.Download || drop.Text != "https://example.invalid/drop") throw new Exception("Wrong text");
                 }
                 if (temp != null && System.IO.Directory.Exists(System.IO.Path.GetDirectoryName(temp)))
                     throw new Exception("Leaked staging file");
@@ -47,7 +103,7 @@ namespace ClaudeFilePaste {
             batch.Hover = delegate(System.IO.Stream stream) {};
             batch.Prepare();
             batch.Write(System.IO.Stream.Null);
-            if (batch.Items != 4 || batch.Bytes != 7) throw new Exception("Incomplete directory drop");
+            if (batch.Items != 4 || batch.Bytes != 7 || batch.TotalBytes != batch.Bytes) throw new Exception("Incomplete directory drop");
         }
         public static void Test() {
             var fake = new TestShell();
@@ -69,7 +125,17 @@ namespace ClaudeFilePaste {
         public void GetData(ref FORMATETC f, out STGMEDIUM m) {
             step++;
             byte[] data;
-            if (f.cfFormat == Format("FileGroupDescriptorW")) data = Descriptor("test.png");
+            if (f.cfFormat == 2 && f.tymed == TYMED.TYMED_GDI) {
+                using (var bitmap = new System.Drawing.Bitmap(1,2)) {
+                    bitmap.SetPixel(0,0,System.Drawing.Color.Red);
+                    bitmap.SetPixel(0,1,System.Drawing.Color.Blue);
+                    m = new STGMEDIUM { tymed = TYMED.TYMED_GDI, unionmember = bitmap.GetHbitmap() };
+                }
+                return;
+            }
+            if (f.cfFormat == 8 || f.cfFormat == 17) data = Dib(f.cfFormat == 17);
+            else if (f.cfFormat == Format("HTML Format")) data = Html("<b>test &#20013;</b>");
+            else if (f.cfFormat == Format("FileGroupDescriptorW")) data = Descriptor("test.png");
             else if (f.cfFormat == Format("PNG") || (f.cfFormat == Format("FileContents") && f.lindex == 0))
                 data = new byte[] { 0, 42, 255 };
             else if (f.cfFormat == Format(format))

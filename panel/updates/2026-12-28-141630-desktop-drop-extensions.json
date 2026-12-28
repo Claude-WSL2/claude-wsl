@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-28",
+  "items": [
+    {
+      "icon": "files",
+      "title": "拖入 Windows 位图，按 Ctrl 将下载链接添加为附件",
+      "summary": "Claude Desktop 支持更多图片格式和网页选区，拖放时提示操作，多个窗口按标题和位置匹配。",
+      "detail": "更新 Windows 程序和 Linux 环境后重开独立窗口。网址默认插入输入框。看到下载提示时按住 Ctrl 松手，可通过隔离代理添加最高 64 MiB 的 HTTPS 直链附件。慢速传输可点托盘图标取消。格式由 Claude 决定，微信和 QQ 待实测。",
+      "trial": true
+    }
+  ]
+}

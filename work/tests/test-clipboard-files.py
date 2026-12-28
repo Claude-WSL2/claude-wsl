@@ -1,5 +1,6 @@
 """Exercise the binary paste protocol in private homes. No live clipboard."""
 import base64
+from email.message import Message
 from contextlib import redirect_stdout
 import hashlib
 import io
@@ -8,7 +9,7 @@ from pathlib import Path
 import runpy
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 LINUX = Path(__file__).resolve().parents[1] / 'linux'
 files = runpy.run_path(str(LINUX / 'claude-clipboard-files'))
@@ -25,6 +26,105 @@ def record(index, name, content=None):
 
 class DesktopDrop(unittest.TestCase):
     bridge = runpy.run_path(str(LINUX / 'claude-desktop-drop'))
+
+    def test_target_is_unambiguous(self):
+        choose = self.bridge['choose']
+        parse = self.bridge['selector']
+        caption = base64.b64encode('Claude (Claude-WSL)'.encode()).decode()
+        frame = (-800, 30, 700, 450)
+        other = (10, 10, 1200, 800)
+        one = ((1, 15, 'Claude'), frame, ())
+        two = ((2, 15, 'Project - Claude'), other, ())
+        same = ((3, 15, 'Claude'), other, ())
+        single = parse(caption + ' 800,0,1050,675')
+        pair = parse(caption + ' 10,10,1200,800 -800,30,700,450')
+        self.assertEqual(choose([two, one], single), one)  # title survives DPI changes
+        self.assertEqual(choose([one, same], pair), same)
+        scaled = parse(caption + ' 20,-300,2400,1600 -1600,-260,1400,900')
+        self.assertEqual(choose([same, one], scaled), same)
+        for candidates, selection in [([one, two], None), ([two], single), ([one, same], single),
+                                     ([one], pair), ([one, same], (pair[0], [frame, frame])),
+                                     ([one, one], (pair[0], [frame, frame])),
+                                     ([one, same], (pair[0], [(9, 9, 1200, 800), frame]))]:
+            with self.assertRaises(ValueError):
+                choose(candidates, selection)
+
+    def test_safe_rich_selection(self):
+        sanitize = self.bridge['sanitized']
+        fragment = (b'<b onclick="bad()">test</b> &amp; <i>more</i><img src="file:///abc">'
+                    b'<script>bad()</script><style>hidden</style>')
+        self.assertEqual(sanitize(fragment, 'test & more'), ('test & more', b'<b>test</b> &amp; <i>more</i>'))
+        self.assertEqual(sanitize(fragment, 'test'), ('test', None))
+        self.assertEqual(sanitize(b'\xff', 'test'), ('test', None))
+        self.assertEqual(sanitize(b'<strong>foo</strong><br>bar', '')[0], 'foo\nbar')
+        read = self.bridge['read_exact']
+        with self.assertRaises(ValueError):
+            read(io.BytesIO(b'x'), 2)
+        with self.assertRaises(ValueError):
+            read(io.BytesIO(), 16 * 1024 * 1024 + 1)
+
+    def test_download_requires_explicit_proxy_tunnel(self):
+        fetch = self.bridge['fetch']
+        with tempfile.TemporaryDirectory() as root, patch('http.client.HTTPSConnection') as connect:
+            folder = Path(root)
+            for url in ['http://example.org/x', 'file:///tmp/local', 'https://localhost/',
+                        'https://127.0.0.1/', 'https://[::1]/', 'https://intranet.local/',
+                        'https://example.org:8443/', 'https://user:pw@example.org/test',
+                        'https://example.org\\@elsewhere.org/', 'https://example.org/\nHeader: bad']:
+                with self.assertRaises(ValueError):
+                    fetch(url, folder, lambda: True)
+            connect.assert_not_called()
+            conn = connect.return_value
+            url = 'https://example.org/file%20test.txt?x=1#ignore'
+            def response(status=200, mime='text/plain', length=2):
+                result = MagicMock(status=status, length=length, headers=Message())
+                result.headers['Content-Type'] = mime
+                result.getheader.return_value = 'identity'
+                result.read.side_effect = [b'ok', b'']
+                conn.getresponse.return_value.__enter__.return_value = result
+                return result
+            response()
+            conn.connect.side_effect = [ConnectionResetError(), None]
+            self.assertEqual(fetch(url, folder, lambda: True), 'file test.txt')
+            self.assertEqual(conn.connect.call_count, 2)
+            conn.connect.side_effect = None
+            connect.assert_called_once()
+            self.assertEqual(connect.call_args.args, ('127.0.0.1', 3128))
+            self.assertTrue(connect.call_args.kwargs['context'].check_hostname)
+            conn.set_tunnel.assert_called_once_with('example.org', 443)
+            conn.request.assert_called_once_with('GET', '/file%20test.txt?x=1',
+                                                 headers={'Host': 'example.org', 'Accept-Encoding': 'identity'})
+            self.assertEqual((folder / 'file test.txt').read_bytes(), b'ok')
+            (folder / 'file test.txt').unlink()
+            for args in [(302,), (200, 'text/html'), (200, 'image/png', 67108865)]:
+                response(*args)
+                with self.assertRaises(ValueError):
+                    fetch(url, folder, lambda: True)
+            result = response()
+            result.headers['Content-Disposition'] = 'attachment; filename="../outside.txt"'
+            with self.assertRaises(ValueError):
+                fetch(url, folder, lambda: True)
+            self.assertFalse(list(folder.iterdir()))
+            response(length=4)
+            with self.assertRaises(ValueError):
+                fetch(url, folder, lambda: True)
+            self.assertTrue(conn.close.called)
+
+    def test_download_cancel_removes_stage(self):
+        drop = self.bridge['Drop'].__new__(self.bridge['Drop'])
+        drop.batch = BATCH
+        drop.window, drop.pid, drop.title = 1, 23, 'Claude'
+        def partial(url, folder, active):
+            self.assertTrue(active())
+            (folder / 'partial.txt').write_text('partial')
+            raise TimeoutError()
+        read, write = os.pipe()
+        with os.fdopen(read, 'rb') as stream, os.fdopen(write, 'wb'), tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            with patch.object(drop, 'identify', return_value=((1, 23, 'Claude'), (), ())), \
+                    patch.dict(drop.download.__globals__, fetch=partial), self.assertRaises(TimeoutError):
+                drop.download('https://example.org/file', stream, home, files['line'])
+            self.assertFalse(list((home / 'Downloads/Imports').iterdir()))
 
     def test_projection(self):
         position = self.bridge['position']

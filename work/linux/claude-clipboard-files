@@ -277,7 +277,11 @@ def run(mode, token):
         import runpy
         bridge = runpy.run_path(str(Path(__file__).with_name('claude-desktop-drop')))
         # One thread owns the X connection and the selection until Drop/Leave.
-        with bridge['Drop']() as drop:
+        selector = None
+        if token == 'select':
+            message(status='select', version=VERSION)
+            selector = bridge['selector'](line(sys.stdin.buffer.raw, first=True))
+        with bridge['Drop'](selector) as drop:
             transfer(mode, token, drop)
     else:
         transfer(mode, token)
