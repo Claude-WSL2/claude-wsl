@@ -1,6 +1,115 @@
-# Windows PowerShell 5.1 STA. No native clipboard or real move operations.
-param([switch]$ExportBackgroundSample)
+# Windows PowerShell 5.1 STA. Never use the host clipboard or perform a real move.
+param(
+    [switch]$ExportBackgroundSample,
+    [ValidateSet('ready','prepare','send','reply')][string]$PrivateClaudeStep
+)
 $ErrorActionPreference = 'Stop'
+if ($PrivateClaudeStep) {
+    # Only the disposable worker's noninteractive station may run UI Automation.
+    if (!$env:CW_DESKTOP -or !$env:CW_TARGET -or !$env:CW_PID) { exit 10 }
+    Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class PrivateDesktop {
+        [DllImport("user32.dll")] static extern IntPtr GetProcessWindowStation();
+        [DllImport("user32.dll")] static extern IntPtr GetThreadDesktop(uint thread);
+        [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+        static extern bool GetUserObjectInformation(IntPtr h, int index, StringBuilder value, int size, out int length);
+        static string Name(IntPtr h) {
+            int length;
+            var result = new StringBuilder(256);
+            if (!GetUserObjectInformation(h, 2, result, 512, out length)) throw new InvalidOperationException();
+            return result.ToString();
+        }
+        public static bool Valid(string desktop) {
+            return !String.Equals(Name(GetProcessWindowStation()), "WinSta0", StringComparison.OrdinalIgnoreCase)
+                && Name(GetThreadDesktop(GetCurrentThreadId())) == desktop;
+        }
+    }
+'@
+    if (![PrivateDesktop]::Valid($env:CW_DESKTOP)) { exit 11 }
+    $element = [System.Windows.Automation.AutomationElement]
+    $root = $element::FromHandle([IntPtr]::new([long]$env:CW_TARGET))
+    if ($root.Current.ProcessId -ne [int]$env:CW_PID) { exit 12 }
+    $scope = [System.Windows.Automation.TreeScope]::Descendants
+    function Find-TestControl($property, $value) {
+        $condition = [System.Windows.Automation.PropertyCondition]::new($property, $value)
+        $root.FindFirst($scope, $condition)
+    }
+    function Find-NamedControl([string]$label) {
+        Find-TestControl $element::NameProperty $label
+    }
+    function Invoke-TestButton($node) {
+        $node.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Start-Sleep -Milliseconds 550
+    }
+    function Get-TestEditor {
+        $edit = Find-TestControl $element::ControlTypeProperty ([System.Windows.Automation.ControlType]::Edit)
+        if ($edit -and $edit.Current.IsEnabled) {
+            return $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+        }
+    }
+    function Get-TestAttachment {
+        $items = $root.FindAll($scope, [System.Windows.Automation.Condition]::TrueCondition)
+        foreach ($item in $items) {
+            if ($item.Current.Name -match '^Remove .*cw-upload\.png$') { return $item }
+        }
+    }
+    if ($PrivateClaudeStep -eq 'ready') {
+        for ($i = 0; $i -lt 30; $i++) {
+            if (Find-NamedControl 'New') { exit 0 }
+            $first = Find-NamedControl 'Select your role'
+            if ($first) {
+                $first.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+                Start-Sleep -Milliseconds 450
+                $role = Find-NamedControl 'Engineering'
+                $role.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+                Start-Sleep -Milliseconds 450
+                Invoke-TestButton (Find-NamedControl 'Continue')
+            }
+            Start-Sleep -Milliseconds 300
+        }
+        exit 13
+    }
+    if ($env:CW_PROMPT -notmatch '^test [0-9a-f]{12} reply only ok$') { exit 14 }
+    if ($PrivateClaudeStep -eq 'prepare') {
+        Invoke-TestButton (Find-NamedControl 'New')
+        $stale = Get-TestAttachment
+        if ($stale) { Invoke-TestButton $stale }
+        $edit = Get-TestEditor
+        $edit.SetValue($env:CW_PROMPT)
+        Start-Sleep -Milliseconds 450
+        if ($edit.Current.Value.Trim() -ne $env:CW_PROMPT) { exit 15 }
+        (Find-TestControl $element::ControlTypeProperty ([System.Windows.Automation.ControlType]::Edit)).SetFocus()
+        exit 0
+    }
+    if ($PrivateClaudeStep -eq 'send') {
+        for ($i = 0; $i -lt 20; $i++) {
+            $button = Find-NamedControl 'Send message'
+            if ($button -and $button.Current.IsEnabled -and (Get-TestAttachment)) {
+                if ((Get-TestEditor).Current.Value.Trim() -ne $env:CW_PROMPT) { exit 16 }
+                Invoke-TestButton $button
+                exit 0
+            }
+            Start-Sleep -Milliseconds 200
+        }
+        exit 17
+    }
+    if ($PrivateClaudeStep -eq 'reply') {
+        for ($i = 0; $i -lt 25; $i++) {
+            $nodes = $root.FindAll($scope, [System.Windows.Automation.Condition]::TrueCondition)
+            $names = foreach ($node in $nodes) { $node.Current.Name }
+            if (($names -contains $env:CW_PROMPT) -and ($names -match '^ok[.!]?$')) { exit 0 }
+            Start-Sleep -Milliseconds 250
+        }
+        exit 18
+    }
+    exit 19
+}
+
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).ProviderPath
 $source = Get-Content -LiteralPath (Join-Path $root 'outputs/Clipboard-Files.cs') -Encoding UTF8 -Raw
 $source += Get-Content -LiteralPath (Join-Path $root 'outputs/Desktop-Drop.cs') -Encoding UTF8 -Raw
