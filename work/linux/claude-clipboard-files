@@ -307,7 +307,9 @@ def transfer(mode, token, drop=None):
     message(status='ready', version=VERSION, target=target, title=title, folder=str(folder) if folder else None)
     if drop is not None:
         # No buffered read-ahead while selecting between X events and pointer updates.
-        drop.hover(stream.raw, Path.home(), line, relative, BATCH)
+        if drop.hover(stream.raw, Path.home(), line, relative, BATCH):
+            message(status='delivered', id=drop.batch, target=target)
+            return
         message(status='accepted', id=drop.batch)
     version, batch, action, count = line(stream, first=True).split(' ')
     if drop is not None:

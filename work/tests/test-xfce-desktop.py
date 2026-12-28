@@ -443,10 +443,12 @@ def desktop_drop():
     window = Gtk.Window()
     window.set_default_size(500, 400)
     window.move(0, 0)
-    window.drag_dest_set(Gtk.DestDefaults.ALL, [Gtk.TargetEntry.new('text/uri-list', 0, 1)],
+    window.drag_dest_set(Gtk.DestDefaults.ALL, [Gtk.TargetEntry.new('text/uri-list', 0, 1),
+                                                Gtk.TargetEntry.new('text/plain;charset=utf-8', 0, 2)],
                          Gdk.DragAction.COPY)
     received = []
-    window.connect('drag-data-received', lambda w, ctx, x, y, data, *args: received.append(data.get_uris()))
+    window.connect('drag-data-received', lambda w, ctx, x, y, data, info, stamp:
+                   received.append(data.get_uris() if info == 1 else data.get_data()))
     window.show_all()
     xid = window.get_window().get_xid()
     window.get_display().sync()
@@ -461,7 +463,9 @@ Drop.identify = lambda self: ((int(sys.argv[3]), os.getpid(), 'Claude'), (0,0,50
 with Drop() as drop:
     with os.fdopen(0, 'rb', buffering=0) as stream:
         try:
-            drop.hover(stream, Path.home(), files['line'], files['relative'], files['BATCH'])
+            if drop.hover(stream, Path.home(), files['line'], files['relative'], files['BATCH']):
+                assert sys.argv[4] == 'text'
+                sys.exit(0)
         except ValueError:
             assert sys.argv[4] == 'cancel' and drop.entered and not any(p.exists() for p in drop.paths)
         else:
@@ -477,12 +481,16 @@ with Drop() as drop:
     names = ['项目 #1', '中文.txt'] + [f'{n}.txt' for n in range(63)]
     wire = f'hover {batch} {len(names)}\n'.encode() + b''.join(base64.b64encode(n.encode()) + b'\n' for n in names)
     try:
-        for action in ('cancel', 'drop'):
+        text = ('拖放中文 abc https://example.invalid/demo\n' * 2000).encode()
+        for action in ('cancel', 'drop', 'text'):
             cmd = [sys.executable, '-B', '-c', driver, str(LINUX / 'claude-desktop-drop'),
                    str(LINUX / 'claude-clipboard-files'), str(xid), action]
             with subprocess.Popen(cmd, stdin=subprocess.PIPE) as peer:
                 try:
-                    peer.stdin.write(wire + (b'move' if action == 'cancel' else b'drop') + b' 50000 50000\n')
+                    if action == 'text':
+                        peer.stdin.write(f'text {batch} {len(text)} 50000 50000\n'.encode() + text)
+                    else:
+                        peer.stdin.write(wire + (b'move' if action == 'cancel' else b'drop') + b' 50000 50000\n')
                     peer.stdin.close()
                     until = time.monotonic() + 8
                     while peer.poll() is None and time.monotonic() < until:
@@ -495,7 +503,7 @@ with Drop() as drop:
                         peer.kill()
             if action == 'cancel':
                 assert not received
-        assert received == [[(Path.home() / 'Downloads/Imports' / batch / n).as_uri() for n in names]]
+        assert received == [[(Path.home() / 'Downloads/Imports' / batch / n).as_uri() for n in names], text]
     finally:
         window.destroy()
 
