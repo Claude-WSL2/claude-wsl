@@ -624,7 +624,7 @@ def private_session(command, live=False, config=None):
                     time.sleep(.05)
                 if not sock.is_socket() or server.poll() is not None:
                     raise RuntimeError('Private X server unavailable')
-                subprocess.run(['dbus-run-session', '--', *command], env=env, check=True, timeout=55)
+                subprocess.run(['dbus-run-session', '--', *command], env=env, check=True, timeout=110 if live else 55)
             finally:
                 server.terminate()
 

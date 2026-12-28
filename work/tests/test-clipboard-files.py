@@ -85,26 +85,84 @@ class BackgroundTests(unittest.TestCase):
         with patch.dict(guest.__globals__, wsl=call), self.assertRaisesRegex(RuntimeError, '网关'):
             guest(b'test', live=True)
 
-    def test_send_requires_windows_and_a_confirmed_reply(self):
+    def test_targets_use_separate_transports(self):
         check = self.runner['check']
         guest = MagicMock()
+        windows = MagicMock()
+        run = MagicMock(return_value=b'Claude-WSL\n')
         with patch('sys.platform', 'win32'), patch.dict(check.__globals__, ole=lambda: b'fixture',
-                  run=lambda args: b'Claude-WSL\n', bundle=lambda sample: sample, guest=guest,
-                  windows_client=lambda: False):
-            code, _, _ = check(live=True, send=True)
-        self.assertEqual(code, 2)
-        guest.assert_called_once_with(b'fixture')
+                  run=run, bundle=lambda sample: sample, guest=guest, windows_client=windows):
+            self.assertEqual(check(True, chat=True, target='windows')[0], 0)
+            run.assert_not_called()
+            guest.assert_not_called()
+            windows.assert_called_once_with('chat')
+            windows.reset_mock()
+            self.assertEqual(check(True, chat=True, target='linux')[0], 0)
+            guest.assert_called_with(b'fixture', True, False, True)
+            windows.assert_not_called()
+            guest.side_effect = self.runner['Unavailable']('offline')
+            self.assertEqual(check(True, chat=True)[0], 2)
+            windows.assert_not_called()
+
+    def test_send_requires_a_confirmed_reply(self):
         run = self.runner['guest']
         with patch.dict(run.__globals__, verified=lambda: ('gateway', 'fixed'),
                         wsl=lambda *a, **kw: b'CW_READY live\n'), \
                 patch.dict(self.runner['GATEWAY'], credentials=lambda: ['test', 'bearer', 'synthetic']), \
                 self.assertRaisesRegex(RuntimeError, '未确认'):
             run(b'fixture', live=True, send=True)
+        with patch.dict(run.__globals__, verified=lambda: ('gateway', 'fixed'),
+                        wsl=lambda *a, **kw: b'CW_READY live\nCW_SENT\n'), \
+                patch.dict(self.runner['GATEWAY'], credentials=lambda: ['test', 'bearer', 'synthetic']), \
+                self.assertRaisesRegex(RuntimeError, '未确认'):
+            run(b'fixture', live=True, chat=True)
 
 
 class GatewayTests(unittest.TestCase):
     gateway = BackgroundTests.runner['GATEWAY']
     auth = ['https://api.example.org/prefix/v1/', 'bearer', 'unit-test-key']
+
+    def test_chat_only_sends_matching_text_and_png(self):
+        chat = self.gateway['Chat']()
+        catalog = b'{"data":[{"id":"claude-test"}]}'
+        image = dict(type='image', source=dict(type='base64', media_type='image/png',
+                     data=base64.b64encode(chat.image).decode()))
+        prompt = dict(type='text', text=chat.prompt)
+        private = dict(type='text', text='must-not-leave')
+        raw = dict(stream=True, tools=[private], system='must-not-leave', model='other',
+                   messages=[dict(role='user', content=[image, prompt, private])])
+        wire = chat.message(json.dumps(raw), catalog)
+        self.assertNotIn(b'must-not-leave', wire)
+        sent = json.loads(wire)
+        self.assertEqual(sent['messages'], [dict(role='user', content=[image, prompt])])
+        self.assertEqual(sent['max_tokens'], 32)
+        self.assertEqual(sent['model'], 'claude-test')
+        wrong = dict(type='image', source={**image['source'], 'data': 'aW52YWxpZA=='})
+        for messages in ([dict(role='user', content=[image, private])],
+                         [dict(role='user', content=[wrong, prompt])],
+                         [dict(role='assistant', content=[image, prompt])],
+                         [dict(role='user', content=[image]), dict(role='user', content=[prompt])]):
+            with self.assertRaises(ValueError):
+                chat.message(json.dumps({**raw, 'messages': messages}), catalog)
+        with self.assertRaises(ValueError):
+            chat.events(dict(content=[private]))
+        answer = chat.events(dict(content=[dict(type='text', text='OK')], id='id', model='claude-test',
+                                  usage=dict(output_tokens=1)))
+        self.assertIn(b'event: content_block_delta', answer)
+        self.assertIn(b'event: message_stop', answer)
+
+    def test_direct_branch_is_windows_only(self):
+        with patch('http.client.HTTPSConnection') as connect:
+            with self.assertRaises(ValueError):
+                self.gateway['request'](*self.auth, windows=True)
+            connect.assert_not_called()
+            with patch.object(os, 'name', 'nt'), patch.dict(self.gateway['request'].__globals__,
+                    target=lambda u: ('api.example.org', '/v1/models')):
+                connect.return_value.getresponse.return_value.status = 200
+                connect.return_value.getresponse.return_value.read.return_value = b'{}'
+                self.gateway['request'](*self.auth, windows=True)
+            self.assertEqual(connect.call_args.args, ('api.example.org', 443))
+            connect.return_value.set_tunnel.assert_not_called()
 
     def test_profile_switch_never_reuses_the_key(self):
         with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, LOCALAPPDATA=folder):
