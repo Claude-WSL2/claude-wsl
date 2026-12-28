@@ -6,7 +6,9 @@
 
 工具不切换日常桌面、不向宿主发送键鼠输入、不读写宿主剪贴板。无法隔离、缺少依赖或验证失败时停止并报告，不会改用日常窗口。需要操作用户桌面时，先说明范围并单独征得同意。
 
-在 Windows 源码检出根目录运行，使用 Python 3.10+ 和 Windows PowerShell 5.1。无参数默认断网，使用内存 OLE 对象和独立 Linux 桌面验证拖放、悬停取消、私有粘贴及文件选择协议。
+在 Windows 源码检出根目录运行，使用 Python 3.10+ 和 Windows PowerShell 5.1。用 `python -B work/tests/test-desktop-launch.py` 在非交互窗口站验证面板启动、连续点击、最小化恢复及退出，需安装 pywin32 和 Node.js。该测试使用模拟的 WSL 命令和窗口，不覆盖真实客户端焦点或退出快捷键。
+
+下列后台测试无参数时默认断网，使用内存 OLE 对象和独立 Linux 桌面验证拖放、悬停取消、私有粘贴及文件选择协议。
 
 ```powershell
 python -B work/tests/background-desktop.py

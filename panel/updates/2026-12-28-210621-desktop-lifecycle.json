@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-28",
+  "items": [
+    {
+      "icon": "desktop",
+      "title": "从面板安静启动 Claude Desktop",
+      "summary": "打开独立窗口时不再弹出命令行。再次点击会核验固定出口并尝试恢复已有窗口。",
+      "detail": "更新 Windows 程序后重新打开 Claude Desktop。启动期间连续点击会合并处理。若 Windows 限制自动切换，请点击任务栏图标。在 Claude 中按 Ctrl+Q 可单独退出应用，面板的「全部停止」会结束所有隔离任务。无需更新 Linux 环境。"
+    },
+    {
+      "icon": "files",
+      "trial": true,
+      "title": "粘贴附件保留 Windows 原件",
+      "summary": "从资源管理器剪切后粘贴为图形应用附件，也只会复制文件。",
+      "detail": "更新 Windows 程序并重新打开相关应用。请在 Claude 内确认附件。剪贴板仍可能保留剪切状态，粘贴到文件管理器、桌面或终端仍可移动原件。无需更新 Linux 环境。"
+    }
+  ]
+}
