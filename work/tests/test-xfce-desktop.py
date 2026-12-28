@@ -1,8 +1,10 @@
 """Exercise GTK, launch routing and clipboard pipes on a private virtual display."""
 import base64
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import select
 import socket
@@ -437,11 +439,12 @@ def portal_save():
             assert not list((Path.home() / 'Downloads/Imports').glob('.save-*'))
 
 
-def desktop_drop():
+def desktop_drop(sample=None):
     """Drive real XDND on the private X server, substituting GTK for Claude."""
     from gi.repository import Gdk, Gtk
     window = Gtk.Window()
     window.set_default_size(500, 400)
+    window.add(Gtk.Label(label='Claude-WSL  /  XDND'))
     window.move(0, 0)
     window.drag_dest_set(Gtk.DestDefaults.ALL, [Gtk.TargetEntry.new('text/uri-list', 0, 1),
                                                 Gtk.TargetEntry.new('text/html', 0, 3),
@@ -451,6 +454,18 @@ def desktop_drop():
     window.connect('drag-data-received', lambda w, ctx, x, y, data, info, stamp:
                    received.append(data.get_uris() if info == 1 else data.get_data()))
     window.show_all()
+    if sample:
+        # Only inspect this test window. Never capture the desktop or persist pixels.
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            while Gtk.events_pending():
+                Gtk.main_iteration_do(False)
+            pixels = Gdk.pixbuf_get_from_window(window.get_window(), 0, 0, 500, 400)
+            if pixels and len(set(pixels.get_pixels()[::pixels.get_n_channels()])) > 1:
+                break
+            time.sleep(.02)
+        else:
+            raise TimeoutError('Missing GTK frame')
     xid = window.get_window().get_xid()
     window.get_display().sync()
     driver = r"""
@@ -465,11 +480,19 @@ with Drop() as drop:
     with os.fdopen(0, 'rb', buffering=0) as stream:
         try:
             if drop.hover(stream, Path.home(), files['line'], files['relative'], files['BATCH']):
-                assert sys.argv[4] in ('text', 'rich')
+                assert sys.argv[4] in ('text', 'rich', 'ole-text', 'ole-html')
                 sys.exit(0)
         except ValueError:
             assert sys.argv[4] == 'cancel' and drop.entered and not any(p.exists() for p in drop.paths)
         else:
+            if sys.argv[4] == 'ole-files':
+                version, batch, action, count = files['line'](stream).split()
+                assert (version, batch, action, count) == (files['VERSION'], drop.batch, 'copy', '2')
+                paths = files['store'](stream, Path.home(), 'imports', batch, 2, drop.current)
+                assert paths[0].read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
+                assert paths[1].read_bytes()[:3] == bytes([0, 42, 255])
+                drop.deliver(paths)
+                sys.exit(0)
             assert sys.argv[4] == 'drop'
             drop.paths[0].parent.mkdir(parents=True)
             (drop.paths[0] / 'empty').mkdir(parents=True)
@@ -478,6 +501,24 @@ with Drop() as drop:
                 path.write_text('sample')
             drop.deliver(drop.paths)
 """
+    @contextmanager
+    def source(action):
+        cmd = [sys.executable, '-B', '-c', driver, str(LINUX / 'claude-desktop-drop'),
+               str(LINUX / 'claude-clipboard-files'), str(xid), action]
+        with subprocess.Popen(cmd, stdin=subprocess.PIPE) as peer:
+            try:
+                yield peer
+                peer.stdin.close()
+                until = time.monotonic() + 8
+                while peer.poll() is None and time.monotonic() < until:
+                    while Gtk.events_pending():
+                        Gtk.main_iteration_do(False)
+                    time.sleep(.005)
+                assert peer.poll() == 0
+            finally:
+                if peer.poll() is None:
+                    peer.kill()
+
     batch = '20261227-120000-' + 'a' * 32
     names = ['项目 #1', '中文.txt'] + [f'{n}.txt' for n in range(63)]
     wire = f'hover {batch} {len(names)}\n'.encode() + b''.join(base64.b64encode(n.encode()) + b'\n' for n in names)
@@ -487,35 +528,53 @@ with Drop() as drop:
         rich = '<code>Code</code> <a href="https://example.invalid/">链接</a>'.encode()
         fallback = 'Code 链接'.encode()
         for action in ('cancel', 'drop', 'text', 'rich'):
-            cmd = [sys.executable, '-B', '-c', driver, str(LINUX / 'claude-desktop-drop'),
-                   str(LINUX / 'claude-clipboard-files'), str(xid), action]
-            with subprocess.Popen(cmd, stdin=subprocess.PIPE) as peer:
-                try:
+            with source(action) as peer:
+                if action in ('cancel', 'drop'):
+                    peer.stdin.write(wire + (b'move' if action == 'cancel' else b'drop') + b' 50000 50000\n')
+                else:
                     if action == 'rich':
                         header = f'rich {batch} {len(fallback)} 50000 50000 {len(rich)}\n'
                         peer.stdin.write(header.encode() + fallback + rich)
                     elif action == 'text':
                         peer.stdin.write(f'text {batch} {len(text)} 50000 50000\n'.encode() + text)
-                    else:
-                        peer.stdin.write(wire + (b'move' if action == 'cancel' else b'drop') + b' 50000 50000\n')
-                    peer.stdin.close()
-                    until = time.monotonic() + 8
-                    while peer.poll() is None and time.monotonic() < until:
-                        while Gtk.events_pending():
-                            Gtk.main_iteration_do(False)
-                        time.sleep(.005)
-                    assert peer.poll() == 0
-                finally:
-                    if peer.poll() is None:
-                        peer.kill()
             if action == 'cancel':
                 assert not received
-        assert received == [[(Path.home() / 'Downloads/Imports' / batch / n).as_uri() for n in names], text, rich]
+        imports = Path.home() / 'Downloads/Imports'
+        expected = [[(imports / batch / n).as_uri() for n in names], text, rich]
+        if sample:
+            with source('ole-text') as peer:
+                content = sample['text'].encode()
+                peer.stdin.write(f'text {batch} {len(content)} 50000 50000\n'.encode() + content)
+            with source('ole-html') as peer:
+                content = base64.b64decode(sample['html'], validate=True)
+                peer.stdin.write(f'rich {batch} 0 50000 50000 {len(content)}\n'.encode() + content)
+            copy = base64.b64decode(sample['wire'], validate=True)
+            copy_id = copy.split(b'\n', 1)[0].split()[1].decode('ascii')
+            leaves = ['image.png', 'test.png']
+            with source('ole-files') as peer:
+                peer.stdin.write(f'hover {copy_id} 2\n'.encode())
+                for leaf in leaves:
+                    peer.stdin.write(base64.b64encode(leaf.encode()) + b'\n')
+                peer.stdin.write(b'drop 50000 50000\n' + copy)
+            expected.extend([b'https://example.invalid/drop', '<b>test 中</b>'.encode(),
+                             [(imports / copy_id / n).as_uri() for n in leaves]])
+        assert received == expected
     finally:
         window.destroy()
 
 
-def test(root):
+def private_display():
+    home = Path.home()
+    if not (os.environ.get('GDK_BACKEND') == 'x11' and 'WAYLAND_DISPLAY' not in os.environ
+            and re.fullmatch(r':[4-9]\d{3}|:1[0-3]\d{3}', os.environ.get('DISPLAY', ''))
+            and os.environ.get('XAUTHORITY') == str(home / 'Xauthority')
+            and os.environ.get('XDG_RUNTIME_DIR') == str(home)
+            and (home / 'display.sock').is_socket() and (home / 'Xauthority').is_file()):
+        raise RuntimeError('Refusing non-test display')
+
+
+def test(root, sample=None):
+    private_display()
     import gi
     gi.require_version('Gtk', '3.0')
     gi.require_version('Gdk', '3.0')
@@ -524,16 +583,17 @@ def test(root):
     (root / 'netns-id').write_text(os.readlink('/proc/self/ns/net'))
     native_dialogs(root)
     portal_save()
-    desktop_drop()
-    installation(root)
-    icons(root)
-    claude_storage(root)
-    routing(root)
+    desktop_drop(sample)
+    if sample is None:
+        installation(root)
+        icons(root)
+        claude_storage(root)
+        routing(root)
     clipboard()
-    print('Xfce GTK, routing and clipboard checks passed')
+    print('Xfce GTK and clipboard checks passed')
 
 
-def main():
+def private_session(command, live=False):
     if os.geteuid() == 0:
         raise SystemExit('Run as an ordinary user.')
     with tempfile.TemporaryDirectory() as folder:
@@ -542,7 +602,13 @@ def main():
         auth.touch(mode=0o600)
         display = ':' + str(4000 + secrets.randbelow(10000))
         env = dict(HOME=folder, PATH='/usr/bin:/bin', XDG_RUNTIME_DIR=folder, DISPLAY=display,
-                   LANG='C.UTF-8', XAUTHORITY=str(auth), NO_AT_BRIDGE='1', CLAUDE_XFCE_TRIAL='1')
+                   LANG='C.UTF-8', XAUTHORITY=str(auth), NO_AT_BRIDGE='1', GDK_BACKEND='x11')
+        if live:
+            proxy = 'http://127.0.0.1:3128'
+            env.update(HTTP_PROXY=proxy, HTTPS_PROXY=proxy, http_proxy=proxy, https_proxy=proxy,
+                       ELECTRON_OZONE_PLATFORM_HINT='x11', XDG_CURRENT_DESKTOP='GNOME')
+        else:
+            env['CLAUDE_XFCE_TRIAL'] = '1'
         subprocess.run(['xauth', '-f', str(auth), 'add', display, '.', secrets.token_hex(16)], env=env, check=True)
         sock = root / 'display.sock'
         with subprocess.Popen(['Xtigervnc', display, '-geometry', '1024x768', '-depth', '24',
@@ -555,9 +621,9 @@ def main():
                         break
                     assert server.poll() is None
                     time.sleep(.05)
-                assert sock.is_socket()
-                subprocess.run(['dbus-run-session', '--', sys.executable, '-B', str(Path(__file__).resolve()), '--inside'],
-                               env=env, check=True, timeout=40)
+                if not sock.is_socket() or server.poll() is not None:
+                    raise RuntimeError('Private X server unavailable')
+                subprocess.run(['dbus-run-session', '--', *command], env=env, check=True, timeout=55)
             finally:
                 server.terminate()
 
@@ -566,4 +632,4 @@ if __name__ == '__main__':
     if sys.argv[1:] == ['--inside']:
         test(Path.home())
     else:
-        main()
+        private_session([sys.executable, '-B', str(Path(__file__).resolve()), '--inside'])

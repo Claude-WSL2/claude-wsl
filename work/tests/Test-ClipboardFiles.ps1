@@ -1,4 +1,5 @@
 # Windows PowerShell 5.1 STA. No native clipboard or real move operations.
+param([switch]$ExportBackgroundSample)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).ProviderPath
 $source = Get-Content -LiteralPath (Join-Path $root 'outputs/Clipboard-Files.cs') -Encoding UTF8 -Raw
@@ -104,6 +105,27 @@ namespace ClaudeFilePaste {
             batch.Prepare();
             batch.Write(System.IO.Stream.Null);
             if (batch.Items != 4 || batch.Bytes != 7 || batch.TotalBytes != batch.Bytes) throw new Exception("Incomplete directory drop");
+        }
+        // Exercise the real Windows decoders and wire serializer without RegisterDragDrop,
+        // a visible window, the clipboard, keyboard hooks or a running WSLg session.
+        public static string BackgroundSample() {
+            using (var image = new DropData())
+            using (var file = new DropData())
+            using (var text = new DropData())
+            using (var rich = new DropData())
+            using (var wire = new System.IO.MemoryStream()) {
+                image.Extract(new TestShell("DeviceIndependentBitmap"));
+                file.Extract(new TestShell("FileGroupDescriptorW"));
+                text.Extract(new TestShell("UnicodeText"));
+                rich.Extract(new TestShell("HTML Format"));
+                var batch = new Batch(new[] { image.Files[0], file.Files[0] }, false);
+                batch.Prepare();
+                batch.Write(wire);
+                return new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new {
+                    wire = Convert.ToBase64String(wire.ToArray()),
+                    html = Convert.ToBase64String(rich.Html), text = text.Text
+                });
+            }
         }
         public static void Test() {
             var fake = new TestShell();
@@ -217,6 +239,8 @@ try {
     Assert-Rejected { [ClaudeFilePaste.Batch]::new($files,$true).Run('127.0.0.1','drop','none') }
     [ClaudeFilePaste.TestShell]::Test()
     [ClaudeFilePaste.TestShell]::TestDropFormats()
+    $sample = [ClaudeFilePaste.TestShell]::BackgroundSample()
+    if ($ExportBackgroundSample) { Write-Output ('OLE_SAMPLE ' + $sample) }
     $native = [ClaudeFilePaste.NativeDialogs]
     foreach ($unsafe in '..\escape','C:\file','file.txt:stream','NUL.txt','trail.') {
         if ($native::SuggestedName($unsafe) -ne 'download') { throw 'Unsafe suggested name' }

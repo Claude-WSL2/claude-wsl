@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import runpy
 import tempfile
+import time
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -22,6 +23,62 @@ def record(index, name, content=None):
         return f'D {index} 0 {encoded}\n'.encode()
     h = hashlib.sha256(content).hexdigest()
     return f'F {index} {len(content)} {encoded}\n'.encode() + content + f'H {h}\n'.encode()
+
+
+class BackgroundTests(unittest.TestCase):
+    runner = runpy.run_path(str(Path(__file__).with_name('background-desktop.py')))
+
+    def test_offline_never_launches_workspace(self):
+        guest = self.runner['guest']
+        with patch.dict(guest.__globals__, wsl=MagicMock(return_value=b'CW_READY offline\n')) as env:
+            guest(b'fixture')
+            env['wsl'].assert_called_once()
+            args = env['wsl'].call_args.args
+            self.assertEqual(args[:2], ('/usr/bin/unshare', '--net'))
+            self.assertIn('/usr/sbin/runuser', args)
+            self.assertNotIn('/usr/local/sbin/claude-workspace', args)
+
+    def test_private_display_required(self):
+        suite = runpy.run_path(str(Path(__file__).with_name('test-xfce-desktop.py')))
+        for display in (':0', ':1', ':99', 'localhost:4000', ':4000'):
+            with patch.dict(os.environ, DISPLAY=display, WAYLAND_DISPLAY='wayland-0'), self.assertRaises(RuntimeError):
+                suite['private_display']()
+
+    def test_no_fallback_on_unavailable_desktop(self):
+        check = self.runner['check']
+        failure = self.runner['Unavailable']('缺少组件 Xtigervnc')
+        offline = MagicMock(side_effect=failure)
+        with patch('sys.platform', 'win32'), patch.dict(check.__globals__, ole=lambda: b'fixture',
+                  run=lambda args: b'Claude-WSL\n', bundle=lambda sample: sample, guest=offline):
+            code, passed, reason = check(live=True)
+        self.assertEqual(code, 2)
+        self.assertEqual(len(passed), 1)
+        self.assertIn('Xtigervnc', reason)
+        offline.assert_called_once_with(b'fixture')
+
+    def test_live_blocks_before_launch_and_checks_after_failure(self):
+        import json
+        guest = self.runner['guest']
+        probes = [dict(endpoint=site, ip='192.0.2.1', ok=True) for site in ('a', 'b')]
+        state = dict(gateway='192.0.2.2', expected_ip='192.0.2.1', open=True, monitor_alive=True,
+                     reason='verified', probes=probes, verified_at=time.time(), kernel_lease='expires 7s')
+        for changes in (dict(open=False), dict(verified_at=0), dict(monitor_alive=False), dict(kernel_lease=''),
+                        dict(probes=probes[:1] * 2), dict(probes=probes + [dict(ip='192.0.2.3')])):
+            call = MagicMock(return_value=json.dumps({**state, **changes}))
+            with patch.dict(guest.__globals__, wsl=call), self.assertRaises(self.runner['Unavailable']):
+                guest(b'test', live=True)
+            call.assert_called_once_with('/usr/local/sbin/claude-egress-guard', 'status')
+        good = json.dumps(state)
+        call = MagicMock(side_effect=[good, RuntimeError('test'), good])
+        with patch.dict(guest.__globals__, wsl=call), self.assertRaisesRegex(RuntimeError, 'test'):
+            guest(b'test', live=True)
+        self.assertEqual(call.call_count, 3)
+        self.assertEqual(call.call_args_list[1].args[:2], ('/usr/local/sbin/claude-workspace', 'run'))
+        self.assertEqual(call.call_args_list[-1], call.call_args_list[0])
+        changed = json.dumps({**state, 'gateway': '192.0.2.9'})
+        call = MagicMock(side_effect=[good, b'CW_READY live\n', changed])
+        with patch.dict(guest.__globals__, wsl=call), self.assertRaisesRegex(RuntimeError, '网关'):
+            guest(b'test', live=True)
 
 
 class DesktopDrop(unittest.TestCase):
