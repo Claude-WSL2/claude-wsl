@@ -913,12 +913,19 @@ test('the download proxy uses the system proxy, then the node, and spares the fi
 
 test('the list of program files is complete', () => {
   // Removing an old copy deletes only what is listed.
-  const { stdout } = spawnSync('git', ['ls-files'], { cwd: project, encoding: 'utf8' });
+  const { stdout, status } = spawnSync('git', ['ls-files'], { cwd: project, encoding: 'utf8' });
+  assert.equal(status, 0);
   const listed = fs.readFileSync(path.join(project, 'outputs/program-files.list'), 'utf8').split('\n');
   // Setup enumerates the running copy's announcement directory independently.
   const dynamic = fs.readdirSync(path.join(project, 'panel/updates')).filter(n => noteFile.test(n));
   listed.push(...dynamic.map(n => 'panel/updates/' + n));
-  assert.deepEqual(stdout.trim().split('\n').filter(f => !listed.includes(f)), []);
+  const tool = 'work/tests/anode';
+  const attr = spawnSync('git', ['check-attr', '--cached', 'export-ignore', '--', tool],
+    { cwd: project, encoding: 'utf8' });
+  assert.equal(attr.status, 0);
+  assert.equal(attr.stdout.trim(), tool + ': export-ignore: set');
+  assert.deepEqual(listed.filter(f => f.startsWith(tool + '/')), []);
+  assert.deepEqual(stdout.trim().split('\n').filter(f => !f.startsWith(tool + '/') && !listed.includes(f)), []);
 });
 
 test('the page knows whether the panel has its own window', async t => {

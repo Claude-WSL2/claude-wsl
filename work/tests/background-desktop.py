@@ -24,7 +24,7 @@ MANUAL = ['资源管理器、浏览器、微信和 QQ 的真实跨窗口拖动',
 
 # WSL automount is disabled. Stream only test sources and synthetic samples to a
 # temporary directory as the unprivileged guest. Never copy the checkout or runtime.
-UNPACK = """
+UNPACK_HEADER = """
 import base64, json, os, pathlib, runpy, sys, tempfile
 if os.geteuid() == 0: sys.exit(1)
 with tempfile.TemporaryDirectory(prefix='cw-bg-', dir='/tmp') as tmp:
@@ -39,6 +39,8 @@ with tempfile.TemporaryDirectory(prefix='cw-bg-', dir='/tmp') as tmp:
         if path.is_absolute() or '..' in path.parts: sys.exit(1)
         path.parent.mkdir(exist_ok=True, parents=True)
         path.write_bytes(base64.b64decode(data, validate=True))
+"""
+UNPACK = UNPACK_HEADER + """
     runpy.run_path('work/tests/test-xfce-background.py', init_globals={'AUTH': auth}, run_name='__main__')
 """
 
@@ -184,7 +186,15 @@ def check(live, send=False, chat=False, target='both'):
             payload = bundle(sample)
             guest(payload)
             passed.append('断网独立桌面的 OLE 到 XDND 传输、悬停取消、私有 Ctrl+V、文件对话框协议和截图')
-            if live:
+            configured = Path(os.getenv('LOCALAPPDATA', '.')) / 'Claude-WSL-Anode/account.sid'
+            if live and not chat and configured.is_file():
+                stage = 'Anode WSLg'
+                runner = runpy.run_path(str(ROOT / 'work/tests/anode/runner.py'))
+                try:
+                    runner['run'](send=send, progress=passed.append)
+                except runner['BG']['Unavailable'] as exc:
+                    raise Unavailable(str(exc)) from None
+            elif live:
                 stage = 'Linux Claude Desktop'
                 guest(payload, True, send, chat)
                 passed.append('Linux 独立 Claude、真实模型列表、隔离命名空间及前后固定出口')
@@ -205,7 +215,7 @@ def check(live, send=False, chat=False, target='both'):
         return 0, passed, ''
     except (FileNotFoundError, Unavailable) as exc:
         return 2, passed, stage + ' 无法后台验证，' + (str(exc) if isinstance(exc, Unavailable) else '缺少测试依赖')
-    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError, subprocess.SubprocessError) as exc:
+    except (ImportError, OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError, subprocess.SubprocessError) as exc:
         return 1, passed, stage + ' 验证失败，' + (str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__)
 
 

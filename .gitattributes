@@ -6,3 +6,5 @@
 *.dll binary
 # Archives from GitHub carry their commit, which the update check compares.
 version.txt export-subst
+# The privileged test harness belongs only in a source checkout.
+work/tests/anode export-ignore

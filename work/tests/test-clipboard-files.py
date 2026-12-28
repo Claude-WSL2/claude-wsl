@@ -57,6 +57,45 @@ class BackgroundTests(unittest.TestCase):
         self.assertIn('Xtigervnc', reason)
         offline.assert_called_once_with(b'fixture')
 
+    def test_configured_anode_failure_never_launches_alternate_client(self):
+        check = self.runner['check']
+        desktop = MagicMock(side_effect=RuntimeError('seat unavailable'))
+        gateway = {'run': desktop, 'BG': self.runner}
+        guest, windows = MagicMock(), MagicMock()
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, LOCALAPPDATA=tmp), \
+                patch('sys.platform', 'win32'), patch.object(runpy, 'run_path', return_value=gateway), \
+                patch.dict(check.__globals__, ole=lambda: b'fixture', run=lambda args: b'Claude-WSL\n',
+                           bundle=lambda sample: sample, guest=guest, windows_client=windows):
+            marker = Path(tmp) / 'Claude-WSL-Anode/account.sid'
+            marker.parent.mkdir()
+            marker.touch()
+            code, _, reason = check(True, send=True)
+            self.assertEqual(code, 1)
+            self.assertIn('seat unavailable', reason)
+            desktop.assert_called_once()
+            self.assertTrue(desktop.call_args.kwargs['send'])
+            guest.assert_called_once_with(b'fixture')
+            windows.assert_not_called()
+
+    @unittest.skipUnless((Path(__file__).parent / 'anode/runner.py').is_file(), 'source checkout only')
+    def test_anode_rejects_host_session_or_visible_viewer(self):
+        with patch.dict(os.environ, LOCALAPPDATA='.', SystemRoot='.'):
+            module = runpy.run_path(str(Path(__file__).parent / 'anode/runner.py'))
+        session = module['Session'].__new__(module['Session'])
+        session.parent, session.seat = 1, None
+        session.phase, session.stop = MagicMock(), MagicMock()
+        session.phase.read_text.return_value = 'ready\n'
+        session.stop.exists.return_value = False
+        seat = dict(state='ready', agentReady=True, session=2, parentSession=1,
+                    viewerVisible=False, viewOnly=True, pointerGuard=dict(installed=True))
+        session.cli = MagicMock(return_value=json.dumps(seat))
+        session.check()
+        for changes in (dict(session=1), dict(session=3), dict(parentSession=3),
+                        dict(viewerVisible=True), dict(pointerGuard=dict(installed=False))):
+            session.cli.return_value = json.dumps({**seat, **changes})
+            with self.assertRaises(RuntimeError):
+                session.check()
+
     def test_live_blocks_before_launch_and_checks_after_failure(self):
         guest = self.runner['guest']
         probes = [dict(endpoint=site, ip='192.0.2.1', ok=True) for site in ('a', 'b')]

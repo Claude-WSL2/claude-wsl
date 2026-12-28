@@ -259,7 +259,7 @@ def configure(root, url, token, extra=None):
 
 
 @contextmanager
-def catalog(body, marker, auth=None, *, windows=False, chat=None):
+def catalog(body, marker, auth=None, *, windows=False, chat=None, relay=None):
     """Offer real models and at most one connection probe and one opted-in test turn."""
     token = secrets.token_hex(24)
     seen = threading.Event()
@@ -307,7 +307,7 @@ def catalog(body, marker, auth=None, *, windows=False, chat=None):
             if not once.acquire(blocking=False):
                 return self.send_error(409)
             try:
-                reply = request(*auth, message=message, windows=windows)
+                reply = relay(message) if relay else request(*auth, message=message, windows=windows)
                 if (reply.get('type') != 'message' or reply.get('role') != 'assistant'
                         or not isinstance(reply.get('content'), list)):
                     return self.send_error(502)

@@ -345,6 +345,8 @@ Claude Code / Claude Desktop / Firefox → 出口守卫 → 可选的中转节�
 
 #### 桌面集成默认在后台验证
 
+已部署专用测试账户的主机上，Linux 真实桌面测试默认使用 [Anode 后台子会话](work/tests/anode/README.md)。运行 `python -B work/tests/background-desktop.py --live --target linux` 验证真实 WSLg 窗口、原生文件选择和同账户跨窗口拖放。每轮需要确认一次 UAC，自动化不占用日常键鼠或剪贴板。测试虚拟机断网，Gateway 经原有 Linux 隔离工作区和固定出口访问。加用连接探测时将 `--live` 换成 `--send`。下文私有 X 桌面用于未部署 Anode 的主机和专项 `--chat` 测试。已部署的 Anode 验证失败时停止。
+
 工具不切换日常桌面、不向宿主发送键鼠输入、不读写宿主剪贴板。无法隔离、缺少依赖或验证失败时停止并报告，不会改用日常窗口。需要操作用户桌面时，先说明范围并单独征得同意。
 
 在 Windows 源码检出根目录运行，使用 Python 3.10+ 和 Windows PowerShell 5.1。无参数默认断网，使用内存 OLE 对象和独立 Linux 桌面验证拖放、悬停取消、私有粘贴及文件选择协议。
