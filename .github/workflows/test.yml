@@ -53,6 +53,7 @@ jobs:
           PANEL_NOTES_BASE: ${{ github.base_ref == 'main' && github.event.pull_request.base.sha || '' }}
       - run: python3 work/tests/test-import.py
       - run: python3 work/tests/test-clipboard-files.py
+      - run: bash work/tests/test-pointer-launch.sh
       - run: python3 -B work/rebuild/guest/deploy.py check-sources
   integration:
     needs: select
