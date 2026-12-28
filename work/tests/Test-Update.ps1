@@ -13,6 +13,9 @@ if ($LASTEXITCODE -ne 0 -or $latest -notmatch '^[0-9a-f]{40} \d{4}-\d\d-\d\d$') 
 Write-Output "ok   latest version: $latest"
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script -Action Apply -Repository $Repository -Sha $Sha -Root $copy
 if ($LASTEXITCODE -ne 0) { throw 'FAIL apply' }
+foreach ($dir in 'work/tests', '.github') {
+    if (Test-Path -LiteralPath (Join-Path $copy $dir)) { throw "FAIL development files in update: $dir" }
+}
 if ([IO.File]::ReadAllText((Join-Path $copy 'runtime/proxy/exit.json')) -ne 'private') { throw 'FAIL private settings changed' }
 if (![IO.File]::ReadAllText((Join-Path $copy 'version.txt')).StartsWith("$Sha 20")) { throw 'FAIL version.txt' }
 if ((Get-FileHash (Join-Path $copy 'panel/server.cjs')).Hash -ne (Get-FileHash (Join-Path $project 'panel/server.cjs')).Hash) { throw 'FAIL files differ' }

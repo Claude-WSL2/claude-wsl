@@ -1,9 +1,11 @@
 """Regression tests for the PR plan and required status check."""
+import io
 import json
 from pathlib import Path
 import runpy
 import subprocess
 import unittest
+import zipfile
 
 ci = runpy.run_path(str(Path(__file__).with_name("select-tests.py")))
 select, plan, check = (ci[name] for name in ("select", "plan", "check"))
@@ -21,6 +23,15 @@ def jobs(tests):
 
 
 class TestCI(unittest.TestCase):
+    def test_release_archive(self):
+        root = Path(__file__).resolve().parents[2]
+        archive = subprocess.check_output(["git", "archive", "--format=zip", "HEAD"], cwd=root)
+        with zipfile.ZipFile(io.BytesIO(archive)) as package:
+            files = {item.filename for item in package.infolist() if not item.is_dir()}
+            listed = set(package.read("outputs/program-files.list").decode().splitlines())
+            self.assertFalse(any(name.startswith(("work/tests/", ".github/")) for name in files))
+            self.assertEqual(files, listed | {name for name in files if name.startswith("panel/updates/")})
+
     def test_paths(self):
         self.assertEqual(select(["README.md", "panel/index.html"]), light)
         self.assertEqual(select(["README.md", "panel/updates.json"]), light)
