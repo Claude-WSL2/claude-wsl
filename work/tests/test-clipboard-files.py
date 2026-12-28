@@ -4,6 +4,7 @@ from email.message import Message
 from contextlib import redirect_stdout
 import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import runpy
@@ -57,7 +58,6 @@ class BackgroundTests(unittest.TestCase):
         offline.assert_called_once_with(b'fixture')
 
     def test_live_blocks_before_launch_and_checks_after_failure(self):
-        import json
         guest = self.runner['guest']
         probes = [dict(endpoint=site, ip='192.0.2.1', ok=True) for site in ('a', 'b')]
         state = dict(gateway='192.0.2.2', expected_ip='192.0.2.1', open=True, monitor_alive=True,
@@ -69,16 +69,133 @@ class BackgroundTests(unittest.TestCase):
                 guest(b'test', live=True)
             call.assert_called_once_with('/usr/local/sbin/claude-egress-guard', 'status')
         good = json.dumps(state)
+        credentials = patch.dict(self.runner['GATEWAY'], credentials=lambda: ['test', 'bearer', 'synthetic'])
+        credentials.start()
+        self.addCleanup(credentials.stop)
         call = MagicMock(side_effect=[good, RuntimeError('test'), good])
         with patch.dict(guest.__globals__, wsl=call), self.assertRaisesRegex(RuntimeError, 'test'):
             guest(b'test', live=True)
         self.assertEqual(call.call_count, 3)
         self.assertEqual(call.call_args_list[1].args[:2], ('/usr/local/sbin/claude-workspace', 'run'))
         self.assertEqual(call.call_args_list[-1], call.call_args_list[0])
+        self.assertNotIn('synthetic', str(call.call_args_list[1].args))
+        self.assertTrue(call.call_args_list[1].kwargs['data'].endswith(b'\ntest'))
         changed = json.dumps({**state, 'gateway': '192.0.2.9'})
         call = MagicMock(side_effect=[good, b'CW_READY live\n', changed])
         with patch.dict(guest.__globals__, wsl=call), self.assertRaisesRegex(RuntimeError, '网关'):
             guest(b'test', live=True)
+
+    def test_send_requires_windows_and_a_confirmed_reply(self):
+        check = self.runner['check']
+        guest = MagicMock()
+        with patch('sys.platform', 'win32'), patch.dict(check.__globals__, ole=lambda: b'fixture',
+                  run=lambda args: b'Claude-WSL\n', bundle=lambda sample: sample, guest=guest,
+                  windows_client=lambda: False):
+            code, _, _ = check(live=True, send=True)
+        self.assertEqual(code, 2)
+        guest.assert_called_once_with(b'fixture')
+        run = self.runner['guest']
+        with patch.dict(run.__globals__, verified=lambda: ('gateway', 'fixed'),
+                        wsl=lambda *a, **kw: b'CW_READY live\n'), \
+                patch.dict(self.runner['GATEWAY'], credentials=lambda: ['test', 'bearer', 'synthetic']), \
+                self.assertRaisesRegex(RuntimeError, '未确认'):
+            run(b'fixture', live=True, send=True)
+
+
+class GatewayTests(unittest.TestCase):
+    gateway = BackgroundTests.runner['GATEWAY']
+    auth = ['https://api.example.org/prefix/v1/', 'bearer', 'unit-test-key']
+
+    def test_profile_switch_never_reuses_the_key(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, LOCALAPPDATA=folder):
+            root = Path(folder)
+            (root / 'Claude').mkdir()
+            (root / 'Claude/claude_desktop_config.json').write_text('{"deploymentMode":"3p"}')
+            library = root / 'Claude-3p/configLibrary'
+            library.mkdir(parents=True)
+            ident = 'a49bbad3-e012-4ca8-a8f9-481c43cc574a'
+            (library / '_meta.json').write_text(json.dumps(dict(entries=[dict(id=ident)], appliedId=ident)))
+            profile = library / (ident + '.json')
+            profile.write_text(json.dumps(dict(inferenceProvider='gateway', inferenceGatewayBaseUrl=self.auth[0],
+                                               inferenceGatewayApiKey='opaque-desktop-value')))
+            binding = self.gateway['selected'](root)[2]
+            vault = root / 'Claude-WSL-TestGateway'
+            vault.mkdir()
+            (vault / (binding.hex() + '.bin')).write_bytes(b'unit-test-only')
+            read = self.gateway['credentials']
+            decrypt = MagicMock(return_value=b'unit-test-key')
+            with patch.dict(read.__globals__, protect=decrypt):
+                self.assertEqual(read(), self.auth)
+                for update in (dict(inferenceGatewayBaseUrl='https://other.example.org'),
+                               dict(inferenceGatewayAuthScheme='x-api-key')):
+                    config = dict(inferenceProvider='gateway', inferenceGatewayBaseUrl=self.auth[0])
+                    profile.write_text(json.dumps({**config, **update}))
+                    with self.assertRaises(FileNotFoundError):
+                        read()
+            decrypt.assert_called_once_with(b'unit-test-only', binding, False)
+
+    def test_only_https_public_gateway(self):
+        check = self.gateway['target']
+        self.assertEqual(check(self.auth[0]), ('api.example.org', '/prefix/v1/models'))
+        for unsafe in ('http://example.org', 'https://127.0.0.1', 'https://example.org:444',
+                       'https://example.org?query=key', 'https://user@example.org', 'https://example.org/#secret'):
+            with self.assertRaises(ValueError):
+                check(unsafe)
+
+    def test_get_and_explicit_message(self):
+        with patch('http.client.HTTPSConnection') as connect:
+            client = connect.return_value
+            response = client.getresponse.return_value
+            response.status = 200
+            response.read.return_value = b'{"data":[{"id":"claude-test","other":"ignored"},{"id":"other"}]}'
+            catalog = self.gateway['models'](self.auth)
+            self.assertNotIn(b'ignored', catalog)
+            self.assertEqual(connect.call_args.args, ('127.0.0.1', 3128))
+            client.set_tunnel.assert_called_once_with('api.example.org', 443)
+            client.request.assert_called_once()
+            self.assertEqual(client.request.call_args.args, ('GET', '/prefix/v1/models'))
+            self.assertEqual(client.request.call_args.kwargs['headers']['Authorization'], 'Bearer unit-test-key')
+            response.read.return_value = b'{"content":[{"type":"text","text":"OK"}]}'
+            self.gateway['send_once'](self.auth, catalog)
+            self.assertEqual(client.request.call_count, 2)
+            self.assertEqual(client.request.call_args.args, ('POST', '/prefix/v1/messages'))
+            body = json.loads(client.request.call_args.kwargs['body'])
+            self.assertEqual(body['max_tokens'], 16)
+            self.assertEqual(body['messages'], [dict(role='user', content='Reply with just OK.')])
+
+    def test_rejected_gateway_never_retries_or_prints_body(self):
+        for status in (301, 401, 403, 429, 503):
+            with patch('http.client.HTTPSConnection') as connect, redirect_stdout(io.StringIO()) as out:
+                client = connect.return_value
+                client.getresponse.return_value.status = status
+                with self.assertRaises(SystemExit):
+                    self.gateway['models'](self.auth)
+                self.assertEqual(out.getvalue(), f'CW_GATEWAY_HTTP {status}\n')
+                client.request.assert_called_once()
+                client.getresponse.return_value.read.assert_not_called()
+                client.close.assert_called_once()
+
+    def test_profile_is_private_persistent_and_locked(self):
+        profile = self.gateway['profile']
+        with tempfile.TemporaryDirectory() as folder:
+            parent = Path(folder).resolve()
+            with profile('http://127.0.0.1:12345', 'session-one', parent) as path:
+                self.assertEqual(path.stat().st_mode & 0o777, 0o700)
+                (path / 'sentinel').touch()
+                with redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
+                    with profile('http://127.0.0.1:12346', 'other', parent):
+                        self.fail('shared profile')
+            with profile('http://127.0.0.1:12347', 'session-two', parent) as same:
+                self.assertTrue((same / 'sentinel').exists())
+                library = same / 'Claude-3p/configLibrary'
+                ident = json.loads((library / '_meta.json').read_bytes())['appliedId']
+                config = json.loads((library / (ident + '.json')).read_bytes())
+                self.assertEqual(config['inferenceGatewayApiKey'], 'session-two')
+                self.assertEqual(config['inferenceProvider'], 'gateway')
+            same.chmod(0o755)
+            with self.assertRaises(ValueError):
+                with profile('http://127.0.0.1:12347', 'other', parent):
+                    self.fail('insecure profile')
 
 
 class DesktopDrop(unittest.TestCase):

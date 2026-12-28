@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-28",
+  "items": [
+    {
+      "icon": "desktop",
+      "title": "后台实测可复用独立 Gateway 配置",
+      "summary": "后台工具可以只读检查 Windows Claude，在 Linux 独立桌面复用测试配置，并经已校验的固定出口获取真实模型列表。",
+      "detail": "在 Windows 源码目录运行 python -B work/tests/background-desktop.py --configure-gateway 配置专用 Key，再用 --live 验证。仅显式使用 --send 时发送一条可能计费的 API 消息。工具不操作日常聊天窗口，不更改代理，无需更新已安装的 Linux 桌面组件。"
+    }
+  ]
+}

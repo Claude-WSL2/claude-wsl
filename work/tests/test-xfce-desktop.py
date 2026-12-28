@@ -593,7 +593,7 @@ def test(root, sample=None):
     print('Xfce GTK and clipboard checks passed')
 
 
-def private_session(command, live=False):
+def private_session(command, live=False, config=None):
     if os.geteuid() == 0:
         raise SystemExit('Run as an ordinary user.')
     with tempfile.TemporaryDirectory() as folder:
@@ -606,6 +606,7 @@ def private_session(command, live=False):
         if live:
             proxy = 'http://127.0.0.1:3128'
             env.update(HTTP_PROXY=proxy, HTTPS_PROXY=proxy, http_proxy=proxy, https_proxy=proxy,
+                       XDG_CONFIG_HOME=str(config), NO_PROXY='127.0.0.1,localhost', no_proxy='127.0.0.1,localhost',
                        ELECTRON_OZONE_PLATFORM_HINT='x11', XDG_CURRENT_DESKTOP='GNOME')
         else:
             env['CLAUDE_XFCE_TRIAL'] = '1'
