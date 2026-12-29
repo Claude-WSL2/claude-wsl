@@ -38,5 +38,7 @@ try {
     if ($Url) { [Console]::Error.WriteLine($reason); exit 1 }  # The running panel stays in the browser.
     # Better in the browser than not at all.
     $env:CLAUDE_WSL_WINDOW_ERROR = $reason
-    Start-Process -FilePath node.exe -ArgumentList ('"' + (Join-Path $root 'panel/server.cjs') + '"')
+    $node = Join-Path $root 'runtime/node/node.exe'
+    if (!(Test-Path -LiteralPath $node -PathType Leaf)) { $node = (Get-Command node.exe -CommandType Application -ErrorAction Stop).Source }
+    Start-Process -FilePath $node -ArgumentList ('"' + (Join-Path $root 'panel/server.cjs') + '"')
 }

@@ -54,9 +54,9 @@ $local = (Get-NetIPAddress -AddressFamily IPv4 -InterfaceIndex $route.InterfaceI
 Write-Host "PowerShell $($PSVersionTable.PSVersion)"
 
 if ($Case -eq 'new') {
-    Step 'first start without Node.js'
-    & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'outputs/Assist.ps1') node
-    Confirm-That ((& (Join-Path $root 'runtime/node/node.exe') --version) -like 'v22.*') 'a private Node.js is ready'
+    Step 'offline startup and missing media'
+    & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-Bootstrap.ps1')
+    Confirm-That ($LASTEXITCODE -eq 0) 'local bootstrap checks passed'
 }
 
 Step 'check'

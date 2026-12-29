@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-29",
+  "items": [
+    {
+      "icon": "files",
+      "title": "Windows x64 完整包支持离线打开面板",
+      "summary": "完整包自带 Node.js、mihomo 和本地 WebView2、WSL 安装介质，仍然双击 Claude-WSL.cmd。",
+      "detail": "启动器不再联网补装 Node.js、WebView2 或 WSL。旧目录可继续使用已有依赖，缺件时请补齐可信介质。安装 WSL 需要管理员授权和重启。程序更新不附带这些大文件，本次无需更新 Linux 环境。安装 Ubuntu 和 Linux 应用仍需单独准备。"
+    }
+  ]
+}
