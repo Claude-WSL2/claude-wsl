@@ -375,6 +375,9 @@ namespace ClaudeFilePaste
         [DllImport("user32.dll")] static extern bool EnumWindows(WindowCallback callback, IntPtr param);
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
         [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr hwnd, int command);
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern bool FlashWindow(IntPtr hwnd, bool invert);
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
         [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
@@ -396,6 +399,60 @@ namespace ClaudeFilePaste
             return kind == "RAIL_WINDOW" && Host.Matches("gui", "none", process, title) &&
                 (title.StartsWith("Claude ", StringComparison.Ordinal) ||
                  title.Contains(" - Claude ") || title.Contains(" — Claude "));
+        }
+
+        // A browser tab starting with "Claude " is not the desktop application.
+        internal static bool AppWindow(string process, string kind, string title)
+        {
+            if (!Matches(process, kind, title)) return false;
+            string name = title.Substring(0, title.Length - " (Claude-WSL)".Length);
+            return name == "Claude" || name.EndsWith(" - Claude", StringComparison.Ordinal) ||
+                name.EndsWith(" — Claude", StringComparison.Ordinal);
+        }
+
+        static IntPtr FindApp()
+        {
+            IntPtr found = IntPtr.Zero;
+            // EnumWindows visits the most recently foregrounded window first.
+            EnumWindows(delegate(IntPtr w, IntPtr unused) {
+                if (!IsWindowVisible(w) || TextOf(w, true) != "RAIL_WINDOW") return true;
+                try {
+                    if (!AppWindow(Shell.Owner(w), "RAIL_WINDOW", TextOf(w, false))) return true;
+                    found = w;
+                    return false;
+                }
+                catch (ArgumentException) { return true; }
+                catch (InvalidOperationException) { return true; }
+                catch (System.ComponentModel.Win32Exception) { return true; }
+            }, IntPtr.Zero);
+            return found;
+        }
+
+        // Called only after the normal egress check. A second click during cold start
+        // must not create a second set of clipboard, portal and drop hosts.
+        public static bool BeginLaunch()
+        {
+            bool first;
+            var pending = new Mutex(false, @"Local\ClaudeWSL-Desktop-Starting", out first);
+            IntPtr window = FindApp();
+            if (window != IntPtr.Zero || !first)
+            {
+                pending.Dispose();
+                if (window != IntPtr.Zero)
+                {
+                    if (IsIconic(window)) ShowWindowAsync(window, 9); // SW_RESTORE
+                    for (int i = 0; i < 20 && IsIconic(window); ++i) Thread.Sleep(25);
+                    if (!SetForegroundWindow(window)) FlashWindow(window, true);
+                }
+                return false;
+            }
+            // Only keep the named handle until the first window appears. After a close
+            // to background, Electron's normal second-instance handler can reopen it.
+            ThreadPool.QueueUserWorkItem(delegate {
+                using (pending)
+                    for (int i = 0; i < 180 && FindApp() == IntPtr.Zero; ++i) Thread.Sleep(250);
+            });
+            return true;
         }
 
         public static string Position(Rectangle frame, Point cursor)

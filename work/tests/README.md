@@ -6,11 +6,27 @@
 
 工具不切换日常桌面、不向宿主发送键鼠输入、不读写宿主剪贴板。无法隔离、缺少依赖或验证失败时停止并报告，不会改用日常窗口。需要操作用户桌面时，先说明范围并单独征得同意。
 
-### 真实 WSLg 窗口和资源管理器拖放
+### 用 Anode MCP 在隐藏桌面调试
 
-调试 Windows 原生文件选择、跨窗口拖放和 WSLg Claude 附件显示时，默认使用独立的 [Anode WSLg 测试工具](https://github.com/ya-hu666/anode-wslg-tests)。首次使用按该仓库说明安装守护任务、配置专用账户和离线测试发行版。测试期间会临时启用 RDP 并阻断外部 3389 端口，结束后恢复系统设置。
+需要观察真实窗口、切换焦点或对照两个 Claude 客户端时，默认使用独立测试仓库的 [`anode_guard`](https://github.com/ya-hu666/anode-wslg-tests#codex-后台交互调试)。首次使用按该仓库说明安装守护任务、配置专用账户和离线测试发行版，再把 MCP 配置放在两个仓库共同父目录的 `.codex/config.toml`。从这个受信任的父目录打开 Codex。测试期间守护任务临时启用 RDP 并阻断外部 3389 连接，退出时恢复设置。无需常开 RDP。
 
-先启动日常 Linux 隔离工作区，确认固定 IP 出口校验通过。以下示例假定两个仓库在同一父目录下。在**实际被测的可信 Claude-WSL 检出根目录**用普通 PowerShell 运行。工具读取当前工作区的桥接源码，包括未提交的修改。
+先启动日常 Linux 隔离工作区并确认固定出口校验通过。一次只使用一个隐藏会话。以下是 MCP 工具参数，`claude-wsl` 要换成实际被测的可信 Git 检出目录名。
+
+| 目的 | 工具 | 参数 |
+| --- | --- | --- |
+| 查询当前连接 | `debug_status` | `{}` |
+| 调试 Windows 桌面和 Explorer | `debug_start` | `{"mode":"desktop"}` |
+| 调试 WSLg Claude 和原生文件选择器 | `debug_start` | `{"mode":"wslg","checkout":"claude-wsl"}` |
+| 同时启动 Windows 原版做对照 | `debug_start` | `{"mode":"wslg","checkout":"claude-wsl","compare":true}` |
+| 关闭本轮会话 | `debug_stop` | `{}` |
+
+1. 三种启动方式任选一种。核对分支和未提交改动。WSLg 模式下，将返回的 `desktopDropSHA256` 与被测检出根目录中 `Get-FileHash .\outputs\Desktop-Drop.cs` 的结果核对。Windows 对照进程使用临时配置，复用经固定出口获取的模型列表。MCP 流程不发送聊天或上传资料。
+2. 用 `seat_windows` 对照进程号和窗口，再用 `seat_observe` 或 `seat_screenshot` 检查控件和画面。按 Ctrl+U 后原生对话框可能在后台。结合 `dialogHost`、`#32770` 和标题定位，切换后重新确认焦点再输入。结果不确定时先观察，不重复按键。
+3. 结束或失败都在同一连接调用 `debug_stop`，按[故障检查](https://github.com/ya-hu666/anode-wslg-tests/blob/main/harness/README.md#失败时检查)核对账户、3389、RDP 和防火墙。空闲 180 秒或从启动起 660 秒后自动回收。禁止自动切到日常桌面或回退直连。
+
+### 专项回归：原生选图和 Explorer 拖入
+
+先关闭 MCP 调试会话并确认守护任务恢复。在**实际被测的可信 Claude-WSL 检出根目录**用普通 PowerShell 运行。工具读取当前工作区的桥接源码，包括未提交的修改。
 
 ```powershell
 $env:CLAUDE_WSL_ROOT = (Get-Location).Path
@@ -24,9 +40,13 @@ try { python -Bu harness/runner.py } finally { Pop-Location }
 
 Explorer 和 OLE 覆盖窗口使用同一 Windows 账户。原生文件选择器、传输用的 `wsl.exe` 和 WSLg 使用专用账户 `CWDesktopTest`。测试仅在临时编译的传输代码中适配进程登录身份。通过结果不涵盖跨账户直接 OLE 拖放、多屏或不同 DPI。需要对照时，可在独立测试仓库中加 `--source folder-view` 单独验证嵌入式文件夹视图，不自动回退。详见[运行边界与故障检查](https://github.com/ya-hu666/anode-wslg-tests/blob/main/harness/README.md)。
 
-### 断网协议检查和双端客户端测试
+拖动手势成功不能证明接收方已收到文件。验证从 Claude 拖出时，另行核对来源是否发起拖放、松手命中的目标和接收内容是否与原选区一致。取消时确认接收方没有收到内容。
 
-在 Windows 源码检出根目录运行，使用 Python 3.10+ 和 Windows PowerShell 5.1。无参数默认断网，使用内存 OLE 对象和独立 Linux 桌面验证拖放、悬停取消、私有粘贴及文件选择协议。
+### 面板启动、断网协议和双端客户端测试
+
+在 Windows 源码检出根目录运行，使用 Python 3.10+ 和 Windows PowerShell 5.1。用 `python -B work/tests/test-desktop-launch.py` 在非交互窗口站验证面板启动、连续点击、最小化恢复及退出，需安装 pywin32 和 Node.js。该测试使用模拟的 WSL 命令和窗口，不覆盖真实客户端焦点或退出快捷键。
+
+下列后台测试无参数时默认断网，使用内存 OLE 对象和独立 Linux 桌面验证拖放、悬停取消、私有粘贴及文件选择协议。
 
 ```powershell
 python -B work/tests/background-desktop.py
