@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-28",
+  "items": [
+    {
+      "icon": "desktop",
+      "title": "修复 Claude Desktop 独立窗口鼠标指针过大",
+      "summary": "使用 Windows 原生文件选择器启动 Claude Desktop 时，窗口也会采用启动器计算的指针大小。",
+      "detail": "更新 Linux 环境后，完全退出并重新打开 Claude Desktop。指针颜色仍由 Linux 主题决定，Xfce 桌面不受影响。"
+    }
+  ]
+}
