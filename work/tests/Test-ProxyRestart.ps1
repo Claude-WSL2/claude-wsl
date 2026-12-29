@@ -110,6 +110,7 @@ try {
     $null = [IO.Directory]::CreateDirectory($output)
     if (!$Launcher) { $Launcher = Join-Path $project 'outputs/Start-Claude-WSL.ps1' }
     Copy-Item -LiteralPath $Launcher -Destination $entry
+    Copy-Item -LiteralPath (Join-Path $project 'outputs/Launch.ps1') -Destination $output
     Copy-Item -LiteralPath (Join-Path $project 'outputs/Disk-Space.ps1') -Destination $output
     if (!$Preparer) { $Preparer = Join-Path $project 'runtime/prepare-proxy.cjs' }
     Copy-Item -LiteralPath $Preparer -Destination (Join-Path $scratch 'runtime/prepare-proxy.cjs')

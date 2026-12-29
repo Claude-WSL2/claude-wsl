@@ -71,6 +71,8 @@ Assert-Admin
 # Serialize enroll/revoke/network changes across admin sessions.
 $manageLock = [IO.File]::Open((Join-Path $script:RemoteRoot 'management.lock'),'OpenOrCreate','ReadWrite','None')
 try {
+    $owner = Read-Owner
+    Assert-Owner $owner
     switch ($Action) {
         'ConfigureNetwork' {
             $tail = Get-TailStatus
@@ -88,7 +90,7 @@ try {
                 if ($owner.PSObject.Properties.Name -notcontains 'TailscaleOriginalCategory') {
                     $owner | Add-Member -NotePropertyName TailscaleOriginalCategory -NotePropertyValue $category
                     $owner.InterfaceAlias=$adapter.Name
-                    Write-Utf8 $script:OwnerFile ($owner | ConvertTo-Json -Depth 5)
+                    Write-Utf8 $script:OwnerFile ($owner | ConvertTo-Json -Depth 32)
                 }
                 Set-NetConnectionProfile -InterfaceIndex $address.InterfaceIndex -NetworkCategory Public
             }
@@ -112,7 +114,7 @@ try {
             if ($LASTEXITCODE -ne 0) { throw 'Cannot set Tailscale preferences.' }
             $owner.HostIP=$hostIP
             $owner.InterfaceAlias=$adapter.Name
-            Write-Utf8 $script:OwnerFile ($owner | ConvertTo-Json)
+            Write-Utf8 $script:OwnerFile ($owner | ConvertTo-Json -Depth 32)
             foreach ($client in @(Get-Clients)) { New-ClientFirewall $client $hostIP $adapter.Name }
             Write-Output ('Tailscale listener configured: ' + $hostIP + ':22222. Only enrolled clients receive firewall rules.')
         }

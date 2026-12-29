@@ -138,16 +138,18 @@ function Write-Checks($Checks) {
 }
 function Get-UbuntuImage {
     Write-Phase '下载 Ubuntu'
-    Start-DownloadProxy
-    try { Save-UbuntuImage } finally { Stop-DownloadProxy }
+    try {
+        Start-DownloadProxy -ForImage
+        Save-UbuntuImage
+    } finally { Stop-DownloadProxy }
 }
 function Save-UbuntuImage {
     $base = 'https://releases.ubuntu.com/noble/'
-    $entry = [regex]::Matches((Get-WebText ($base + 'SHA256SUMS')), '(?m)^([0-9a-f]{64})\s+\*?(ubuntu-24\.04[0-9.]*-wsl-amd64\.wsl)\s*$') | Select-Object -Last 1
+    $entry = [regex]::Matches((Get-ImageManifest ($base + 'SHA256SUMS') $ExpectedIp), '(?m)^([0-9a-f]{64})\s+\*?(ubuntu-24\.04[0-9.]*-wsl-amd64\.wsl)\s*$') | Select-Object -Last 1
     if (!$entry) { throw "没有在 $base 找到 WSL 镜像。请稍后再试。" }
     $target = Join-Path $downloads $entry.Groups[2].Value
     if (!(Test-Path -LiteralPath $target) -or (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $entry.Groups[1].Value) {
-        Save-Download ($base + $entry.Groups[2].Value) $target $entry.Groups[1].Value
+        Save-ImageDownload ($base + $entry.Groups[2].Value) $target $entry.Groups[1].Value $ExpectedIp
     }
     $target
 }
@@ -299,8 +301,8 @@ function Remove-Distribution([bool]$Complete, $Resume) {
         if (Test-ExitAddress $address) { $script:ExpectedIp = $address; Write-Host "沿用原来的出口 IP：$address" }
     }
     Read-ExpectedIp
-    if (!$Image) { $script:Image = Get-UbuntuImage }
     Install-Proxy
+    if (!$Image) { $script:Image = Get-UbuntuImage }
     $archive = if (!$Complete -and (Test-NoPersonalFiles)) { Write-Host '上次安装没有完成，里面还没有个人文件，不需要备份。' } else { Backup-Personal }
     Write-Host "`n接下来会永久删除旧的 $name，其中没有备份的文件（例如下载目录和数据库）会丢失。" -ForegroundColor Yellow
     Write-Host '还会运行 wsl --shutdown，关闭包括 Docker Desktop 在内的所有 WSL 环境。请先保存工作。' -ForegroundColor Yellow
@@ -417,7 +419,7 @@ function Get-RemovalPlan([string]$Folder) {
             $_.Name -cmatch '^\d{4}-\d\d-\d\d-\d{6}-[a-z0-9]+(-[a-z0-9]+)*\.json$'
         } | ForEach-Object { 'panel/updates/' + $_.Name })
     }
-    $names += 'Start-Claude-WSL.cmd','runtime/components.json','runtime/guest-version','runtime/old-folders.json','runtime/panel-jobs.json','runtime/update-notes-read'
+    $names += 'Start-Claude-WSL.cmd','runtime/components.json','runtime/guest-version','runtime/launch.json','runtime/old-folders.json','runtime/panel-jobs.json','runtime/update-notes-read'
     $names += 'Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll' | ForEach-Object { "runtime/window/$_" }
     $window = Join-Path $Folder 'runtime\window'
     if (Test-Path -LiteralPath $window -PathType Container) {

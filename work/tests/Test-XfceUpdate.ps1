@@ -38,7 +38,7 @@ try {
     [void][IO.Directory]::CreateDirectory($copy)
     $list = Get-Content -LiteralPath (Join-Path $root 'outputs/program-files.list')
     foreach ($file in $list) {
-        if ($file -notmatch '^(work/linux/|work/rebuild/guest/|outputs/(Start-Trial-Desktop\.ps1|Start-Claude-WSL\.ps1|Clipboard-Files\.(cs|ps1)|Desktop-Drop\.cs|Native-Dialogs\.cs|Clipboard-Bridge\.cs|program-files\.list|Setup\.ps1)|Claude-WSL.cmd|panel/server.cjs)') { continue }
+        if ($file -notmatch '^(work/linux/|work/rebuild/guest/|outputs/(Launch\.ps1|Start-Trial-Desktop\.ps1|Start-Claude-WSL\.ps1|Clipboard-Files\.(cs|ps1)|Desktop-Drop\.cs|Native-Dialogs\.cs|Clipboard-Bridge\.cs|program-files\.list|Setup\.ps1)|Claude-WSL.cmd|panel/launch.cjs|panel/server.cjs)') { continue }
         $dest = Join-Path $package $file
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
         [IO.File]::Copy((Join-Path $root $file), $dest)

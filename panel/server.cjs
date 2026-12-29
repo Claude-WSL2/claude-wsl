@@ -5,6 +5,7 @@ const { spawn } = require('node:child_process');
 const path = require('node:path');
 const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
 const config = require('./config.cjs');
+const launch = require('./launch.cjs');
 const subscription = require('../runtime/subscription.cjs');
 
 // Windows PowerShell adds the place in the script to an error, which only hides the message.
@@ -241,7 +242,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       if (distro !== 'running') return { windows, session: 'stopped' };
       const rows = JSON.parse(fs.readFileSync(path.join(root, 'work/rebuild/guest/files.json'), 'utf8'))
         .filter(r => r.path.startsWith('/usr/local/share/claude-trial/') ||
-          /^(claude-trial-(desktop|session|app)|claude_trial_launch\.py|claude-restore-icons|claude-clipboard-bridge|claude-browser|claude-files|claude-desktop-isolated|claude-open-file)$/.test(r.source));
+          /^(claude-trial-(desktop|session|app)|claude_trial_launch\.py|claude_launch\.py|claude-restore-icons|claude-clipboard-bridge|claude-browser|claude-files|claude-desktop-isolated|claude-open-file)$/.test(r.source));
       if (!rows.length) return { windows, session: 'unknown' };
       const report = await system.xfce(rows.map(r => r.path));
       const [state, ...hashes] = report.out.split(/\r?\n/);
@@ -488,7 +489,11 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       // The result of these is only shown in their window.
       const point = name === 'trial' && Array.isArray(center) && center.length === 2 &&
         center.every(n => Number.isInteger(n) && Math.abs(n) < 100000) ? center.join(',') : null;
-      system.open(root, name, name.startsWith('import-') || ['paste', 'export', 'diagnose'].includes(name), point);
+      try {
+        await system.open(root, name, name.startsWith('import-') || ['paste', 'export', 'diagnose'].includes(name), point);
+      } catch {
+        throw new config.InputError('无法启动 Windows 启动器，请检查程序目录和 PowerShell。');
+      }
       return { ok: true };
     },
     'update-check': () => checkUpdate(true),
@@ -506,6 +511,10 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       const title = { wsl: '安装 WSL', nat: '修改 WSL 网络模式' }[what];
       if (!title) throw new config.InputError('请求格式不正确。');
       return runJob(title, step => step(title, () => system.assist(root, what)));
+    },
+    launch: input => {
+      if (!launch.save(root, input)) throw new config.InputError('启动设置无效，请检查指针尺寸和选项。');
+      return launch.read(root);
     },
     shortcuts: input => {
       const changes = input?.changes;
@@ -588,6 +597,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       const name = req.url.slice(5);
       if (req.method === 'GET' && (name === 'status' || name === 'status?fresh')) return send(200, await status(name !== 'status'));
       if (req.method === 'GET' && name === 'environment') return send(200, await environment());
+      if (req.method === 'GET' && name === 'launch') return send(200, launch.read(root));
       if (req.method === 'GET' && name === 'shortcuts') {
         const result = await system.shortcuts(root);
         if (result.code !== 0) return send(502, { error: tail(result) });

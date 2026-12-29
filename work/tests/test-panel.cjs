@@ -60,6 +60,59 @@ async function fixture(t, overrides = {}, prepare = () => {}) {
   return { dir, calls, jobs, request, json };
 }
 
+test('launch preferences are local, typed and never expose arbitrary environment values', async t => {
+  const f = await fixture(t);
+  const root = path.join(f.dir, '../..');
+  const launch = require('../../panel/launch.cjs');
+  const api = data => f.request('/api/launch', data);
+  const { defaults } = (await api()).json();
+  assert.deepEqual(launch.read(root, {}).effective, { version: 1, nativeDialogs: true, restoreWindow: true,
+    filePaste: true, dragDrop: true, pointerSize: 'auto' });
+  const saved = { ...defaults, nativeDialogs: false, pointerSize: 32 };
+  assert.deepEqual((await api(saved)).json().saved, saved);
+  for (const bad of [{ version: 2 }, { pointerSize: 0 }, { pointerSize: '24' }, { pointerSize: 1.5 },
+    { pointerSize: 10000 }, { filePaste: '0' }, { env: { HTTP_PROXY: 'secret' } }, { extraArgs: [] }]) {
+    assert.equal((await api({ ...saved, ...bad })).status, 400);
+  }
+  assert.deepEqual((await api()).json().saved, saved);
+  const env = { CLAUDE_NO_FILE_PASTE: '1', CLAUDE_NO_NATIVE_DIALOGS: '0', XCURSOR_SIZE: '37', TOKEN: 'secret' };
+  const state = launch.read(root, env);
+  assert.deepEqual(state.effective, { ...saved, nativeDialogs: true, filePaste: false, dragDrop: false, pointerSize: 37 });
+  assert.doesNotMatch(JSON.stringify(state), /secret|TOKEN/);
+  assert.deepEqual(launch.read(root, env, 'pointerSize=auto,filePaste=on,nativeDialogs=off').effective, { ...saved, pointerSize: 'auto' });
+  assert.throws(() => launch.read(root, env, 'HTTP_PROXY=off'));
+  fs.writeFileSync(path.join(root, 'runtime/launch.json'), '{"secret":');
+  const broken = (await api()).json();
+  assert.equal(broken.invalid, true);
+  assert.deepEqual(broken.saved, defaults);
+  assert.doesNotMatch(JSON.stringify(broken), /secret/);
+  assert.deepEqual(f.calls, []);
+});
+
+test('the launch dialog retains drag preferences while file paste is disabled and resets locally', async t => {
+  const f = await fixture(t);
+  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
+  const controls = {};
+  const $ = id => controls[id] ??= { showModal() {}, close() {}, reportValidity: () => true };
+  const api = async (_, data) => (await f.request('/api/launch', data)).json();
+  const script = html.slice(html.indexOf('const launchFlags ='), html.indexOf("$('linksCancel').onclick"));
+  require('node:vm').runInNewContext(script, { $, api, busy: false, say() {} });
+  await $('launchSettings').onclick();
+  assert.equal($('dragDrop').checked, true);
+  $('filePaste').checked = false;
+  $('filePaste').onchange();
+  assert.equal($('dragDrop').disabled, true);
+  await $('launchSave').onclick();
+  const { saved } = await api();
+  assert.equal(saved.filePaste, false);
+  assert.equal(saved.dragDrop, true);
+  $('launchReset').onclick();
+  assert.equal($('dragDrop').disabled, false);
+  assert.equal((await api()).saved.filePaste, false);
+  await $('launchSave').onclick();
+  assert.equal((await api()).saved.filePaste, true);
+});
+
 test('shortcut changes are limited to known apps and locations, never arbitrary launch commands', async t => {
   const writes = [];
   const f = await fixture(t, {
@@ -362,6 +415,28 @@ test('Xfce checks live files even after a successful install and never starts a 
   const previous = probes;
   assert.equal((await f.request('/api/xfce')).json().session, 'stopped');
   assert.equal(probes, previous);
+});
+
+test('Claude Desktop starts hidden through the shortcut launcher and reports spawn failures', async t => {
+  const { open } = require('../../panel/system.cjs');
+  const { EventEmitter } = require('node:events');
+  const root = path.resolve('desktop path & test');
+  await open(root, 'desktop', false, null, (file, args, opts) => {
+    assert.equal(path.basename(file), 'powershell.exe');
+    assert.deepEqual(args.slice(-4), ['-File', path.join(root, 'outputs', 'Start-App.ps1'), 'desktop', '-Detach']);
+    assert.equal(opts.windowsHide, true);
+    assert.equal(opts.stdio, 'ignore');
+    assert.equal(opts.shell, undefined);
+    const child = new EventEmitter();
+    process.nextTick(() => child.emit('exit', 0));
+    return child;
+  });
+  const f = await fixture(t, { open: () => open(root, 'desktop', false, null, () => {
+    const child = new EventEmitter();
+    process.nextTick(() => child.emit('error', new Error('ENOENT')));
+    return child;
+  }) });
+  assert.match((await f.request('/api/open', { name: 'desktop' })).json().error, /PowerShell/);
 });
 
 test('Xfce starts without a console while interactive commands keep theirs', () => {
@@ -882,7 +957,7 @@ test('updates are refused when there is nothing to do or it is unsafe', async t 
   assert.match((await clone.request('/api/update-project', {})).text, /git pull/);
 });
 
-test('the download proxy uses the system proxy, then the node, and spares the fixed exit', async t => {
+test('Ubuntu images require the final exit even when package downloads can use the system proxy', async t => {
   const f = await fixture(t);
   const root = path.join(f.dir, '../..');
   fs.mkdirSync(path.join(root, 'outputs'));
@@ -891,6 +966,9 @@ test('the download proxy uses the system proxy, then the node, and spares the fi
     const r = spawnSync(process.execPath, [path.join(root, 'outputs/Download-Proxy.cjs'), '192.0.2.1', '17897', '192.0.2.2', 'http://archive.ubuntu.com/ubuntu/', ...more], { encoding: 'utf8' });
     return { ...r, config: r.status === 0 && f.json('download.yaml') };
   };
+  const makeImage = () => spawnSync(process.execPath, [path.join(root, 'outputs/Download-Proxy.cjs'),
+    '127.0.0.1', '17898', '127.0.0.1', '--image', 'http://127.0.0.1:7890'], { encoding: 'utf8' });
+  assert.equal(makeImage().status, 1, 'a system proxy alone cannot carry image downloads');
   const last = c => c['proxy-groups'].at(-1).proxies;
   assert.equal(make().status, 1, 'nothing to use');
   assert.deepEqual(fs.readdirSync(f.dir), []);
@@ -900,6 +978,14 @@ test('the download proxy uses the system proxy, then the node, and spares the fi
   assert.deepEqual([config['bind-address'], config['lan-allowed-ips']], ['192.0.2.1', ['192.0.2.2/32']]);
 
   await f.request('/api/apply', input());
+  const image = makeImage();
+  assert.equal(image.status, 0);
+  assert.doesNotMatch(image.stdout + image.stderr, /secret|198\.51/);
+  const pinned = f.json('download.yaml');
+  assert.equal(pinned['allow-lan'], false);
+  assert.deepEqual(pinned.rules, ['MATCH,Pinned exit']);
+  assert.equal(pinned.proxies.find(p => p.name === 'Pinned exit')['dialer-proxy'], 'Upstream fallback');
+  assert.equal(pinned['interface-name'], undefined);
   const r = make('http://127.0.0.1:7890');
   assert.deepEqual(last(r.config), ['Windows system proxy', 'Upstream fallback']);
   assert.doesNotMatch(JSON.stringify(r.config), /exit-secret/);
@@ -911,14 +997,41 @@ test('the download proxy uses the system proxy, then the node, and spares the fi
   assert.deepEqual([last(config), config.proxies.length], [['Pinned exit'], 1]);
 });
 
-test('the list of program files is complete', () => {
+const announcementExempt = file => file.startsWith('work/tests/') || file.startsWith('.github/');
+const developerGuides = ['AGENTS.md', 'FEATURES.md'];
+const excludedFromRelease = file => announcementExempt(file) || developerGuides.includes(file);
+
+test('shared guide links resolve in a Git checkout', () => {
+  for (const file of developerGuides) {
+    const source = fs.readFileSync(path.join(project, file), 'utf8');
+    for (const [, target] of source.matchAll(/\]\(([^)]+)\)/g)) {
+      const [name, section] = target.split('#');
+      const dest = path.join(project, name || file);
+      assert.ok(fs.existsSync(dest), target);
+      if (section) assert.ok(fs.readFileSync(dest, 'utf8').split(/\r?\n/).includes('## ' + section), target);
+    }
+  }
+});
+
+test('the list of program files covers the release and excludes development tools', () => {
   // Removing an old copy deletes only what is listed.
-  const { stdout } = spawnSync('git', ['ls-files'], { cwd: project, encoding: 'utf8' });
+  const { status, stdout, stderr } = spawnSync('git', ['ls-files', '-z'], { cwd: project, encoding: 'utf8' });
+  assert.equal(status, 0, stderr);
   const listed = fs.readFileSync(path.join(project, 'outputs/program-files.list'), 'utf8').split('\n');
+  assert.deepEqual(listed.filter(excludedFromRelease), []);
+  const attrs = spawnSync('git', ['check-attr', '-z', '--stdin', 'export-ignore'],
+    { cwd: project, encoding: 'utf8', input: stdout });
+  assert.equal(attrs.status, 0, attrs.stderr);
+  const fields = attrs.stdout.split('\0');
+  for (let i = 0; i < fields.length - 1; i += 3) {
+    const file = fields[i];
+    // Directory attributes are not inherited by children in git check-attr.
+    if (!announcementExempt(file)) assert.equal(fields[i + 2] === 'set', excludedFromRelease(file), file);
+  }
   // Setup enumerates the running copy's announcement directory independently.
   const dynamic = fs.readdirSync(path.join(project, 'panel/updates')).filter(n => noteFile.test(n));
   listed.push(...dynamic.map(n => 'panel/updates/' + n));
-  assert.deepEqual(stdout.trim().split('\n').filter(f => !listed.includes(f)), []);
+  assert.deepEqual(stdout.split('\0').filter(f => f && !excludedFromRelease(f) && !listed.includes(f)), []);
 });
 
 test('the page knows whether the panel has its own window', async t => {
@@ -1410,13 +1523,41 @@ test('panel announcements have a valid date, icon and new user-facing text', () 
 });
 
 const notesBase = process.env.PANEL_NOTES_BASE;
-test('a PR to main adds one independent announcement without changing history', { skip: !notesBase }, () => {
-  const result = spawnSync('git', ['diff', '--no-renames', '--name-status', '-z', notesBase, '--',
-    'panel/updates.json', 'panel/updates'], { cwd: project, encoding: 'utf8' });
-  assert.equal(result.status, 0, result.stderr);
-  const [status, file, ...rest] = result.stdout.split('\0');
+function checkAnnouncements(changes) {
+  // --no-renames exposes both sides of a move across the release boundary.
+  if (changes.length && changes.every(([, file]) => announcementExempt(file))) return;
+  const notes = changes.filter(([, file]) => file === 'panel/updates.json' || file.startsWith('panel/updates/'));
+  assert.equal(notes.length, 1, '发布更新只新增一期公告，不修改历史记录');
+  const [[status, file]] = notes;
   assert.equal(status, 'A', '请在 panel/updates/ 新增一期公告，保留所有历史文件');
-  assert.deepEqual(rest, [''], '每个 PR 只新增一个公告文件，不修改历史记录');
   assert.equal(path.posix.dirname(file), 'panel/updates');
   assert.match(path.posix.basename(file), noteFile);
+}
+
+test('only development changes can omit the announcement', () => {
+  const dev = [['A', 'work/tests/tool.py'], ['M', '.github/workflows/test.yml']];
+  const note = ['A', 'panel/updates/2026-12-28-150000-example.json'];
+  checkAnnouncements(dev);
+  for (const file of developerGuides) {
+    assert.throws(() => checkAnnouncements([['A', file]]));
+    assert.throws(() => checkAnnouncements([...dev, ['M', file]]));
+    checkAnnouncements([...dev, ['M', file], note]);
+  }
+  checkAnnouncements([...dev, ['M', 'outputs/Setup.ps1'], note]);
+  for (const file of ['work/tests-old/tool.py', 'work/linux/tool', 'README.md', 'panel/updates.json', note[1]]) {
+    assert.throws(() => checkAnnouncements([...dev, ['D', file]]));
+  }
+  assert.throws(() => checkAnnouncements([...dev, note, ['M', 'panel/updates.json']]));
+});
+
+test('a PR to main preserves announcement history', { skip: !notesBase }, () => {
+  const result = spawnSync('git', ['diff', '--no-renames', '--name-status', '-z', notesBase, '--'],
+    { cwd: project, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  const fields = result.stdout.split('\0');
+  assert.equal(fields.pop(), '');
+  assert.equal(fields.length % 2, 0);
+  const changes = [];
+  for (let i = 0; i < fields.length; i += 2) changes.push([fields[i], fields[i + 1]]);
+  checkAnnouncements(changes);
 });

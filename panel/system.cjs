@@ -95,7 +95,16 @@ module.exports = {
   },
   open(root, name, hold = false, point = null, launch = spawn) {
     // "start cmd.exe" creates a second, visible console even with windowsHide.
-    // Xfce has its own launcher and reports failures in a dialog.
+    // Wait only for the short-lived dispatcher. It starts the bridge without a console.
+    if (name === 'desktop') {
+      return new Promise((resolve, reject) => {
+        const child = launch(POWERSHELL, ['-NoProfile', '-NonInteractive', '-STA', '-WindowStyle', 'Hidden',
+          '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'outputs', 'Start-App.ps1'), 'desktop', '-Detach'],
+          { stdio: 'ignore', windowsHide: true });
+        child.once('error', reject);
+        child.once('exit', code => code === 0 ? resolve() : reject(new Error('Desktop launch failed')));
+      });
+    }
     if (name === 'trial') {
       return launch(POWERSHELL, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
         path.join(root, 'outputs', 'Start-Trial-Desktop.ps1'), '-Detach'],

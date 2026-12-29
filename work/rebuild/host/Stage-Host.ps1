@@ -7,35 +7,113 @@ param(
 $ErrorActionPreference = 'Stop'
 $workspace = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '../../..')).FullName
 $destinationPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination)
-$release = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'release-files.json') -Raw | ConvertFrom-Json
-# Bundle path -> source path.
-$sources = [ordered]@{}
-foreach ($path in $release.workspace) { $sources['workspace/' + $path] = Join-Path $workspace $path }
-foreach ($path in $release.host) { $sources[$path] = Join-Path $PSScriptRoot $path }
-
+# Only plain files under plain directories may cross the release boundary.
+function Assert-Plain($item) {
+    if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $item.LinkType) {
+        throw "Linked release path: $($item.FullName)"
+    }
+}
+function Assert-Directory($dir) {
+    if ($dir.Parent) { Assert-Directory $dir.Parent }
+    Assert-Plain (Get-Item -Force -LiteralPath $dir.FullName)
+}
+function Assert-Relative($path) {
+    if ($path -isnot [string] -or $path -cnotmatch '\A[A-Za-z0-9_.+/-]+\z') { throw "Invalid release path: $path" }
+    foreach ($part in $path.Split('/')) {
+        if (!$part -or $part.EndsWith('.') -or $part -match '^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)') {
+            throw "Invalid release path: $path"
+        }
+    }
+}
+function Get-Source($path, [switch]$Directory) {
+    Assert-Relative $path
+    $full = $workspace
+    foreach ($part in $path.Split('/')) {
+        $full = Join-Path $full $part
+        $item = Get-Item -Force -LiteralPath $full
+        Assert-Plain $item
+        if ($item.Name -cne $part) { throw "Release path case mismatch: $path" }
+    }
+    if ($item.PSIsContainer -ne $Directory.IsPresent) { throw "Wrong release file type: $path" }
+    $full
+}
 function Get-Sha256($file) { (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLowerInvariant() }
-function Get-BundleFiles($dir) {
-    foreach ($file in Get-ChildItem -File -Recurse -Force -LiteralPath $dir) {
-        [IO.Path]::GetRelativePath($dir, $file.FullName).Replace('\', '/')
+
+Assert-Directory ([IO.DirectoryInfo]$workspace)
+Assert-Directory ([IO.DirectoryInfo][IO.Path]::GetDirectoryName($destinationPath))
+$release = Get-Content -LiteralPath (Get-Source 'work/rebuild/host/release-files.json') -Raw | ConvertFrom-Json
+$sources = [ordered]@{}
+# Setup sends both guest trees and the panel hashes their direct children.
+# The offline builder and host templates live outside the restored workspace.
+$program = Get-Content -LiteralPath (Get-Source 'outputs/program-files.list')
+$seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+foreach ($path in $program) {
+    Assert-Relative $path
+    if (!$seen.Add($path)) { throw "Duplicate program path: $path" }
+    if ($path -cin '.gitattributes','.gitignore','README.md','work/rebuild/README.md','work/rebuild/package.py','work/rebuild/rebuild.py' -or
+        $path -cmatch '^work/rebuild/(base|host)/') { continue }
+    if ($path -cnotmatch '^(Claude-WSL\.cmd|LICENSE|version\.txt|outputs/.+|panel/.+|modules/.+|runtime/([^/]+\.cjs|vendor/.+)|work/(linux|rebuild/guest)/.+)$' -or
+        $path -match '^panel/updates/') { throw "Unexpected program path: $path" }
+    $sources.Add("workspace/$path", (Get-Source $path))
+}
+foreach ($required in 'Claude-WSL.cmd','outputs/program-files.list','panel/server.cjs','panel/updates.json','LICENSE') {
+    if (!$sources.Contains("workspace/$required")) { throw "Incomplete program list: $required" }
+}
+# Match panel/server.cjs noteFile, including its 24-hour timestamp.
+$notes = Get-Source 'panel/updates' -Directory
+foreach ($item in Get-ChildItem -LiteralPath $notes -Force) {
+    if ($item.Name -cmatch '^[0-9]{4}-[0-9]{2}-[0-9]{2}-(?:[01][0-9]|2[0-3])[0-5][0-9][0-5][0-9]-[a-z0-9]+(?:-[a-z0-9]+)*\.json$') {
+        $path = 'panel/updates/' + $item.Name
+        $sources.Add("workspace/$path", (Get-Source $path))
+    }
+}
+if ($release.host -isnot [array] -or !$release.host.Count) { throw 'Missing host template list.' }
+foreach ($path in $release.host) {
+    Assert-Relative $path
+    if ($path -match '^(workspace|bundle\.json)(/|$)') { throw "Reserved host path: $path" }
+    $sources.Add($path, (Get-Source "work/rebuild/host/$path"))
+}
+$pins = $release.'external-sha256'.PSObject.Properties
+if (Compare-Object @('runtime/distro/shortcut.ico','runtime/proxy/mihomo.exe') @($pins.Name) -CaseSensitive) {
+    throw 'Unexpected external file list.'
+}
+foreach ($pin in $pins) {
+    $file = Get-Source $pin.Name
+    if ($pin.Value -cnotmatch '^[a-f0-9]{64}$' -or (Get-Sha256 $file) -cne $pin.Value) {
+        throw "Release hash mismatch: $($pin.Name)"
+    }
+    $sources.Add(('workspace/' + $pin.Name), $file)
+}
+
+function Get-BundleFiles($dir, $prefix = '') {
+    foreach ($item in Get-ChildItem -Force -LiteralPath $dir) {
+        Assert-Plain $item
+        $name = $prefix + $item.Name
+        if ($item.PSIsContainer) { Get-BundleFiles $item.FullName "$name/" }
+        else { $name }
     }
 }
 function Test-Bundle($dir) {
-    $index = Get-Content -Raw -LiteralPath (Join-Path $dir 'bundle.json') | ConvertFrom-Json
-    if ($index.format -ne 1 -or (Compare-Object @($sources.Keys) @($index.files.path))) {
-        throw 'Host bundle does not describe the release file list.'
-    }
-    if (Compare-Object (@('bundle.json') + @($index.files.path)) @(Get-BundleFiles $dir)) {
+    Assert-Directory ([IO.DirectoryInfo]$dir)
+    $actualFiles = @(Get-BundleFiles $dir)
+    if (Compare-Object (@('bundle.json') + @($sources.Keys)) $actualFiles -CaseSensitive) {
         throw 'Host bundle file list differs from its manifest.'
     }
+    $index = Get-Content -Raw -LiteralPath (Join-Path $dir 'bundle.json') | ConvertFrom-Json
+    if ($index.format -ne 1 -or $index.files -isnot [array] -or $index.files.Count -ne $sources.Count -or
+        (Compare-Object @($sources.Keys) @($index.files.path) -CaseSensitive)) {
+        throw 'Host bundle does not describe the release file list.'
+    }
     foreach ($entry in $index.files) {
+        Assert-Relative $entry.path
         $actual = Get-Sha256 (Join-Path $dir $entry.path)
         # bundle.json travels with the files, so compare with the sources as well.
-        if ($actual -ne $entry.sha256 -or $actual -ne (Get-Sha256 $sources[$entry.path])) {
+        if ($entry.sha256 -isnot [string] -or $actual -cne $entry.sha256 -or $actual -ne (Get-Sha256 $sources[$entry.path])) {
             throw "Release hash mismatch: $($entry.path)"
         }
     }
     # Binaries that are not in git are pinned by the release list.
-    foreach ($pin in $release.'external-sha256'.PSObject.Properties) {
+    foreach ($pin in $pins) {
         if ((Get-Sha256 (Join-Path $dir ('workspace/' + $pin.Name))) -ne $pin.Value) { throw "Release hash mismatch: $($pin.Name)" }
     }
     foreach ($script in Get-ChildItem -File -Recurse -LiteralPath $dir -Filter '*.ps1') {

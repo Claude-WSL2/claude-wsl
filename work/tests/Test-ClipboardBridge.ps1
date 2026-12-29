@@ -100,7 +100,7 @@ try {
 FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe"),
             Arguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + Environment.GetEnvironmentVariable("XFCE_PIPE_SCRIPT")
                 + "\" -Peer " + (command.Contains("--attach ") ? command.Substring(command.LastIndexOf(' ') + 1)
-                : command.Contains("--local") ? "remote" : gateway),
+                : command.Contains("--local") ? "remote" : prefix),
 '@)
     if ($mock.Contains('wsl.exe') -or $mock.Contains('= GetClipboardSequenceNumber()') -or $mock -notmatch 'XFCE_PIPE_SCRIPT') {
         throw 'Unmocked platform calls'
