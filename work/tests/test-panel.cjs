@@ -957,7 +957,7 @@ test('updates are refused when there is nothing to do or it is unsafe', async t 
   assert.match((await clone.request('/api/update-project', {})).text, /git pull/);
 });
 
-test('the download proxy uses the system proxy, then the node, and spares the fixed exit', async t => {
+test('Ubuntu images require the final exit even when package downloads can use the system proxy', async t => {
   const f = await fixture(t);
   const root = path.join(f.dir, '../..');
   fs.mkdirSync(path.join(root, 'outputs'));
@@ -966,6 +966,9 @@ test('the download proxy uses the system proxy, then the node, and spares the fi
     const r = spawnSync(process.execPath, [path.join(root, 'outputs/Download-Proxy.cjs'), '192.0.2.1', '17897', '192.0.2.2', 'http://archive.ubuntu.com/ubuntu/', ...more], { encoding: 'utf8' });
     return { ...r, config: r.status === 0 && f.json('download.yaml') };
   };
+  const makeImage = () => spawnSync(process.execPath, [path.join(root, 'outputs/Download-Proxy.cjs'),
+    '127.0.0.1', '17898', '127.0.0.1', '--image', 'http://127.0.0.1:7890'], { encoding: 'utf8' });
+  assert.equal(makeImage().status, 1, 'a system proxy alone cannot carry image downloads');
   const last = c => c['proxy-groups'].at(-1).proxies;
   assert.equal(make().status, 1, 'nothing to use');
   assert.deepEqual(fs.readdirSync(f.dir), []);
@@ -975,6 +978,14 @@ test('the download proxy uses the system proxy, then the node, and spares the fi
   assert.deepEqual([config['bind-address'], config['lan-allowed-ips']], ['192.0.2.1', ['192.0.2.2/32']]);
 
   await f.request('/api/apply', input());
+  const image = makeImage();
+  assert.equal(image.status, 0);
+  assert.doesNotMatch(image.stdout + image.stderr, /secret|198\.51/);
+  const pinned = f.json('download.yaml');
+  assert.equal(pinned['allow-lan'], false);
+  assert.deepEqual(pinned.rules, ['MATCH,Pinned exit']);
+  assert.equal(pinned.proxies.find(p => p.name === 'Pinned exit')['dialer-proxy'], 'Upstream fallback');
+  assert.equal(pinned['interface-name'], undefined);
   const r = make('http://127.0.0.1:7890');
   assert.deepEqual(last(r.config), ['Windows system proxy', 'Upstream fallback']);
   assert.doesNotMatch(JSON.stringify(r.config), /exit-secret/);
