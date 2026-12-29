@@ -653,12 +653,6 @@ namespace ClaudeFilePaste
             return text.ToString();
         }
 
-        static bool DesktopCaption(string caption)
-        {
-            return caption.StartsWith("Claude ", StringComparison.Ordinal) ||
-                   caption.Contains(" - Claude ") || caption.Contains(" — Claude ");
-        }
-
         bool Active()
         {
             return !stopped && window != IntPtr.Zero && window == GetForegroundWindow() &&
@@ -749,8 +743,7 @@ namespace ClaudeFilePaste
                 var data = Clipboard.GetDataObject();
                 originals = data == null ? null : data.GetData(DataFormats.FileDrop, false) as string[];
                 if (originals == null || originals.Length == 0) throw new InvalidDataException("请先复制文件");
-                source = Environment.GetEnvironmentVariable("CLAUDE_PREVIEW_COPY_ONLY") == "1" &&
-                    DesktopCaption(title) ? null : Shell.CutSource(data);
+                source = Shell.CutSource(data);
                 if (!Active()) throw new InvalidDataException("剪贴板发生变化，请重新粘贴");
                 if (source != null)
                 {

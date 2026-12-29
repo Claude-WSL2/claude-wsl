@@ -1,5 +1,10 @@
 """Watch only stop-button transitions on the app's own private session bus."""
 from contextlib import contextmanager
+import os
+import subprocess
+import sys
+import threading
+import time
 
 @contextmanager
 def attention_session(portal):
@@ -80,6 +85,7 @@ def watch_buttons(portal):
             todo=['/org/a11y/atspi/accessible/root']
             seen=set()
             voice=False
+            incomplete=False
             until=time.monotonic()+1.5
             while todo and len(seen)<1800 and time.monotonic()<until:
                 path=todo.pop()
@@ -103,44 +109,51 @@ def watch_buttons(portal):
                     elif role not in ('static','text','entry','paragraph','image','link','article'):
                         todo.extend(child for name,child in get(path,'GetChildren') if name==sender)
                 except GLib.Error:
+                    incomplete=True
                     continue
-            if state is None and not todo and seen:
+            if state!='stop' and (todo or incomplete):
+                state=None
+            elif state is None and not todo and seen:
                 # Voice input stays visible while streaming. Only accept it after
                 # the complete scan has ruled out a stop button.
                 state='send' if voice else 'absent'
         finally:
             GLib.idle_add(commit,state)
     def commit(state):
-        nonlocal running,active,dirty,empty_since,send_seen,connected
+        nonlocal running,active,dirty,empty_since,connected,unknown_since
         running=False
         if portal.app.poll() is not None:
             return False
         if not connected and state in ('send','stop') and not portal.busy:
             connected=True
             prompt('observer-ready')
+        if state in ('stop','send'):
+            unknown_since=None
         if state=='stop':
             if not active and not portal.busy:
                 prompt('generating')
             active=True
             empty_since=None
-        elif active and state in ('send','absent'):
+        elif active and state=='send':
             if empty_since is None:
                 empty_since=time.monotonic()
-            elif state=='absent' and send_seen and time.monotonic()-empty_since>5:
-                active=False
-                empty_since=None
-            elif time.monotonic()-empty_since>=.45 and (state=='send' or not send_seen):
+            elif time.monotonic()-empty_since>=.45:
                 active=False
                 empty_since=None
                 portal.queue_notice()
-        if state=='send':
-            send_seen=True
+        elif active:
+            # An empty or truncated accessibility tree is not a completion signal.
+            empty_since=None
+            if unknown_since is None:
+                unknown_since=time.monotonic()
+            elif time.monotonic()-unknown_since>5:
+                active=False
         again=dirty
         dirty=False
         if active or again:
             schedule(250 if again else 650)
         return False
-    send_seen=False
+    unknown_since=None
     # Some Chromium builds register multiple connections. Only bind the
     # connection that actually exports the application accessibility root.
     def discover():

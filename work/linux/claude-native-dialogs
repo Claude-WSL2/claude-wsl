@@ -238,12 +238,29 @@ def main():
     os.umask(0o077)
     bus = Gio.bus_get_sync(Gio.BusType.SESSION)
     portal = Portal(bus)
-    if 'preview_notifications' in globals():
-        preview_notifications(portal)
+    # Only deploy-time companions beside this root-owned portal are allowed.
+    # Older Windows hosts do not request alerts and keep the original protocol.
+    def companion(name, entry):
+        return runpy.run_path(str(Path(__file__).with_name(name)), init_globals={
+            'Gio': Gio, 'GLib': GLib, 'BUS': BUS, 'PORTAL': PORTAL,
+            'prompt': prompt, 'require': require,
+        })[entry]
+
+    alerts = os.environ.pop('CLAUDE_DESKTOP_ALERTS', '')
+    attention = session = nullcontext()
+    if alerts in ('standard', 'auto'):
+        try:
+            companion('preview-notify.py', 'preview_notifications')(portal)
+            if alerts == 'auto':
+                attention = companion('preview-attention.py', 'attention_session')(portal)
+        except (OSError, GLib.Error, ValueError):
+            prompt('observer-off')
+    if os.environ.pop('CLAUDE_DESKTOP_XIM', '') == '1':
+        os.environ['GTK_IM_MODULE'] = 'xim'
+    elif Path(__file__).with_name('preview-ime.py').is_file():
+        session = companion('preview-ime.py', 'preview_session')()
     loop = GLib.MainLoop()
-    session = globals().get('preview_session', nullcontext)
-    attention = attention_session(portal) if 'attention_session' in globals() else nullcontext()
-    with attention, session(), subprocess.Popen(sys.argv[1:], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+    with attention, session, subprocess.Popen(sys.argv[1:], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                           stderr=subprocess.DEVNULL) as app:
         portal.app = app
 

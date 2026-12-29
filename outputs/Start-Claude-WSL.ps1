@@ -216,6 +216,8 @@ if ($Mode -eq 'Run' -and $Command.Count -eq 1 -and $Command[0] -eq '/usr/local/b
 }
 $filePaste = $null
 $nativeDialogs = $false
+$tray = $null
+$alerts = $false
 $terminal = '/usr/local/libexec/claude-clipboard-terminal'
 # Leave scripted invocations, CLI flags and tmux command separators alone.
 $interactive = ($Mode -in 'Claude','Shell') -and ![Console]::IsInputRedirected -and ![Console]::IsOutputRedirected -and
@@ -228,11 +230,18 @@ if ($Mode -eq 'Run' -and $Command.Count -eq 1 -and $Command[0] -eq '/usr/local/b
     . (Join-Path $PSScriptRoot 'Clipboard-Files.ps1')
     try {
         # Compile together even when one integration is disabled. This does not start any listeners.
-        Initialize-FileHost -DesktopDrop -NativeDialogs
-        if (![ClaudeFilePaste.DesktopDrop]::BeginLaunch()) { exit 0 }
+        Initialize-FileHost -DesktopDrop -NativeDialogs -DesktopShell
+        if ($env:CLAUDE_NO_DESKTOP_WAKE -ne '1' -and ![ClaudeFilePaste.DesktopDrop]::BeginLaunch()) { exit 0 }
         if ($env:CLAUDE_NO_NATIVE_DIALOGS -ne '1') {
             & wsl.exe -d Claude-WSL -u claude --exec /usr/bin/test -r /usr/local/libexec/claude-native-dialogs
             $nativeDialogs = $LASTEXITCODE -eq 0
+        }
+        if ($env:CLAUDE_NO_DESKTOP_TRAY -ne '1') {
+            if ($nativeDialogs -and $env:CLAUDE_NO_DESKTOP_NOTIFY -ne '1') {
+                & wsl.exe -d Claude-WSL -u claude --exec /usr/bin/test -r /usr/local/libexec/preview-notify.py
+                $alerts = $LASTEXITCODE -eq 0
+            }
+            $tray = [ClaudeFilePaste.PreviewShell]::new($taskRoot, $taskGateway, $alerts)
         }
     } catch {
         Write-Warning 'Windows integration unavailable. Using the isolated Linux launcher.'
@@ -271,6 +280,11 @@ try {
         $env:WSLENV = (@($savedWslEnv, 'CLAUDE_WSLG_POINTER/u') | Where-Object { $_ }) -join ':'
     }
     if ($nativeDialogs) {
+        if ($tray -and $alerts) {
+            $notify = [Delegate]::CreateDelegate([Action], $tray, 'Notify')
+            $progress = [Delegate]::CreateDelegate([Action[string]], $tray, 'Progress')
+            exit ([ClaudeFilePaste.NativeDialogs]::Run($taskGateway, $notify, $progress))
+        }
         exit ([ClaudeFilePaste.NativeDialogs]::Run($taskGateway))
     }
     & wsl.exe -d Claude-WSL -u root --exec /usr/local/sbin/claude-workspace $taskAction $taskGateway @taskLinuxCommand
@@ -278,5 +292,6 @@ try {
 } finally {
     $env:WSLENV = $savedWslEnv
     $env:CLAUDE_WSLG_POINTER = $savedPointer
+    if ($tray) { $tray.Dispose() }
     foreach ($hostProcess in $filePaste) { $hostProcess.Dispose() }
 }

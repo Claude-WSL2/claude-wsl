@@ -10,7 +10,6 @@ work/linux/preview-imports.py
 work/linux/preview-notify.py
 work/linux/preview-ime.py
 work/linux/preview-attention.py
-work/linux/preview-start.py
 LICENSE
 outputs/Assist.ps1
 outputs/Check-WSLg-Display.ps1

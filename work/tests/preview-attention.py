@@ -3,6 +3,9 @@ import subprocess
 root=Path(__file__).resolve().parents[2]
 client="""
 import gi
+import os
+assert os.environ.get('GTK_IM_MODULE') == 'fcitx'
+assert 'CLAUDE_DESKTOP_ALERTS' not in os.environ
 gi.require_version('Gtk','3.0')
 from gi.repository import Gtk,GLib
 w=Gtk.Window()
@@ -39,32 +42,38 @@ def voice():
     return False
 GLib.timeout_add(6100,start)
 GLib.timeout_add(7200,voice)
-GLib.timeout_add(9300,Gtk.main_quit)
+def clear():
+    box.remove(btn)
+    return False
+GLib.timeout_add(9300,start)
+GLib.timeout_add(10500,clear)
+GLib.timeout_add(12700,Gtk.main_quit)
 Gtk.main()
 """
-source='\n'.join((root/'work/linux'/f).read_text(encoding='utf8') for f in ('preview-attention.py','preview-notify.py','claude-native-dialogs'))
-source=source.split("if __name__")[0]
-driver="""__file__='/usr/local/libexec/claude-native-dialogs'
-"""+source+"""
-portal=Portal(Gio.bus_get_sync(Gio.BusType.SESSION))
-preview_notifications(portal)
-loop=GLib.MainLoop()
-with attention_session(portal):
-    with subprocess.Popen([sys.executable,'-IB','-c',%r]) as app:
-        portal.app=app
-        def check():
-            if app.poll() is not None:
-                loop.quit()
-                return False
-            return True
-        GLib.timeout_add(100,check)
-        loop.run()
-        assert app.returncode==0
-"""%client
+# Use the shipped portal and its runpy companions together on a private bus.
+names = ('claude-native-dialogs', 'claude-clipboard-files', 'preview-notify.py',
+         'preview-attention.py', 'preview-ime.py')
+sources = {name: (root/'work/linux'/name).read_text(encoding='utf8') for name in names}
+driver = """
+import os, socket, sys
+from pathlib import Path
+assert os.getuid() and socket.if_nameindex() == [(1, 'lo')]
+assert Path.home().parent == Path('/tmp')
+# Only the disconnected fixture's namespace is valid in this disposable copy.
+marker = "Path('/run/claude-workspace/netns-id').read_text().strip()"
+for name, source in %r.items():
+    if name in ('claude-native-dialogs', 'preview-ime.py'):
+        assert source.count(marker) == 1
+        source = source.replace(marker, repr(os.readlink('/proc/self/ns/net')))
+    (Path.home()/name).write_text(source)
+os.environ['CLAUDE_DESKTOP_ALERTS'] = 'auto'
+os.execv(sys.executable, [sys.executable, '-IB', str(Path.home()/'claude-native-dialogs'),
+                          sys.executable, '-IB', '-c', %r])
+""" % (sources, client)
 suite=(root/'work/tests/test-xfce-desktop.py').read_text(encoding='utf8').split('if __name__')[0]
 outer="__file__='/tmp/work/tests/test-xfce-desktop.py'\n"+suite+"\nprivate_session([sys.executable,'-IB','-c',"+repr(driver)+"])"
 r=subprocess.run(['wsl.exe','-d','Claude-WSL','-u','root','--cd','/','--exec','/usr/bin/unshare','--net','/usr/sbin/runuser','-u','claude','--','/usr/bin/python3','-IB','-'],input=outer.encode(),stdout=subprocess.PIPE,check=True)
 import json
 actions=[json.loads(line[8:])['action'] for line in r.stdout.splitlines() if line.startswith(b'chooser ')]
-assert actions==['observer-ready','generating','notify','generating','notify','generating','notify'],actions
-print('PASS isolated button change, subtree replacement, Chinese voice input, one signal each')
+assert actions==['observer-ready','generating','notify','generating','notify','generating','notify','generating'],actions
+print('PASS deployed portal, Fcitx, button and subtree changes, Chinese voice input, no empty-tree alert')

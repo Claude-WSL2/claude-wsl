@@ -1,5 +1,5 @@
 """Compare GTK IM paths on an offline, disposable Xtigervnc display."""
-import subprocess, pathlib, base64
+import subprocess, pathlib
 root=pathlib.Path(__file__).resolve().parents[2]
 def source(name):
     return (root/'work'/name).read_text(encoding='utf8')
@@ -43,7 +43,23 @@ wait(.35)
 tap(32)
 wait(.4)
 print(os.environ['GTK_IM_MODULE'],repr(entry.get_text()),flush=True)
+assert entry.get_text() == '你好'
 """
+private = """
+from gi.repository import Gio, GLib
+from pathlib import Path
+import runpy, sys, socket, os, subprocess
+assert os.getuid() and socket.if_nameindex() == [(1, 'lo')]
+module = Path.home()/'preview-ime.py'
+marker = "Path('/run/claude-workspace/netns-id').read_text().strip()"
+source = %r
+assert source.count(marker) == 1
+module.write_text(source.replace(marker, repr(os.readlink('/proc/self/ns/net'))))
+session = runpy.run_path(str(module), init_globals=dict(Gio=Gio, GLib=GLib, BUS='org.freedesktop.DBus'))
+with session['preview_session']():
+    assert os.environ['GTK_IM_MODULE'] == 'fcitx'
+    subprocess.run([sys.executable, '-IB', '-c', %r], check=True, timeout=12)
+""" % (source('linux/preview-ime.py'), test)
 driver="""
 from pathlib import Path
 import subprocess,os,sys,time
@@ -56,12 +72,12 @@ app=subprocess.Popen(['fcitx5','--disable=wayland,cloudpinyin'],stdout=subproces
 try:
     time.sleep(1.5)
     assert app.poll() is None
-    for mode in ['fcitx','xim']:
-        os.environ['GTK_IM_MODULE']=mode
-        subprocess.run(['dbus-run-session','--',sys.executable,'-IB','-c',%r],check=True,timeout=12,stderr=subprocess.DEVNULL)
+    subprocess.run(['dbus-run-session','--',sys.executable,'-IB','-c',%r],check=True,timeout=20)
+    os.environ['GTK_IM_MODULE']='xim'
+    subprocess.run(['dbus-run-session','--',sys.executable,'-IB','-c',%r],check=True,timeout=12)
 finally:
     app.terminate()
     app.wait(timeout=4)
-"""%(source('linux/fcitx5-profile'),source('linux/fcitx5-config'),test)
+"""%(source('linux/fcitx5-profile'),source('linux/fcitx5-config'),private,test)
 outer="__file__='/tmp/work/tests/test-xfce-desktop.py'\n"+source("tests/test-xfce-desktop.py").split("if __name__")[0]+"\nprivate_session([sys.executable,'-IB','-c',"+repr(driver)+"])"
 subprocess.run(['wsl.exe','-d','Claude-WSL','-u','root','--cd','/','--exec','/usr/bin/unshare','--net','/usr/sbin/runuser','-u','claude','--','/usr/bin/python3','-IB','-'],input=outer.encode(),check=True)

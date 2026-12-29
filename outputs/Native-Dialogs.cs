@@ -178,23 +178,18 @@ namespace ClaudeFilePaste
 
         public static int Run(string gateway)
         {
-            return Run(gateway, null, null, null);
+            return Run(gateway, null, null);
         }
 
-        public static int Run(string gateway, string script, string portal, Action notify)
+        public static int Run(string gateway, Action notify, Action<string> progress)
         {
-            return Run(gateway,script,portal,notify,null);
-        }
-
-        public static int Run(string gateway,string script,string portal,Action notify,Action<string> progress)
-        {
-            string command = " /usr/bin/env CLAUDE_NATIVE_DIALOGS=1 /usr/local/bin/claude-desktop";
-            if (script != null) {
-                Convert.FromBase64String(script);
-                Convert.FromBase64String(portal);
-                command = " /usr/bin/python3 -IB -c \"import gzip,base64;exec(gzip.decompress(base64.b64decode('" +
-                    script + "')))\" " + portal;
-            }
+            string command = " /usr/bin/env CLAUDE_NATIVE_DIALOGS=1";
+            if (notify != null)
+                command += Environment.GetEnvironmentVariable("CLAUDE_NO_DESKTOP_ATTENTION") == "1"
+                    ? " CLAUDE_DESKTOP_ALERTS=standard" : " CLAUDE_DESKTOP_ALERTS=auto";
+            if (Environment.GetEnvironmentVariable("CLAUDE_DESKTOP_XIM") == "1")
+                command += " CLAUDE_DESKTOP_XIM=1";
+            command += " /usr/local/bin/claude-desktop";
             Application.EnableVisualStyles();
             var start = new ProcessStartInfo {
                 FileName = Path.Combine(Environment.SystemDirectory, "wsl.exe"),

@@ -8,9 +8,6 @@ trap {
     }
     break
 }
-$clock=[Diagnostics.Stopwatch]::StartNew()
-$root=Split-Path -Parent $PSScriptRoot
-$env:WSL_UTF8='1'
 function Get-PreviewGateway($query,$output) {
     if (!$query.WaitForExit(12000)) { $query.Kill(); throw '固定出口检查超时。' }
     if ($query.ExitCode -ne 0) {throw '无法核验固定出口。'}
@@ -25,69 +22,32 @@ function Get-PreviewGateway($query,$output) {
     }
     return ([ipaddress]$state.gateway).ToString()
 }
-function Compress-PreviewSource([string]$Text) {
-    $bytes=[Text.Encoding]::UTF8.GetBytes($Text)
-    $stream=New-Object IO.MemoryStream
-    $gzip=[IO.Compression.GzipStream]::new($stream,[IO.Compression.CompressionMode]::Compress)
-    $gzip.Write($bytes,0,$bytes.Length)
-    $gzip.Dispose()
-    return [Convert]::ToBase64String($stream.ToArray())
-}
-function Read-PreviewFile($name) {return [IO.File]::ReadAllText((Join-Path $root $name))}
-if (@(& wsl.exe --list --running --quiet) -notcontains 'Claude-WSL') {throw '请先在原控制面板启动隔离工作区。'}
-$listed=$clock.ElapsedMilliseconds
-$info=[Diagnostics.ProcessStartInfo]::new((Join-Path ([Environment]::SystemDirectory) 'wsl.exe'),'-d Claude-WSL -u root --cd / --exec /usr/local/sbin/claude-egress-guard status')
-$info.UseShellExecute=$false
-$info.CreateNoWindow=$true
-$info.RedirectStandardOutput=$true
-$info.StandardOutputEncoding=[Text.Encoding]::UTF8
-$query=[Diagnostics.Process]::Start($info)
-try {
-    $output=$query.StandardOutput.ReadToEndAsync()
-    $compileStart=$clock.ElapsedMilliseconds
-    $code=foreach($name in 'Clipboard-Files.cs','Desktop-Drop.cs','Native-Dialogs.cs','Preview-Shell.cs'){Read-PreviewFile "outputs/$name"}
-    Add-Type -TypeDefinition ($code -join [Environment]::NewLine) -ReferencedAssemblies System.Windows.Forms,System.Drawing,System.Web.Extensions,System.Core
-    $built=$clock.ElapsedMilliseconds
-    $gateway=Get-PreviewGateway $query $output
-} finally { $query.Dispose() }
-$guard=$clock.ElapsedMilliseconds
-$starter=Read-PreviewFile 'work/linux/preview-start.py'
-if ($Xim) { $starter=$starter.Replace('use_xim = False','use_xim = True') }
-$script64=Compress-PreviewSource $starter
-$portal=Read-PreviewFile 'work/linux/claude-native-dialogs'
-if (!$NoNotify -and !$NoTray) {
-    if (!$NoAttention) { $portal=(Read-PreviewFile 'work/linux/preview-attention.py')+[Environment]::NewLine+$portal }
-    $portal=(Read-PreviewFile 'work/linux/preview-notify.py')+[Environment]::NewLine+$portal
-}
-if (!$Xim) {
-    $portal=(Read-PreviewFile 'work/linux/preview-ime.py')+[Environment]::NewLine+$portal
-}
-if ($NoNotify) { $env:CLAUDE_NO_PREVIEW_NOTIFY='1' }
-$portal64=Compress-PreviewSource $portal
+
+# Compatibility entry. Never bypass the standard guarded launcher.
 if ($Check) {
-    Write-Output "running=$listed ms guard+compile=$($guard-$listed) ms compile=$($built-$compileStart) ms prepared=$($clock.ElapsedMilliseconds) ms"
-    & wsl.exe -d Claude-WSL -u root --cd / --exec /usr/bin/unshare --net /usr/sbin/runuser -u claude -- /usr/bin/python3 -IB -c "import base64,gzip,sys;compile(gzip.decompress(base64.b64decode(sys.argv[1])),'portal','exec');compile(gzip.decompress(base64.b64decode('$script64')),'starter','exec')" $portal64
-    if ($LASTEXITCODE) { throw 'Linux launch syntax failed' }
+    $env:WSL_UTF8='1'
+    if (@(& wsl.exe --list --running --quiet) -notcontains 'Claude-WSL') {throw '请先启动隔离工作区。'}
+    $info=[Diagnostics.ProcessStartInfo]::new((Join-Path ([Environment]::SystemDirectory) 'wsl.exe'),'-d Claude-WSL -u root --cd / --exec /usr/local/sbin/claude-egress-guard status')
+    $info.UseShellExecute=$false
+    $info.CreateNoWindow=$true
+    $info.RedirectStandardOutput=$true
+    $info.StandardOutputEncoding=[Text.Encoding]::UTF8
+    $query=[Diagnostics.Process]::Start($info)
+    try { $null=Get-PreviewGateway $query ($query.StandardOutput.ReadToEndAsync()) }
+    finally { $query.Dispose() }
+    . (Join-Path $PSScriptRoot 'Clipboard-Files.ps1')
+    Initialize-FileHost -DesktopDrop -NativeDialogs -DesktopShell
+    & wsl.exe -d Claude-WSL -u claude --exec /usr/bin/test -r /usr/local/libexec/preview-notify.py
+    if ($LASTEXITCODE) { Write-Warning '请更新 Linux 环境以启用回复提醒。' }
+    Write-Output '固定出口与 Windows 桌面组件检查通过。'
     exit 0
 }
-if (!$NoWake -and [ClaudeFilePaste.PreviewShell]::Wake()) {exit 0}
-$env:CW_PREVIEW_GATEWAY=$gateway
-$env:CLAUDE_PREVIEW_COPY_ONLY='1'
-$helpers=@()
-$tray=$null
-try {
-    if (!$NoTray) {
-        $tray=[ClaudeFilePaste.PreviewShell]::new($root)
-        $progress=[Delegate]::CreateDelegate([Action[string]],$tray,'Progress')
-        $callback=[Delegate]::CreateDelegate([Action],$tray,'Notify')
-    }
-    if (!$NoPaste -and $env:CLAUDE_NO_FILE_PASTE -ne '1') {
-        . (Join-Path $PSScriptRoot 'Clipboard-Files.ps1')
-        $helpers=@(Start-FilePasteHost $gateway gui -DesktopDrop:(!$NoDrop -and $env:CLAUDE_NO_DESKTOP_DROP -ne '1'))
-    }
-    $result=[ClaudeFilePaste.NativeDialogs]::Run($gateway,$script64,$portal64,$callback,$progress)
-    if ($result) {throw '体验窗口启动失败或已退出，请核对原面板的隔离状态。'}
-} finally {
-    foreach($helper in $helpers){$helper.Dispose()}
-    if ($tray){$tray.Dispose()}
-}
+if ($NoTray) { $env:CLAUDE_NO_DESKTOP_TRAY='1' }
+if ($NoNotify) { $env:CLAUDE_NO_DESKTOP_NOTIFY='1' }
+if ($NoAttention) { $env:CLAUDE_NO_DESKTOP_ATTENTION='1' }
+if ($NoPaste) { $env:CLAUDE_NO_FILE_PASTE='1' }
+if ($NoDrop) { $env:CLAUDE_NO_DESKTOP_DROP='1' }
+if ($NoWake) { $env:CLAUDE_NO_DESKTOP_WAKE='1' }
+if ($Xim) { $env:CLAUDE_DESKTOP_XIM='1' }
+& (Join-Path $PSScriptRoot 'Start-App.ps1') desktop
+exit $LASTEXITCODE

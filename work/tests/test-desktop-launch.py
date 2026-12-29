@@ -25,7 +25,7 @@ PrivateWindows = runpy.run_path(str(Path(__file__).with_name('background-desktop
 def exercise(folder, seat):
     out = folder / 'outputs'
     out.mkdir()
-    for name in ('Start-App.ps1', 'Clipboard-Files.ps1', 'Clipboard-Files.cs', 'Native-Dialogs.cs'):
+    for name in ('Start-App.ps1', 'Clipboard-Files.ps1', 'Clipboard-Files.cs', 'Native-Dialogs.cs', 'Preview-Shell.cs'):
         shutil.copyfile(ROOT / 'outputs' / name, out / name)
     # Only our Python process can stand in for the WSLg window owner on this desktop.
     drop = (ROOT / 'outputs/Desktop-Drop.cs').read_text(encoding='utf-8')
@@ -54,7 +54,7 @@ function Invoke-FakeGuest {
 }
 """ + original[original.index('$taskAction = switch'):]
     (out / 'Start-Claude-WSL.ps1').write_text(start.replace('& wsl.exe', '& Invoke-FakeGuest'), encoding='utf-8-sig')
-    env = dict(os.environ, CLAUDE_NO_NATIVE_DIALOGS='1', CLAUDE_NO_FILE_PASTE='1')
+    env = dict(os.environ, CLAUDE_NO_NATIVE_DIALOGS='1', CLAUDE_NO_FILE_PASTE='1', CLAUDE_NO_DESKTOP_TRAY='1')
     node = shutil.which('node.exe')
     panel = [node, '-e', "require(process.argv[1]).open(process.cwd(), 'desktop')", str(ROOT / 'panel/system.cjs')]
     ps = str(Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe')
