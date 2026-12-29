@@ -68,3 +68,21 @@ profile/.wslconfig.example 与 profile/.wslgconfig.example 是可选的用户全
 
 
 
+## 远程 SSH 的版本绑定与恢复
+
+首次安装前先核验发布包，在本地固定磁盘使用独立的工作区和全新的远程配置目录。安装时会记录启动器、Launch.ps1、prepare-proxy.cjs、subscription.cjs、clash-groups.cjs、js-yaml.min.js 和 mihomo.exe 的 SHA-256。主机提供 PATH 中的 Windows Node.js。登录初始化和桥接都先检查绑定，旧三项记录、缺件、路径重定向或摘要不符会阻止远程启动和新桥接，不会中断已有会话。
+
+当前离线主机清单缺少 outputs/Launch.ps1。缺少这一项仍可完成安装，但会收到警告，远程入口不可用。请从已独立核验的同版本项目补齐该文件，并按下文重新绑定。不要用空文件代替。
+
+- 安装中断后，使用同一所有者、原工作区路径和原安装命令续装。已安装时原命令只核对绑定，不重启服务。若缺失 owner.json 但仍有设备等资料，先从可信备份恢复原记录。
+- 旧版迁移或更新前，先在维护时段结束现有会话，避免同时运行旧版管理及初始化任务。准备一份独立核验过的完整版本，包含同版本的七个文件。只把相应程序文件更新到原路径，保留私有代理输入和设备资料。若无法确认来源，保持停用。
+- 从已核验的新版 windows 目录，在同一 WSL 所有者的管理员 Windows PowerShell 中执行以下命令。$workspace 仍指向原工作区。摘要必须来自独立可信副本，不能从待修复目录计算。
+
+~~~powershell
+. .\programdata\ClaudeWslRemote\Common.ps1
+$trusted = Read-Host '输入独立核验过的完整 workspace 副本绝对路径'
+$version = Get-RemoteVersionHash -Workspace $trusted
+.\programdata\ClaudeWslRemote\Install-Host.ps1 -Workspace $workspace -RebindTrustedVersion $version
+~~~
+
+重新绑定只更新相关管理脚本和绑定记录，在原配置目录保留 owner.json.*.bak。它不会修改设备、任务、服务或防火墙，也不会启动连接。若之前安装中断，重新绑定后再用原命令续装。摘要只用于核对内容一致性，无法证明发布来源。

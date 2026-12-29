@@ -3,6 +3,7 @@ $ErrorActionPreference='Stop'
 $owner=Read-Owner
 Assert-Owner $owner
 $lock=$null
+$handles = [Collections.Generic.List[IO.Stream]]::new()
 try {
     $deadline=[DateTime]::UtcNow.AddSeconds(95)
     while(-not $lock){
@@ -11,9 +12,10 @@ try {
     }
     $env:PATH=(Join-Path $env:ProgramFiles 'nodejs')+';'+$env:PATH
     $env:WSL_UTF8='1'
-    foreach($pin in $owner.PinnedFiles){
-        if((Get-FileHash -LiteralPath $pin.Path -Algorithm SHA256).Hash -ne $pin.Sha256){throw ('Pinned dependency changed: '+$pin.Path)}
-    }
+    $owner = Read-Owner
+    Assert-Owner $owner
+    Assert-RemoteBinding $owner $owner.Workspace -Handles $handles
+    if (!(Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue)) { throw 'Install Windows Node.js on PATH.' }
     $launcher=Join-Path $owner.Workspace 'outputs\Start-Claude-WSL.ps1'
     for($attempt=1;$attempt -le 3;$attempt++){
         [IO.File]::AppendAllText((Join-Path $script:RemoteRoot 'logs\workspace.log'),[DateTime]::UtcNow.ToString('o')+" scheduled initialization attempt=$attempt`n",$script:Utf8)
@@ -31,4 +33,7 @@ try {
 }catch{
     [IO.File]::AppendAllText((Join-Path $script:RemoteRoot 'logs\workspace.log'),[DateTime]::UtcNow.ToString('o')+' ERROR '+$_.Exception.Message+"`n",$script:Utf8)
     throw
-}finally{if($lock){$lock.Dispose()}}
+}finally {
+    foreach ($stream in $handles) { $stream.Dispose() }
+    if ($lock) { $lock.Dispose() }
+}

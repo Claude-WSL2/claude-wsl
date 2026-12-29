@@ -2,6 +2,7 @@
 param(
     [Parameter(Mandatory)][string]$Workspace,
     [string]$TailscaleMsi,
+    [ValidatePattern('\A[0-9a-fA-F]{64}\z')][string]$RebindTrustedVersion,
     [string]$ExpectedSid,
     [string]$OwnerAccount = ([Security.Principal.WindowsIdentity]::GetCurrent().Name)
 )
@@ -10,9 +11,47 @@ Assert-Admin
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 if ($ExpectedSid -and $identity.User.Value -ne $ExpectedSid) { throw 'Elevation must use the WSL owner account.' }
 if ($identity.Name -ine $OwnerAccount) { throw 'Owner account does not match installer identity.' }
-if (-not (Test-Path -LiteralPath (Join-Path $Workspace 'outputs\Start-Claude-WSL.ps1'))) { throw 'Workspace launcher not found.' }
+$Workspace = Resolve-RemoteWorkspace $Workspace
 $resuming = Test-Path -LiteralPath $script:OwnerFile
-if ($resuming) { Assert-Owner (Read-Owner) }
+$rebind = $PSBoundParameters.ContainsKey('RebindTrustedVersion')
+if ($resuming) {
+    $management = [IO.File]::Open((Join-Path $script:RemoteRoot 'management.lock'),'OpenOrCreate','ReadWrite','None')
+    try {
+        $owner = Read-Owner
+        Assert-Owner $owner
+        if ($owner.Account -ine $identity.Name -or $owner.Stage -notin 'Installing','Installed') { throw 'Invalid owner or installation stage.' }
+        if ($rebind) {
+            Assert-RemotePinLayout $owner $Workspace
+            $pins = @(Get-RemotePins $Workspace)
+            if ((Get-RemotePinDigest $pins) -ine $RebindTrustedVersion) { throw 'Workspace does not match trusted release.' }
+            $owner.PinnedFiles = $pins
+            Assert-RemoteBinding $owner $Workspace
+            # Upgrade both installed consumers before publishing the new binding.
+            if ($PSScriptRoot -ine $script:RemoteRoot) {
+                foreach ($file in 'Common.ps1','Initialize-Workspace.ps1','Prepare-Bridge.ps1','Manage-Remote.ps1','Install-Host.ps1') {
+                    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination (Join-Path $script:RemoteRoot $file) -Force
+                }
+            }
+            $suffix = [guid]::NewGuid().ToString('N')
+            $temp = $script:OwnerFile + '.' + $suffix
+            Write-Utf8 $temp ($owner | ConvertTo-Json -Depth 32)
+            [IO.File]::Replace($temp, $script:OwnerFile, ($temp + '.bak'))
+            Write-Output 'Trusted version rebound. Services and enrolled devices unchanged.'
+            return
+        }
+        Assert-RemoteBinding $owner $Workspace -Provision
+        if ($owner.Stage -eq 'Installed') {
+            Write-Output 'Existing binding verified. No installation changes made.'
+            return
+        }
+    } finally { $management.Dispose() }
+} else {
+    if ($rebind) { throw 'Cannot rebind without an existing owner.' }
+    if ((Test-Path -LiteralPath $script:RemoteRoot) -and (Get-ChildItem -LiteralPath $script:RemoteRoot -Force)) {
+        throw 'Existing remote state without owner. Restore the original owner record first.'
+    }
+    $pinnedFiles = @(Get-RemotePins $Workspace -AllowIncompleteBundle)
+}
 $existingService = Get-Service sshd -ErrorAction SilentlyContinue
 if ($existingService) {
     $existingServicePath = (Get-CimInstance Win32_Service -Filter "Name='sshd'").PathName
@@ -33,13 +72,17 @@ if ($LASTEXITCODE -ne 0) { throw 'Cannot protect installation directory.' }
 foreach ($file in @('Common.ps1','Prepare-Bridge.ps1','Initialize-Workspace.ps1','Bridge.cmd','Manage-Remote.ps1','Activate-Network.ps1','Install-Host.ps1','Setup-Client.ps1')) {
     if ($PSScriptRoot -ine $script:RemoteRoot) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination (Join-Path $script:RemoteRoot $file) -Force }
 }
-$pinnedFiles = @('outputs\Start-Claude-WSL.ps1','runtime\prepare-proxy.cjs','runtime\proxy\mihomo.exe') | ForEach-Object {
-    $path = Join-Path $Workspace $_
-    [ordered]@{Path=$path;Sha256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}
+if (-not $resuming) {
+    $owner = [pscustomobject][ordered]@{Account=$OwnerAccount;Sid=$ownerSid;User=$env:USERNAME.ToLowerInvariant();Workspace=$Workspace;InstalledAt=[DateTime]::UtcNow.ToString('o');HostIP='';InterfaceAlias='';PinnedFiles=@($pinnedFiles);Stage='Installing'}
+    Assert-RemoteBinding $owner $Workspace -Provision
+    $stream = [IO.File]::Open($script:OwnerFile, 'CreateNew', 'Write', 'None')
+    try {
+        $bytes = $script:Utf8.GetBytes(($owner | ConvertTo-Json -Depth 32))
+        $stream.Write($bytes, 0, $bytes.Length)
+    } finally { $stream.Dispose() }
+    Save-Clients @()
+    Set-OuterKeys @()
 }
-$owner = if ($resuming) { Read-Owner } else { [pscustomobject][ordered]@{Account=$OwnerAccount;Sid=$ownerSid;User=$env:USERNAME.ToLowerInvariant();Workspace=$Workspace;InstalledAt=[DateTime]::UtcNow.ToString('o');HostIP='';InterfaceAlias='';PinnedFiles=@($pinnedFiles);Stage='Installing'} }
-Write-Utf8 $script:OwnerFile ($owner | ConvertTo-Json)
-if (-not $resuming) { Save-Clients @(); Set-OuterKeys @() }
 
 if (-not (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'))) {
     if (-not $TailscaleMsi -or -not (Test-Path -LiteralPath $TailscaleMsi)) { throw 'Provide the official Tailscale MSI path.' }
@@ -131,6 +174,13 @@ $previousSleep = if ($sleepIndexes.Count -ge 2) { [Convert]::ToInt32($sleepIndex
 if (-not (Test-Path -LiteralPath (Join-Path $script:RemoteRoot 'backups\sleep-ac-seconds.txt'))) { Write-Utf8 (Join-Path $script:RemoteRoot 'backups\sleep-ac-seconds.txt') ([string]$previousSleep) }
 & powercfg.exe /change standby-timeout-ac 0
 if ($LASTEXITCODE -ne 0) { throw 'Cannot configure AC sleep.' }
-$owner.Stage='Installed'
-Write-Utf8 $script:OwnerFile ($owner | ConvertTo-Json -Depth 5)
+$management = [IO.File]::Open((Join-Path $script:RemoteRoot 'management.lock'),'OpenOrCreate','ReadWrite','None')
+try {
+    $owner = Read-Owner
+    Assert-Owner $owner
+    Assert-RemoteBinding $owner $Workspace -Provision
+    $owner.Stage='Installed'
+    Write-Utf8 $script:OwnerFile ($owner | ConvertTo-Json -Depth 32)
+} finally { $management.Dispose() }
+if ($resuming) { Write-Output 'Host installation resumed. Existing enrollment retained.'; return }
 Write-Output 'Host installation complete. SSH is loopback-only with zero authorized clients. Next: Tailscale login, ConfigureNetwork, AddClient.'

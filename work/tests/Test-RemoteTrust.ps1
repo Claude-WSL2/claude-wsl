@@ -1,0 +1,138 @@
+# Windows PowerShell 5.1. Only synthetic files and the pre-service installer prefix.
+$ErrorActionPreference = 'Stop'
+$source = Join-Path $PSScriptRoot '..\rebuild\host\programdata\ClaudeWslRemote'
+$base = Join-Path ([IO.Path]::GetTempPath()) ('remote-pins-' + [guid]::NewGuid().ToString('N'))
+$workspace = Join-Path $base 'active'
+$reference = Join-Path $base 'reference'
+$state = Join-Path $base 'state'
+$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+function Reject([scriptblock]$Action, [string]$Reason) {
+    try { & $Action | Out-Null }
+    catch { if ($_.Exception.Message -notmatch $Reason) { throw }; return }
+    throw "Expected rejection: $Reason"
+}
+function Check([bool]$Ok) { if (!$Ok) { throw "Check failed at $($MyInvocation.ScriptLineNumber)" } }
+try {
+    $null = [IO.Directory]::CreateDirectory($base)
+    $common = [IO.File]::ReadAllText((Join-Path $source 'Common.ps1'))
+    $common = $common.Replace('$env:ProgramData', '$PSScriptRoot').Replace("'ClaudeWslRemote'", "'state'")
+    $common += [Environment]::NewLine + 'function Assert-Admin { if (!$adminAllowed) { throw "admin denied" } }'
+    [IO.File]::WriteAllText((Join-Path $base 'Common.ps1'), $common)
+    . (Join-Path $base 'Common.ps1')
+    Check ($script:RemoteRoot -eq $state)
+    $adminAllowed = $true
+    $installer = Join-Path $base 'Install-Host.ps1'
+    $code = [IO.File]::ReadAllText((Join-Path $source 'Install-Host.ps1'))
+    $prefix = $code.Substring(0,$code.IndexOf('$existingService = Get-Service'))
+    Check ($prefix -notmatch 'Get-Service|wsl.exe|icacls|ScheduledTask|Firewall|Start-Process')
+    Write-Utf8 $installer ($prefix + 'if ($resuming) { return "resume" }; return $pinnedFiles')
+    foreach ($file in 'Prepare-Bridge.ps1','Initialize-Workspace.ps1','Manage-Remote.ps1') {
+        Write-Utf8 (Join-Path $base $file) 'throw "never execute"'
+    }
+    $expected = @('outputs\Start-Claude-WSL.ps1','runtime\prepare-proxy.cjs','runtime\proxy\mihomo.exe',
+        'runtime\subscription.cjs','runtime\clash-groups.cjs','runtime\vendor\js-yaml.min.js','outputs\Launch.ps1')
+    Check (($expected -join ',') -ceq ($script:RemoteDependencies -join ','))
+    foreach ($dir in $workspace,$reference) {
+        foreach ($name in $expected) {
+            $file = Join-Path $dir $name
+            $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file))
+            Write-Utf8 $file "sample $name"
+        }
+    }
+    $version = Get-RemoteVersionHash $reference
+    Check ($version -match '^[0-9A-F]{64}$')
+    Reject { & $installer $workspace -RebindTrustedVersion $version } 'without an existing owner'
+    $pins = @(& $installer $workspace)
+    Check ($pins.Count -eq 7)
+    $owner = [pscustomobject]@{Workspace=$workspace;Account=$identity.Name;Sid=$identity.User.Value;Stage='Installing'
+        PinnedFiles=$pins;HostIP='sample';Extra=@{Nested=@{Text="test-$([char]0x4E2D)"}}}
+    Assert-RemoteBinding $owner $workspace
+    $handles = [Collections.Generic.List[IO.Stream]]::new()
+    try {
+        Assert-RemoteBinding $owner $workspace -Handles $handles
+        Check ($handles.Count -eq 7)
+        Reject { Write-Utf8 $pins[0].Path 'changed' } 'WriteAllText'
+    } finally { foreach ($handle in $handles) { $handle.Dispose() } }
+    foreach ($pin in $pins) {
+        $original = [IO.File]::ReadAllText($pin.Path)
+        Write-Utf8 $pin.Path 'changed'
+        Reject { Assert-RemoteBinding $owner $workspace } 'dependency changed'
+        [IO.File]::Move($pin.Path, ($pin.Path + '.away'))
+        Reject { Assert-RemoteBinding $owner $workspace } 'GetAttributes'
+        if ($pin.Path -eq (Join-Path $workspace 'outputs\Launch.ps1')) {
+            $owner.PinnedFiles = @(& $installer $workspace)
+            Check ($owner.PinnedFiles.Count -eq 6)
+            Assert-RemoteBinding $owner $workspace -Provision
+            Reject { Assert-RemoteBinding $owner $workspace } 'Incomplete'
+            Write-Utf8 $pin.Path $original
+            Reject { Assert-RemoteBinding $owner $workspace -Provision } 'list changed'
+            $owner.PinnedFiles = $pins
+        } else {
+            Reject { & $installer $workspace } 'GetAttributes'
+            Write-Utf8 $pin.Path $original
+        }
+    }
+    $null = [IO.Directory]::CreateDirectory($state)
+    $devices = Join-Path $state 'clients.json'
+    Write-Utf8 $devices 'sample devices'
+    Reject { & $installer $workspace } 'without owner'
+    function Save-Sample { Write-Utf8 $script:OwnerFile ($owner | ConvertTo-Json -Depth 10) }
+    Save-Sample
+    Check ((& $installer $workspace) -eq 'resume')
+    $owner.Stage = 'Installed'
+    Save-Sample
+    Check ((& $installer $workspace) -match 'No installation changes')
+    $owner.PinnedFiles = $pins[0..2]
+    Save-Sample
+    $original = [IO.File]::ReadAllText($script:OwnerFile)
+    Reject { & $installer $workspace } 'Incomplete'
+    # Stop at the gate. No tasks, readiness probes, logs or launcher are run.
+    foreach ($entry in 'Initialize-Workspace.ps1','Prepare-Bridge.ps1') {
+        $body = [IO.File]::ReadAllText((Join-Path $source $entry))
+        $gate = [regex]::Match($body,'(?m)^[ \t]*Assert-RemoteBinding \$owner \$owner.Workspace.*$')
+        Check $gate.Success
+        Check ($body.Substring(0,$gate.Index) -notmatch 'Test-WorkspaceReady|ScheduledTask|& \$launcher')
+        Reject { & ([scriptblock]::Create($gate.Value)) } 'Incomplete'
+    }
+    Reject { Assert-RemoteBinding $owner '..\other' } 'absolute local'
+    Reject { & $installer $workspace -RebindTrustedVersion 'yes' } 'RebindTrustedVersion'
+
+    Reject { & $installer $reference -RebindTrustedVersion $version } 'Different bound'
+    $adminAllowed = $false
+    Reject { & $installer $workspace -RebindTrustedVersion $version } 'admin denied'
+    $adminAllowed = $true
+    Write-Utf8 $pins[4].Path 'changed'
+    Reject { & $installer $workspace -RebindTrustedVersion $version } 'does not match'
+    Check ([IO.File]::ReadAllText($script:OwnerFile) -ceq $original)
+    $owner.PinnedFiles[1] = [pscustomobject]@{Path=(Join-Path $base 'outside');Sha256=$pins[1].Sha256}
+    Save-Sample
+    Reject { & $installer $workspace -RebindTrustedVersion $version } 'Invalid remote dependency'
+    $owner.PinnedFiles[1] = $pins[0]
+    Save-Sample
+    Reject { & $installer $workspace -RebindTrustedVersion $version } 'Invalid remote dependency'
+    $owner.PinnedFiles = $pins[0..2]
+    $owner.Sid = 'wrong'
+    Save-Sample
+    Reject { & $installer $workspace -RebindTrustedVersion $version } 'Windows account'
+    Write-Utf8 $script:OwnerFile $original
+    Write-Utf8 $pins[4].Path ('sample ' + $expected[4])
+    & $installer $workspace -RebindTrustedVersion $version
+    $restored = Read-Owner
+    Assert-RemoteBinding $restored $workspace
+    Check ($restored.Stage -eq 'Installed' -and $restored.HostIP -eq 'sample' -and $restored.Extra.Nested.Text -ceq $owner.Extra.Nested.Text)
+    Check ([IO.File]::ReadAllText($devices) -ceq 'sample devices')
+    $backup = Get-ChildItem -LiteralPath $state -Filter '*.bak'
+    Check ([IO.File]::ReadAllText($backup.FullName) -ceq $original)
+    Write-Utf8 $pins[6].Path 'release 2'
+    Reject { & $installer $workspace } 'dependency changed'
+    Reject { & $installer $workspace -RebindTrustedVersion $version } 'does not match'
+    Write-Utf8 (Join-Path $reference $expected[6]) 'release 2'
+    & $installer $workspace -RebindTrustedVersion (Get-RemoteVersionHash $reference)
+    Assert-RemoteBinding (Read-Owner) $workspace
+    'Remote trust fixtures passed.'
+} finally {
+    if ((Split-Path -Leaf $base) -match '^remote-pins-[a-f0-9]{32}$' -and
+        (Split-Path -Parent $base) -eq [IO.Path]::GetTempPath().TrimEnd('\')) {
+        Remove-Item -LiteralPath $base -Recurse -Force
+    }
+}
