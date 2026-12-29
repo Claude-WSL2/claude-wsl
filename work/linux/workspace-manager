@@ -157,11 +157,17 @@ case "$action" in
             printf '这个应用还没有安装（%s）。请在 Claude-WSL 界面点“重新安装应用”，或运行 .\\Claude-WSL install-apps。\n' "$needed" >&2
             exit 1
         fi
-        case "$action $* " in
-            shell\ *|offline\ *|run\ /usr/local/libexec/claude-clipboard-terminal\ *\ /bin/bash\ *) check_disk warn ;;
-            # Claude Desktop comes with "env" in front when Windows shows its file dialogs.
-            browser\ *|run\ /usr/local/libexec/claude-clipboard-terminal\ *|run\ /usr/bin/env\ *\ /usr/local/bin/claude-desktop\ *|\
-            run\ /usr/local/bin/claude-*|run\ /usr/local/bin/codex-desktop-isolated\ *) check_disk stop ;;
+        # Xfce and Claude Desktop come from Windows with "env" and settings in front.
+        words=("$@")
+        if [[ "$1" == /usr/bin/env ]]; then
+            words=("${words[@]:1}")
+            while [[ "${words[0]-}" == [A-Z]*=* ]]; do words=("${words[@]:1}"); done
+        fi
+        case "$action:${words[0]-}" in
+            shell:*|offline:*) check_disk warn ;;
+            run:/usr/local/libexec/claude-clipboard-terminal)
+                if [[ "${words[2]-}" == /bin/bash ]]; then check_disk warn; else check_disk stop; fi ;;
+            browser:*|run:/usr/local/bin/claude-*|run:/usr/local/bin/codex-desktop-isolated) check_disk stop ;;
         esac
         exec ip netns exec "$namespace" unshare --mount --fork \
             /bin/bash -c '
