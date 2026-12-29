@@ -1,6 +1,7 @@
 # Downloads of setup through a proxy, with a poor line, and without a proxy. Needs Node.js, no WSL.
 # Windows PowerShell 5.1, or PowerShell 7 on Linux with the stand-ins below.
 param([string]$Mihomo,             # Also test the short-lived download proxy
+    [switch]$ImageOnly,
     [switch]$ChangeSystemProxy)    # On a DISPOSABLE Windows: check the real proxy setting
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -60,6 +61,83 @@ try {
 
     $systemProxy = ''
     function Get-SystemProxy { $systemProxy }
+    # Image requests exercise the real curl flags against two loopback listeners.
+    # Only translate the production endpoints and TLS for this local HTTP fixture.
+    & {
+        $script:downloadProcess = $server
+        $script:downloadProxy = 'http://127.0.0.1:17898'
+        $expected = '192.0.2.5'
+        $env:NO_PROXY = '*'
+        $image = Join-Path $scratch 'ubuntu.wsl'
+        $scenario = 'ok'
+        function Invoke-ImageCurl {
+            $a = @($args)
+            if ($a[0] -ne '-q' -or $a[1] -ne '--proxy' -or $a[2] -ne $script:downloadProxy -or
+                $a[5] -ne '--proto' -or $a[6] -ne '=https') { throw 'Unexpected curl route' }
+            $a[2] = "http://127.0.0.1:$proxyPort"
+            $a[6] = '=http'
+            $path = switch ($a[-1]) {
+                'https://api.ipify.org' { 'probe-ok' }
+                'https://ipv4.icanhazip.com' { "probe-$scenario" }
+                default { ([uri]$a[-1]).AbsolutePath.TrimStart('/') }
+            }
+            if ($scenario -eq 'change') {
+                if ($path -eq 'probe-change') { $path = if (Test-Path "$image.part") { 'probe-wrong' } else { 'probe-ok' } }
+            }
+            $a[-1] = "$direct/$path"
+            if ($scenario -eq 'timeout') { $a[$a.IndexOf('--max-time') + 1] = '1' }
+            & (Join-Path $env:SystemRoot 'System32/curl.exe') @a
+        }
+        function Expect-Stop($Action, $Label) {
+            $stopped = $false
+            try { & $Action } catch { Write-Host $_; $stopped = $true }
+            Confirm-That ($stopped -and !(Test-Path $image)) $Label
+        }
+        function Check-Route($Pattern) {
+            $requests = Read-Log
+            Confirm-That ($requests -match $Pattern -and $requests -notmatch '(?m)^DIRECT |/escaped') "only proxy requests: $Pattern"
+        }
+        try {
+            $null = Read-Log
+            $script:downloadProxy = ''
+            Expect-Stop { Get-ImageManifest "$direct/text" $expected } 'no image proxy'
+            $script:downloadProxy = 'http://127.0.0.1:17898'
+            Expect-Stop { Get-ImageManifest "$direct/text" '' } 'no expected IP'
+            Confirm-That (!(Read-Log)) 'no requests without prerequisites'
+            foreach ($scenario in 'wrong','timeout','redirect') {
+                Expect-Stop { Get-ImageManifest "$direct/text" $expected } "probe $scenario"
+                $requests = Read-Log
+                Confirm-That ($requests -match "proxy .*/probe-$scenario" -and $requests -notmatch '/text|(?m)^DIRECT |/escaped') 'no mirror request or direct access'
+            }
+            $scenario = 'ok'
+            Confirm-That ((Get-ImageManifest "$direct/text" $expected) -match '^text') 'verified manifest'
+            Check-Route 'site GET /text'
+            Expect-Stop { Save-ImageDownload "$direct/redirect" $image $sha256 $expected } 'no redirect'
+            Check-Route 'site GET /redirect'
+            Expect-Stop { Save-ImageDownload "$direct/file" $image ('0' * 64) $expected } 'bad digest'
+            Confirm-That (!(Test-Path "$image.part")) 'discard bad image'
+            Check-Route 'site GET /file'
+            $scenario = 'change'
+            Expect-Stop { Save-ImageDownload "$direct/file" $image $sha256 $expected } 'changed exit after transfer'
+            Check-Route 'site GET /probe-wrong'
+            Confirm-That ((Get-FileHash "$image.part").Hash -eq $sha256) 'even correct bytes cannot override exit failure'
+            Remove-Item "$image.part"
+            $scenario = 'ok'
+            foreach ($attempt in 1,2) {
+                Expect-Stop { Save-ImageDownload "$direct/image-cut" $image $sha256 $expected } 'interrupted image'
+                Confirm-That ((Get-Item "$image.part").Length -eq (300000 * $attempt)) 'keep image partial'
+                Check-Route 'site GET /image-cut'
+            }
+            Save-ImageDownload "$direct/image-cut" $image $sha256 $expected
+            Check-Route 'site GET /image-cut 600000'
+            Confirm-That ((Get-FileHash $image).Hash -eq $sha256) 'resumed image matches'
+        } finally {
+            $script:downloadProcess = $null
+            $script:downloadProxy = ''
+            $env:NO_PROXY = $null
+        }
+    }
+    if ($ImageOnly) { return }
     Save-Download "$direct/file" $target $sha256
     Confirm-That ((Get-FileHash -LiteralPath $target).Hash -eq $sha256 -and (Read-Log) -notmatch 'proxy') 'without a proxy the download is direct'
 
