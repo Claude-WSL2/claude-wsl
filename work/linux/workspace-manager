@@ -167,8 +167,16 @@ case "$action" in
                 pointer=()
                 # Native-Dialogs.cs prefixes the desktop command with env.
                 pointer_target=$1
-                if [[ $1 == /usr/bin/env && ${2-} == CLAUDE_NATIVE_DIALOGS=1 && ${3-} == /usr/local/bin/claude-desktop ]]; then
-                    pointer_target=$3
+                if [[ $1 == /usr/bin/env && ${2-} == CLAUDE_NATIVE_DIALOGS=1 ]]; then
+                    # Skip only the optional flags emitted by Native-Dialogs.cs.
+                    for arg in "${@:3}"; do
+                        if [[ $arg == CLAUDE_DESKTOP_ALERTS=auto || $arg == CLAUDE_DESKTOP_ALERTS=standard ||
+                              $arg == CLAUDE_DESKTOP_XIM=1 ]]; then
+                            continue
+                        fi
+                        if [[ $arg == /usr/local/bin/claude-desktop ]]; then pointer_target=$arg; fi
+                        break
+                    done
                 fi
                 case "$pointer_target" in
                     /usr/local/bin/claude-browser|/usr/local/bin/claude-files|/usr/local/bin/claude-desktop|/usr/local/bin/codex-desktop-isolated|/usr/local/bin/claude-open-file)
