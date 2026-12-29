@@ -118,6 +118,9 @@ jobs:
       - name: Xfce window recovery and archive updates
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-XfceUpdate.ps1
+      - name: Offline upgrades from five historical releases
+        shell: cmd
+        run: python -Bu work/tests/test-update-history.py
       - name: Xfce launcher decisions and messages
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-XfceLaunch.ps1
