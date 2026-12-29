@@ -128,17 +128,19 @@ if not reuse and RECORD.exists():
     except (OSError, ValueError, KeyError, json.JSONDecodeError):
         pass
 
+sys.path.insert(0, '/usr/local/libexec')
+from claude_launch import PROXY, chromium_args, x11
+
 env = os.environ.copy()
+x11(env)
 for key in ('DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR', 'XDG_CONFIG_HOME',
             'DBUS_SESSION_BUS_ADDRESS', 'CLAUDE_TRIAL_DISPLAY', 'CLAUDE_TRIAL_RUNTIME'):
     if key in desktop_env:
         env[key] = desktop_env[key]
-env.update(GDK_BACKEND='x11', XDG_CURRENT_DESKTOP='XFCE', XDG_SESSION_TYPE='x11',
-           ELECTRON_OZONE_PLATFORM_HINT='x11', DONT_PROMPT_WSL_INSTALL='1',
-           HTTP_PROXY='http://127.0.0.1:3128', HTTPS_PROXY='http://127.0.0.1:3128',
-           http_proxy='http://127.0.0.1:3128', https_proxy='http://127.0.0.1:3128',
+env.update(XDG_CURRENT_DESKTOP='XFCE', XDG_SESSION_TYPE='x11', DONT_PROMPT_WSL_INSTALL='1',
+           HTTP_PROXY=PROXY, HTTPS_PROXY=PROXY, http_proxy=PROXY, https_proxy=PROXY,
            NO_PROXY='localhost,127.0.0.1', no_proxy='localhost,127.0.0.1')
-for key in ('WAYLAND_DISPLAY', 'VSCODE_IPC_HOOK_CLI', 'ELECTRON_RUN_AS_NODE', 'SESSION_MANAGER'):
+for key in ('VSCODE_IPC_HOOK_CLI', 'ELECTRON_RUN_AS_NODE', 'SESSION_MANAGER'):
     env.pop(key, None)
 if not reuse:
     record = {'pid': os.getpid(), 'start_time': start_time(os.getpid()), 'desktop_pid': session_pid,
@@ -149,5 +151,4 @@ if not reuse:
     temporary.replace(RECORD)
 os.execve(BINARY, [BINARY,
           '--user-data-dir=' + str(PROFILE), '--password-store=gnome-libsecret',
-          '--ozone-platform=x11', '--proxy-server=http://127.0.0.1:3128',
-          '--proxy-bypass-list=localhost;127.0.0.1;[::1]'] + arguments, env)
+          *chromium_args(), *arguments], env)

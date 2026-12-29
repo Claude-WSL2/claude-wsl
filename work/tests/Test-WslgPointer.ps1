@@ -28,4 +28,23 @@ try {
     $env:XCURSOR_SIZE = '37'
     if ((Get-LaunchPointerSize) -ne 37) { throw 'Ignored manual size' }
 } finally { $env:XCURSOR_SIZE = $saved }
-Write-Output 'WSLg pointer checks passed.'
+. (Join-Path $PSScriptRoot '../../outputs/Launch.ps1')
+$desktop = '/usr/local/bin/claude-desktop'
+$base = '-d Claude-WSL -u root'
+$run = '--exec /usr/local/sbin/claude-workspace run 192.0.2.1'
+if (((Get-WorkspaceArguments run '192.0.2.1' @($desktop) -NativeDialogs) -join ' ') -cne
+    "$base --cd / $run /usr/bin/env CLAUDE_NATIVE_DIALOGS=1 $desktop") { throw 'Legacy native dialog command changed' }
+if ((Get-WorkspaceArguments shell '192.0.2.1' $null).Count -ne 8) { throw 'Empty shell argument' }
+$plain = Get-WorkspaceArguments run '192.0.2.1' @($desktop, '/tmp/a b', 'claude://link')
+if ($plain.Count -ne 11 -or $plain[-2] -ne '/tmp/a b' -or ($plain -join ' ') -cne
+    "$base $run $desktop /tmp/a b claude://link") { throw 'Lost argument boundary' }
+$refused = $false
+try { Get-WorkspaceArguments run '192.0.2.1' @('/bin/bash') -NativeDialogs } catch { $refused = $true }
+if (!$refused) { throw 'Native bridge accepted an unrelated command' }
+$plan = Get-LaunchPlan Run @($desktop) 'pointerSize=39,filePaste=off,dragDrop=on,nativeDialogs=on'
+if (!$plan.nativeDialogs -or $plan.filePaste -or $plan.dragDrop -or $plan.pointerSize -ne 39) { throw 'Launch options' }
+$linked = Get-LaunchPlan Run @($desktop,'claude://test') 'filePaste=on,dragDrop=on,nativeDialogs=on'
+if ($linked.Standalone -or $linked.NativeDialogs -or !$linked.DragDrop) { throw 'Link launch changed' }
+$plain = Get-LaunchPlan Run @('/bin/bash') ''
+if ($plain.FilePaste -or $plain.PointerSize -or $plain.NativeDialogs) { throw 'GUI options leaked' }
+Write-Output 'WSLg pointer and launch checks passed.'

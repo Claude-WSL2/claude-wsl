@@ -25,6 +25,7 @@ outputs/Download-Proxy.cjs
 outputs/Download.ps1
 outputs/Forward-Port.cjs
 outputs/Import-to-WSL.ps1
+outputs/Launch.ps1
 outputs/Manage-Projects.ps1
 outputs/Native-Process.ps1
 outputs/Prepare-Isolated-SSH.ps1
@@ -53,6 +54,7 @@ panel/icons/files.ico
 panel/icons/shell.ico
 panel/icons/trial.ico
 panel/index.html
+panel/launch.cjs
 panel/logo.ico
 panel/logo.svg
 panel/server.cjs
@@ -117,6 +119,7 @@ work/linux/claude-trial-desktop
 work/linux/claude-trial-geometry-sync
 work/linux/claude-trial-session
 work/linux/claude-trial-shell
+work/linux/claude_launch.py
 work/linux/claude_trial_launch.py
 work/linux/close-workspace-browser.sh
 work/linux/codex-desktop-isolated
@@ -180,6 +183,7 @@ work/linux/verify-desktop-isolation.py
 work/linux/verify-network.py
 work/linux/verify-openai-package.py
 work/linux/workspace-filemanager.service
+work/linux/workspace-launch
 work/linux/workspace-login
 work/linux/workspace-manager
 work/linux/wsl.conf

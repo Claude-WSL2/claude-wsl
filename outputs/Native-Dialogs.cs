@@ -183,6 +183,7 @@ namespace ClaudeFilePaste
 
         public static int Run(string gateway, Action notify, Action<string> progress)
         {
+            // Legacy direct callers without the PowerShell launcher.
             string command = " /usr/bin/env CLAUDE_NATIVE_DIALOGS=1";
             if (notify != null)
                 command += Environment.GetEnvironmentVariable("CLAUDE_NO_DESKTOP_ATTENTION") == "1"
@@ -190,11 +191,21 @@ namespace ClaudeFilePaste
             if (Environment.GetEnvironmentVariable("CLAUDE_DESKTOP_XIM") == "1")
                 command += " CLAUDE_DESKTOP_XIM=1";
             command += " /usr/local/bin/claude-desktop";
+            return RunPrepared("-d Claude-WSL -u root --cd / --exec /usr/local/sbin/claude-workspace run " +
+                    System.Net.IPAddress.Parse(gateway) + command, notify, progress);
+        }
+
+        public static int RunPrepared(string arguments)
+        {
+            return RunPrepared(arguments, null, null);
+        }
+
+        public static int RunPrepared(string arguments, Action notify, Action<string> progress)
+        {
             Application.EnableVisualStyles();
             var start = new ProcessStartInfo {
                 FileName = Path.Combine(Environment.SystemDirectory, "wsl.exe"),
-                Arguments = "-d Claude-WSL -u root --cd / --exec /usr/local/sbin/claude-workspace run " +
-                    System.Net.IPAddress.Parse(gateway) + command,
+                Arguments = arguments,
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true,
                 RedirectStandardOutput = true, StandardOutputEncoding = new UTF8Encoding(false)
             };

@@ -17,7 +17,6 @@ function Initialize-FileHost([switch]$DesktopDrop, [switch]$NativeDialogs, [swit
 function Start-FilePasteHost {
     param([string]$Gateway, [ValidateSet('trial','remote','terminal','gui')][string]$Kind,
           [string]$Token = 'none', [switch]$DesktopDrop)
-    if ($env:CLAUDE_NO_FILE_PASTE -eq '1') { return }
     try {
         Initialize-FileHost -DesktopDrop:$DesktopDrop
         [ClaudeFilePaste.Host]::new($Gateway, $Kind.ToLowerInvariant(), $Token)

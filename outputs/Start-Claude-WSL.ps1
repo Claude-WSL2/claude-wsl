@@ -1,8 +1,11 @@
-﻿param(
+﻿[CmdletBinding(PositionalBinding=$false)]
+param(
+    [Parameter(Position=0)]
     [ValidateSet('Shell','Claude','Login','Browser','Init','Run','Stop','UpdateDesktop','InstallApps','Status','Offline')]
     [string]$Mode = 'Shell',
     [Parameter(ValueFromRemainingArguments = $true)]
-    [string[]]$Command
+    [string[]]$Command,
+    [string]$LaunchOptions
 )
 $ErrorActionPreference = 'Stop'
 if ($null -eq $Command) { $Command = @() } # @($null) would add an empty argument.
@@ -184,6 +187,7 @@ if ($taskWarmUp) {
     }
 }
 
+. (Join-Path $PSScriptRoot 'Launch.ps1')
 $taskAction = switch ($Mode) {
     'Init' { 'init' }
     'Shell' { 'shell' }
@@ -211,7 +215,8 @@ if ($Mode -eq 'Claude') {
     default { @() }
 }
 if ($Mode -eq 'Run' -and $Command.Count -eq 1 -and $Command[0] -eq '/usr/local/bin/claude-trial-desktop') {
-    & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Clipboard-Bridge.ps1') -Gateway $taskGateway
+    $options = if ($LaunchOptions) { @('-LaunchOptions', $LaunchOptions) } else { @() }
+    & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Clipboard-Bridge.ps1') -Gateway $taskGateway @options
     exit $LASTEXITCODE
 }
 $filePaste = $null
@@ -219,11 +224,8 @@ $nativeDialogs = $false
 $tray = $null
 $alerts = $false
 $terminal = '/usr/local/libexec/claude-clipboard-terminal'
-# Leave scripted invocations, CLI flags and tmux command separators alone.
-$interactive = ($Mode -in 'Claude','Shell') -and ![Console]::IsInputRedirected -and ![Console]::IsOutputRedirected -and
-    ($Command.Count -eq 0 -or ($Mode -eq 'Claude' -and $Command.Count -eq 1 -and $Command[0] -notmatch '^-|;'))
-$gui = $Mode -eq 'Browser' -or ($Mode -eq 'Run' -and $Command[0] -in '/usr/local/bin/claude-desktop','/usr/local/bin/claude-files','/usr/local/bin/claude-browser')
-if ($Mode -eq 'Run' -and $Command.Count -eq 1 -and $Command[0] -eq '/usr/local/bin/claude-desktop') {
+$plan = Get-LaunchPlan $Mode $Command $LaunchOptions
+if ($plan.Standalone) {
     # Reusing a window skips claude-workspace run, so check the same guard here too.
     & wsl.exe -d Claude-WSL -u root --exec /usr/local/sbin/claude-egress-guard ensure $taskGateway | Out-Null
     if ($LASTEXITCODE -ne 0) { throw '固定出口核验失败。请在控制面板查看网络状态。' }
@@ -231,8 +233,8 @@ if ($Mode -eq 'Run' -and $Command.Count -eq 1 -and $Command[0] -eq '/usr/local/b
     try {
         # Compile together even when one integration is disabled. This does not start any listeners.
         Initialize-FileHost -DesktopDrop -NativeDialogs -DesktopShell
-        if ($env:CLAUDE_NO_DESKTOP_WAKE -ne '1' -and ![ClaudeFilePaste.DesktopDrop]::BeginLaunch()) { exit 0 }
-        if ($env:CLAUDE_NO_NATIVE_DIALOGS -ne '1') {
+        if ($plan.RestoreWindow -and ![ClaudeFilePaste.DesktopDrop]::BeginLaunch()) { exit 0 }
+        if ($plan.NativeDialogs) {
             & wsl.exe -d Claude-WSL -u claude --exec /usr/bin/test -r /usr/local/libexec/claude-native-dialogs
             $nativeDialogs = $LASTEXITCODE -eq 0
         }
@@ -247,12 +249,12 @@ if ($Mode -eq 'Run' -and $Command.Count -eq 1 -and $Command[0] -eq '/usr/local/b
         Write-Warning 'Windows integration unavailable. Using the isolated Linux launcher.'
     }
 }
-if (($interactive -or $gui) -and $env:CLAUDE_NO_FILE_PASTE -ne '1') {
+if ($plan.FilePaste) {
     # Keep a new launcher compatible with an older guest until it is updated.
     & wsl.exe -d Claude-WSL -u claude --exec /usr/bin/test -x $terminal
     if ($LASTEXITCODE -eq 0) {
         . (Join-Path $PSScriptRoot 'Clipboard-Files.ps1')
-        if ($interactive) {
+        if ($plan.Interactive) {
             $fileSession = [Guid]::NewGuid().ToString('N')
             $filePaste = Start-FilePasteHost $taskGateway terminal $fileSession
             if ($filePaste) {
@@ -262,8 +264,7 @@ if (($interactive -or $gui) -and $env:CLAUDE_NO_FILE_PASTE -ne '1') {
             }
         } else {
             $drop = $false
-            if ($Mode -eq 'Run' -and $Command[0] -eq '/usr/local/bin/claude-desktop' -and
-                $env:CLAUDE_NO_DESKTOP_DROP -ne '1') {
+            if ($plan.DragDrop) {
                 & wsl.exe -d Claude-WSL -u claude --exec /usr/bin/test -r /usr/local/libexec/claude-desktop-drop
                 $drop = $LASTEXITCODE -eq 0
             }
@@ -274,20 +275,24 @@ if (($interactive -or $gui) -and $env:CLAUDE_NO_FILE_PASTE -ne '1') {
 $savedWslEnv = $env:WSLENV
 $savedPointer = $env:CLAUDE_WSLG_POINTER
 try {
-    if ($gui -or ($Mode -eq 'Run' -and $Command[0] -in '/usr/local/bin/codex-desktop-isolated','/usr/local/bin/claude-open-file')) {
+    if ($plan.PointerSize) {
         . (Join-Path $PSScriptRoot 'Wslg-Pointer.ps1')
-        $env:CLAUDE_WSLG_POINTER = Get-LaunchPointerSize
+        $env:CLAUDE_WSLG_POINTER = if ($plan.PointerSize -eq 'auto') { Get-LaunchPointerSize -Automatic } else { $plan.PointerSize }
         $env:WSLENV = (@($savedWslEnv, 'CLAUDE_WSLG_POINTER/u') | Where-Object { $_ }) -join ':'
     }
+    $workspaceArgs = Get-WorkspaceArguments $taskAction $taskGateway $taskLinuxCommand -NativeDialogs:$nativeDialogs `
+        -DesktopAlerts:($tray -and $alerts) -Xim:($env:CLAUDE_DESKTOP_XIM -eq '1')
     if ($nativeDialogs) {
+        . (Join-Path $PSScriptRoot 'Native-Process.ps1')
+        $line = ($workspaceArgs | ForEach-Object { ConvertTo-NativeArgument $_ }) -join ' '
         if ($tray -and $alerts) {
             $notify = [Delegate]::CreateDelegate([Action], $tray, 'Notify')
             $progress = [Delegate]::CreateDelegate([Action[string]], $tray, 'Progress')
-            exit ([ClaudeFilePaste.NativeDialogs]::Run($taskGateway, $notify, $progress))
+            exit ([ClaudeFilePaste.NativeDialogs]::RunPrepared($line, $notify, $progress))
         }
-        exit ([ClaudeFilePaste.NativeDialogs]::Run($taskGateway))
+        exit ([ClaudeFilePaste.NativeDialogs]::RunPrepared($line))
     }
-    & wsl.exe -d Claude-WSL -u root --exec /usr/local/sbin/claude-workspace $taskAction $taskGateway @taskLinuxCommand
+    & wsl.exe @workspaceArgs
     exit $LASTEXITCODE
 } finally {
     $env:WSLENV = $savedWslEnv

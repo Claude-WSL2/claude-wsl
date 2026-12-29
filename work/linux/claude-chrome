@@ -7,8 +7,4 @@ if [[ "$EUID" == 0 || ! -r /run/claude-workspace/netns-id ]] ||
 fi
 export GDK_BACKEND=x11
 unset WAYLAND_DISPLAY
-exec /usr/bin/google-chrome-stable \
-    --ozone-platform=x11 \
-    --user-data-dir="$HOME/.config/google-chrome-claude-workspace" \
-    --proxy-server=http://127.0.0.1:3128 \
-    '--proxy-bypass-list=localhost;127.0.0.1;[::1]' "$@"
+exec /usr/bin/python3 -I /usr/local/libexec/claude_launch.py chrome "$@"

@@ -6,6 +6,8 @@ import re
 import subprocess
 import sys
 
+from claude_launch import CLAUDE, desktop_command, x11
+
 HOME = Path.home()
 PROC = Path('/proc')
 STATE = Path('/run/claude-workspace')
@@ -13,7 +15,6 @@ RUNTIME = STATE / 'input-method/trial-desktop'
 CONFIG = HOME / '.config/claude-trial-desktop'
 PROFILE = HOME / '.mozilla/claude-workspace'
 FIREFOX = '/opt/firefox/firefox'
-CLAUDE = '/usr/lib/claude-desktop/claude-desktop'
 BROWSER = '/usr/local/bin/claude-browser'
 DESKTOP = '/usr/local/bin/claude-desktop'
 FILES = '/usr/local/bin/claude-files'
@@ -33,10 +34,10 @@ def prepare():
             or bus == 'unix:path=/run/claude-workspace/input-method/bus'):
         raise SystemExit('The original Xfce session is unavailable.')
     env.update(DISPLAY=display, XDG_RUNTIME_DIR=str(RUNTIME), DBUS_SESSION_BUS_ADDRESS=bus,
-               GDK_BACKEND='x11', QT_QPA_PLATFORM='xcb', GTK_IM_MODULE='fcitx',
+               QT_QPA_PLATFORM='xcb', GTK_IM_MODULE='fcitx',
                QT_IM_MODULE='fcitx', XMODIFIERS='@im=fcitx', MOZ_ENABLE_WAYLAND='0',
-               ELECTRON_OZONE_PLATFORM_HINT='x11', XDG_CURRENT_DESKTOP='XFCE')
-    env.pop('WAYLAND_DISPLAY', None)
+               XDG_CURRENT_DESKTOP='XFCE')
+    x11(env)
     env.pop('SESSION_MANAGER', None)
 
 
@@ -101,10 +102,7 @@ def command(app, args):
     if app == BROWSER:
         return [FIREFOX, '--profile', str(PROFILE), *args]
     if app == DESKTOP:
-        if any(not value.startswith(('claude://', 'file://', '/')) for value in args):
-            raise SystemExit('Only local files and Claude application links are accepted.')
-        return [CLAUDE, '--password-store=basic', '--ozone-platform=x11', '--proxy-server=http://127.0.0.1:3128',
-                '--proxy-bypass-list=localhost;127.0.0.1;[::1]', *args]
+        return desktop_command('claude', args)
     if app == FILES:
         if not args:
             (HOME / 'Downloads').mkdir(exist_ok=True)

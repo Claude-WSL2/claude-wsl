@@ -25,8 +25,23 @@ PrivateWindows = runpy.run_path(str(Path(__file__).with_name('background-desktop
 def exercise(folder, seat):
     out = folder / 'outputs'
     out.mkdir()
-    for name in ('Start-App.ps1', 'Clipboard-Files.ps1', 'Clipboard-Files.cs', 'Native-Dialogs.cs', 'Preview-Shell.cs'):
+    (folder / 'panel').mkdir()
+    shutil.copyfile(ROOT / 'panel/launch.cjs', folder / 'panel/launch.cjs')
+    for name in ('Launch.ps1', 'Native-Process.ps1', 'Start-App.ps1', 'Clipboard-Files.ps1',
+                 'Clipboard-Files.cs', 'Native-Dialogs.cs', 'Preview-Shell.cs'):
         shutil.copyfile(ROOT / 'outputs' / name, out / name)
+    # Inspect the production bridge arguments before any real wsl.exe call.
+    native = out / 'Native-Dialogs.cs'
+    source = native.read_text(encoding='utf-8')
+    assert source.count('Process.Start(start)') == 1
+    native.write_text(source.replace('Process.Start(start)', 'Capture(start)').replace(
+        'public static int RunPrepared', """
+        static Process Capture(ProcessStartInfo start) {
+            File.WriteAllText(Environment.GetEnvironmentVariable("CW_CAPTURE"),
+                Environment.GetEnvironmentVariable("CLAUDE_WSLG_POINTER") + " " + start.Arguments);
+            throw new InvalidOperationException("Offline capture complete");
+        }
+        public static int RunPrepared""", 1), encoding='utf-8')
     # Only our Python process can stand in for the WSLg window owner on this desktop.
     drop = (ROOT / 'outputs/Desktop-Drop.cs').read_text(encoding='utf-8')
     drop = drop.replace('AppWindow(Shell.Owner(w),', 'AppWindow(Shell.Owner(w) == "python" ? "msrdc" : "",')
@@ -45,6 +60,8 @@ function Invoke-FakeGuest {
     if ($args -contains 'ensure') {
         [IO.File]::AppendAllText("$PSScriptRoot\events", 'G')
         $global:LASTEXITCODE = [int][IO.File]::Exists("$PSScriptRoot\deny")
+    } elseif ($args -contains '/usr/local/libexec/claude-native-dialogs') {
+        $global:LASTEXITCODE = [int]![IO.File]::Exists("$PSScriptRoot\native")
     } elseif ($args -contains '/usr/local/bin/claude-desktop' -and $args -contains 'run') {
         [IO.File]::WriteAllText("$PSScriptRoot\active", "$PID")
         [IO.File]::AppendAllText("$PSScriptRoot\events", 'R')
@@ -52,9 +69,11 @@ function Invoke-FakeGuest {
         $global:LASTEXITCODE = 0
     } else { throw 'Unexpected guest command' }
 }
-""" + original[original.index('$taskAction = switch'):]
+""" + original[original.index(". (Join-Path $PSScriptRoot 'Launch.ps1')"):]
     (out / 'Start-Claude-WSL.ps1').write_text(start.replace('& wsl.exe', '& Invoke-FakeGuest'), encoding='utf-8-sig')
-    env = dict(os.environ, CLAUDE_NO_NATIVE_DIALOGS='1', CLAUDE_NO_FILE_PASTE='1', CLAUDE_NO_DESKTOP_TRAY='1')
+    env = dict(os.environ, CLAUDE_NO_NATIVE_DIALOGS='1', CLAUDE_NO_FILE_PASTE='1',
+               CLAUDE_NO_DESKTOP_TRAY='1', CLAUDE_DESKTOP_XIM='0',
+               CLAUDE_NO_DESKTOP_WAKE='0', CW_CAPTURE=str(out / 'capture'))
     node = shutil.which('node.exe')
     panel = [node, '-e', "require(process.argv[1]).open(process.cwd(), 'desktop')", str(ROOT / 'panel/system.cjs')]
     ps = str(Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe')
@@ -111,8 +130,20 @@ function Invoke-FakeGuest {
     finally:
         (out / 'quit').touch()
     wait(lambda: jobs() == 0)
-    win32gui.DestroyWindow(hwnd)
     assert win32process.GetExitCodeProcess(active) == 0 and events.read_text() == 'GGRGG'
+    options = ['-LaunchOptions', 'nativeDialogs=on,restoreWindow=off,pointerSize=35']
+    old = seat.start(direct + options, env, folder, client=True)
+    wait(lambda: finished(old))
+    assert win32process.GetExitCodeProcess(old) == 0 and events.read_text().endswith('GR')
+    (out / 'native').touch()
+    current = seat.start(direct + options, env, folder, client=True)
+    wait(lambda: finished(current))
+    assert win32process.GetExitCodeProcess(current) != 0  # Capture terminates before Process.Start.
+    assert (out / 'capture').read_text() == (
+        '35 -d Claude-WSL -u root --cd / --exec /usr/local/sbin/claude-workspace run 127.0.0.1 '
+        '/usr/bin/env CLAUDE_NATIVE_DIALOGS=1 /usr/local/bin/claude-desktop')
+    win32gui.DestroyWindow(hwnd)
+    print('Private desktop: old guest fallback and native bridge command passed')
     print('Private desktop: guard rejection, hidden launch, double click, restore and exit passed')
 
 

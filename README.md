@@ -178,6 +178,28 @@ Claude Desktop 运行在独立的 WSL 2 发行版中。你指定固定出口，C
 
 Claude Desktop 使用 Electron 的 `--password-store=basic`，本机保存的登录凭据不再受系统密钥环保护。请妥善保管 Linux 用户目录和个人备份，避免在共享账户中使用。
 
+### 启动设置
+
+打开控制面板的“安装内容 → 启动设置”，可以调整 Windows 文件选择器、再次启动时恢复窗口、跨系统粘贴文件、拖放和独立窗口指针尺寸。默认沿用原有行为。关闭文件粘贴也会停用拖放，重新开启后会沿用之前的拖放选择。保存后请完全退出对应应用再启动。Xfce 的指针尺寸仍由桌面管理。
+
+设置保存在当前程序目录的 `runtime/launch.json`。没有文件时使用默认值，文件损坏时会提示并使用默认值。点“恢复默认”后还需要点“保存”。只更新 Windows 程序时，旧 Linux 环境仍按已安装的功能启动。更新 Linux 环境后才会使用新的公共启动脚本。
+
+临时选项优先于 Windows 环境变量，环境变量优先于面板保存值。可在 PowerShell 中这样临时关闭原生文件选择器并指定指针大小。
+
+```powershell
+.\outputs\Start-Claude-WSL.ps1 -Mode Run -Command /usr/local/bin/claude-desktop -LaunchOptions 'nativeDialogs=off,pointerSize=24'
+```
+
+| 临时选项 | Windows 环境变量 |
+| --- | --- |
+| `nativeDialogs` | `CLAUDE_NO_NATIVE_DIALOGS` |
+| `restoreWindow` | `CLAUDE_NO_DESKTOP_WAKE` |
+| `filePaste` | `CLAUDE_NO_FILE_PASTE` |
+| `dragDrop` | `CLAUDE_NO_DESKTOP_DROP` |
+| `pointerSize` | `XCURSOR_SIZE` |
+
+开关选项用 `on` 或 `off`，对应的 `CLAUDE_NO_*` 环境变量用 `0` 开启、`1` 关闭。指针尺寸为 1 到 9999 的整数，临时选项也可用 `auto`。运行 `node .\panel\launch.cjs` 可查看保存值、环境变量覆盖项和当前有效偏好，无需启动 WSL。输出只含上述设置，不含代理、密钥或个人路径。启动设置无法更改出口校验、代理和网络隔离规则。
+
 ### 独立窗口的鼠标指针
 
 更新 Windows 程序和 Linux 环境后，完全退出应用再打开。独立窗口按 Windows 指针大小和启动时鼠标所在屏幕的缩放比例选择指针尺寸，扣除 WSLg 已应用的缩放。无法确认 WSLg 比例时只采用基础尺寸。实际大小取决于 Linux 指针主题，窗口移到另一块屏幕后不会实时调整。
