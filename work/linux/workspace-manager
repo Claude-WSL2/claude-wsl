@@ -164,23 +164,11 @@ case "$action" in
                     fi
                 fi
                 cd /home/claude/projects
-                pointer=()
-                # Native-Dialogs.cs prefixes the desktop command with env.
-                pointer_target=$1
-                if [[ $1 == /usr/bin/env && ${2-} == CLAUDE_NATIVE_DIALOGS=1 && ${3-} == /usr/local/bin/claude-desktop ]]; then
-                    pointer_target=$3
-                fi
-                case "$pointer_target" in
-                    /usr/local/bin/claude-browser|/usr/local/bin/claude-files|/usr/local/bin/claude-desktop|/usr/local/bin/codex-desktop-isolated|/usr/local/bin/claude-open-file)
-                        size=${XCURSOR_SIZE:-${CLAUDE_WSLG_POINTER:-}}
-                        if [[ "$size" =~ ^[1-9][0-9]{0,3}$ ]]; then pointer=("XCURSOR_SIZE=$size"); fi
-                        ;;
-                esac
                 exec setpriv --reuid=claude --regid=claude --init-groups \
                     --no-new-privs --bounding-set=-all --inh-caps=-all --ambient-caps=-all \
                     env -i HOME=/home/claude USER=claude LOGNAME=claude SHELL=/bin/bash \
-                    TERM="${TERM:-xterm-256color}" WSL_DISTRO_NAME=Claude-WSL "${pointer[@]}" \
-                    /bin/bash -c "source /etc/claude-workspace/profile.sh; exec \"\$@\"" workspace "$@"
+                    TERM="${TERM:-xterm-256color}" WSL_DISTRO_NAME=Claude-WSL \
+                    /bin/bash /usr/local/libexec/workspace-launch "${XCURSOR_SIZE:-${CLAUDE_WSLG_POINTER:-}}" "$@"
             ' workspace "$@"
         ;;
     *) printf 'Unknown launcher action.\n' >&2; exit 1 ;;

@@ -1,21 +1,28 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")/../.."
-# Exercise the actual environment selection without starting a desktop or network.
-selection=$(sed -n '/^ *pointer=()/,/^ *esac$/p' work/linux/workspace-manager)
+# Run the actual post-drop entry with the final exec replaced by an observation.
+selection=$(sed '/^source /,$d' work/linux/workspace-launch)
 check() {
     local expected=$1
     shift
-    eval "$selection"
-    [[ ${pointer[*]} == "$expected" ]] || { echo "Wrong pointer for $*" >&2; exit 1; }
+    local actual
+    actual=$(env -i /bin/bash -c "$selection"'
+        printf "%s" "${XCURSOR_SIZE:-}"' test "${XCURSOR_SIZE:-${CLAUDE_WSLG_POINTER:-}}" "$@")
+    [[ $actual == "$expected" ]] || { echo "Wrong pointer for $*" >&2; exit 1; }
 }
 unset XCURSOR_SIZE
 CLAUDE_WSLG_POINTER=24
 desktop=/usr/local/bin/claude-desktop
-native=(/usr/bin/env CLAUDE_NATIVE_DIALOGS=1 "$desktop")
-check XCURSOR_SIZE=24 "$desktop"
-check XCURSOR_SIZE=24 "${native[@]}"
-check '' /usr/bin/env CLAUDE_NATIVE_DIALOGS=1 /bin/bash
+native=(/usr/bin/env CLAUDE_NATIVE_DIALOGS=1)
+check 24 "$desktop"
+check 24 "${native[@]}" "$desktop"
+check 24 "${native[@]}" CLAUDE_DESKTOP_XIM=1 CLAUDE_DESKTOP_ALERTS=auto "$desktop"
+check 24 /usr/bin/env CLAUDE_DESKTOP_ALERTS=standard CLAUDE_NATIVE_DIALOGS=1 "$desktop"
+check '' "${native[@]}" /bin/bash
 check '' /usr/bin/env OTHER=1 "$desktop"
-XCURSOR_SIZE=37 check XCURSOR_SIZE=37 "${native[@]}"
-CLAUDE_WSLG_POINTER=invalid check '' "${native[@]}"
+check '' "${native[@]}" OTHER=1 "$desktop"
+check '' /usr/local/bin/claude-trial-desktop
+check '' /bin/bash
+XCURSOR_SIZE=37 check 37 "${native[@]}" "$desktop"
+CLAUDE_WSLG_POINTER=invalid check '' "${native[@]}" "$desktop"

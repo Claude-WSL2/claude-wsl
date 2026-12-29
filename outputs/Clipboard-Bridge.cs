@@ -22,7 +22,7 @@ public static class ClaudeClipboardBridge
     static uint sequence;
     static bool ready;
     static StreamWriter log;
-    static readonly bool ShareFiles = Environment.GetEnvironmentVariable("CLAUDE_NO_FILE_PASTE") != "1";
+    static bool ShareFiles;
 
     static void Log(string text) { log.WriteLine(DateTime.Now.ToString("s") + " " + text); log.Flush(); }
     static string Hash(string kind, byte[] data)
@@ -177,12 +177,11 @@ public static class ClaudeClipboardBridge
         sequence = GetClipboardSequenceNumber();
         Log("Desktop -> Windows: " + kind);
     }
-    static Process Start(string gateway, string command)
+    static Process Start(string prefix, string command)
     {
         return Process.Start(new ProcessStartInfo {
             FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "wsl.exe"),
-            Arguments = "-d Claude-WSL -u root --exec /usr/local/sbin/claude-workspace run " + gateway +
-                " /usr/bin/env CLAUDE_CLIPBOARD_STDIO=1 " + command,
+            Arguments = prefix + " " + command,
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
@@ -284,7 +283,7 @@ public static class ClaudeClipboardBridge
         notice.Start();
     }
 
-    static void Attach(string gateway, Process desktop, string id)
+    static void Attach(string prefix, Process desktop, string id)
     {
         int[] delays = { 1000, 2500, 5000 };
         // After the session greeting only the supervisor writes to this pipe.
@@ -298,7 +297,7 @@ public static class ClaudeClipboardBridge
             ready = false;
             try
             {
-                using (var peer = Start(gateway, "/usr/local/libexec/claude-clipboard-bridge --attach " + id))
+                using (var peer = Start(prefix, "/usr/local/libexec/claude-clipboard-bridge --attach " + id))
                 {
                     peer.BeginErrorReadLine();
                     try { Pump(peer, desktop, false, reconnect); }
@@ -319,9 +318,10 @@ public static class ClaudeClipboardBridge
         }
     }
 
-    public static int Run(string gateway, string logPath) { return Run(gateway, logPath, "Trial", "1920x1080"); }
-    public static int Run(string gateway, string logPath, string backend, string resolution)
+    public static int Run(string prefix, string logPath) { return Run(prefix, logPath, "Trial", "1920x1080"); }
+    public static int Run(string prefix, string logPath, string backend, string resolution, bool shareFiles = true)
     {
+        ShareFiles = shareFiles;
         if (backend != "Trial" && backend != "Remote") throw new ArgumentException("Invalid desktop backend");
         if (resolution != "1920x1080" && resolution != "2560x1440") throw new ArgumentException("Invalid desktop resolution");
         Environment.SetEnvironmentVariable("WSL_UTF8", "1");
@@ -332,13 +332,13 @@ public static class ClaudeClipboardBridge
         string command = trial ? geometry + "CLAUDE_CLIPBOARD_MODE=attach-v1 /usr/local/bin/claude-trial-desktop"
             : "CLAUDE_LOCAL_GEOMETRY=" + resolution + " /usr/local/bin/claude-remote-session --local";
         using (log = new StreamWriter(logPath, true, Encoding.UTF8))
-        using (var peer = Start(gateway, command))
+        using (var peer = Start(prefix, command))
         {
             var errors = peer.StandardError.ReadToEndAsync();
             try
             {
                 var id = Pump(peer, null, trial, false);
-                if (id != null) Attach(gateway, peer, id);
+                if (id != null) Attach(prefix, peer, id);
             }
             catch (Exception error)
             {

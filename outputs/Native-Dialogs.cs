@@ -178,11 +178,17 @@ namespace ClaudeFilePaste
 
         public static int Run(string gateway)
         {
+            // Legacy direct callers without the PowerShell launcher.
+            return RunPrepared("-d Claude-WSL -u root --cd / --exec /usr/local/sbin/claude-workspace run " +
+                    System.Net.IPAddress.Parse(gateway) + " /usr/bin/env CLAUDE_NATIVE_DIALOGS=1 /usr/local/bin/claude-desktop");
+        }
+
+        public static int RunPrepared(string arguments)
+        {
             Application.EnableVisualStyles();
             var start = new ProcessStartInfo {
                 FileName = Path.Combine(Environment.SystemDirectory, "wsl.exe"),
-                Arguments = "-d Claude-WSL -u root --cd / --exec /usr/local/sbin/claude-workspace run " +
-                    System.Net.IPAddress.Parse(gateway) + " /usr/bin/env CLAUDE_NATIVE_DIALOGS=1 /usr/local/bin/claude-desktop",
+                Arguments = arguments,
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true,
                 RedirectStandardOutput = true, StandardOutputEncoding = new UTF8Encoding(false)
             };
