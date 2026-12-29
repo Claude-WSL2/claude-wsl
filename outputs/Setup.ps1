@@ -414,7 +414,7 @@ function Get-RemovalPlan([string]$Folder) {
             $_.Name -cmatch '^\d{4}-\d\d-\d\d-\d{6}-[a-z0-9]+(-[a-z0-9]+)*\.json$'
         } | ForEach-Object { 'panel/updates/' + $_.Name })
     }
-    $names += 'Start-Claude-WSL.cmd','runtime/components.json','runtime/guest-version','runtime/old-folders.json','runtime/panel-jobs.json','runtime/update-notes-read'
+    $names += 'Start-Claude-WSL.cmd','runtime/components.json','runtime/guest-version','runtime/launch.json','runtime/old-folders.json','runtime/panel-jobs.json','runtime/update-notes-read'
     $names += 'Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll' | ForEach-Object { "runtime/window/$_" }
     $window = Join-Path $Folder 'runtime\window'
     if (Test-Path -LiteralPath $window -PathType Container) {

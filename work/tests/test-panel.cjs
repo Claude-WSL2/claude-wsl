@@ -60,6 +60,59 @@ async function fixture(t, overrides = {}, prepare = () => {}) {
   return { dir, calls, jobs, request, json };
 }
 
+test('launch preferences are local, typed and never expose arbitrary environment values', async t => {
+  const f = await fixture(t);
+  const root = path.join(f.dir, '../..');
+  const launch = require('../../panel/launch.cjs');
+  const api = data => f.request('/api/launch', data);
+  const { defaults } = (await api()).json();
+  assert.deepEqual(launch.read(root, {}).effective, { version: 1, nativeDialogs: true, restoreWindow: true,
+    filePaste: true, dragDrop: true, pointerSize: 'auto' });
+  const saved = { ...defaults, nativeDialogs: false, pointerSize: 32 };
+  assert.deepEqual((await api(saved)).json().saved, saved);
+  for (const bad of [{ version: 2 }, { pointerSize: 0 }, { pointerSize: '24' }, { pointerSize: 1.5 },
+    { pointerSize: 10000 }, { filePaste: '0' }, { env: { HTTP_PROXY: 'secret' } }, { extraArgs: [] }]) {
+    assert.equal((await api({ ...saved, ...bad })).status, 400);
+  }
+  assert.deepEqual((await api()).json().saved, saved);
+  const env = { CLAUDE_NO_FILE_PASTE: '1', CLAUDE_NO_NATIVE_DIALOGS: '0', XCURSOR_SIZE: '37', TOKEN: 'secret' };
+  const state = launch.read(root, env);
+  assert.deepEqual(state.effective, { ...saved, nativeDialogs: true, filePaste: false, dragDrop: false, pointerSize: 37 });
+  assert.doesNotMatch(JSON.stringify(state), /secret|TOKEN/);
+  assert.deepEqual(launch.read(root, env, 'pointerSize=auto,filePaste=on,nativeDialogs=off').effective, { ...saved, pointerSize: 'auto' });
+  assert.throws(() => launch.read(root, env, 'HTTP_PROXY=off'));
+  fs.writeFileSync(path.join(root, 'runtime/launch.json'), '{"secret":');
+  const broken = (await api()).json();
+  assert.equal(broken.invalid, true);
+  assert.deepEqual(broken.saved, defaults);
+  assert.doesNotMatch(JSON.stringify(broken), /secret/);
+  assert.deepEqual(f.calls, []);
+});
+
+test('the launch dialog retains drag preferences while file paste is disabled and resets locally', async t => {
+  const f = await fixture(t);
+  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
+  const controls = {};
+  const $ = id => controls[id] ??= { showModal() {}, close() {}, reportValidity: () => true };
+  const api = async (_, data) => (await f.request('/api/launch', data)).json();
+  const script = html.slice(html.indexOf('const launchFlags ='), html.indexOf("$('linksCancel').onclick"));
+  require('node:vm').runInNewContext(script, { $, api, busy: false, say() {} });
+  await $('launchSettings').onclick();
+  assert.equal($('dragDrop').checked, true);
+  $('filePaste').checked = false;
+  $('filePaste').onchange();
+  assert.equal($('dragDrop').disabled, true);
+  await $('launchSave').onclick();
+  const { saved } = await api();
+  assert.equal(saved.filePaste, false);
+  assert.equal(saved.dragDrop, true);
+  $('launchReset').onclick();
+  assert.equal($('dragDrop').disabled, false);
+  assert.equal((await api()).saved.filePaste, false);
+  await $('launchSave').onclick();
+  assert.equal((await api()).saved.filePaste, true);
+});
+
 test('shortcut changes are limited to known apps and locations, never arbitrary launch commands', async t => {
   const writes = [];
   const f = await fixture(t, {

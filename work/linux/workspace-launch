@@ -1,0 +1,31 @@
+#!/bin/bash
+# After privilege drop and env -i. Inspect legacy flags without evaluating or
+# modifying argv. Only the validated size can reach the target environment.
+set -eu
+size=$1
+shift
+uses_wslg_pointer() {
+    if [[ $1 == /usr/bin/env ]]; then
+        shift
+        local native=0
+        while (( $# )); do
+            case "$1" in
+                CLAUDE_NATIVE_DIALOGS=1) native=1 ;;
+                CLAUDE_DESKTOP_ALERTS=auto|CLAUDE_DESKTOP_ALERTS=standard|CLAUDE_DESKTOP_XIM=1) ;;
+                *) break ;;
+            esac
+            shift
+        done
+        [[ $native == 1 && ${1-} == /usr/local/bin/claude-desktop ]]
+        return
+    fi
+    case "$1" in
+        /usr/local/bin/claude-browser|/usr/local/bin/claude-files|/usr/local/bin/claude-desktop|/usr/local/bin/codex-desktop-isolated|/usr/local/bin/claude-open-file) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+if [[ $size =~ ^[1-9][0-9]{0,3}$ ]] && uses_wslg_pointer "$@"; then
+    export XCURSOR_SIZE="$size"
+fi
+source /etc/claude-workspace/profile.sh
+exec "$@"

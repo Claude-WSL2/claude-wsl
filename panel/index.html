@@ -420,6 +420,7 @@ summary:hover{color:var(--accent)}
     <button type="button" class="main" id="install" hidden>开始安装</button>
     <button type="button" id="update" hidden>更新</button>
     <button type="button" id="apps" hidden>重新安装应用</button>
+    <button type="button" id="launchSettings">启动设置</button>
     <button type="button" id="shortcut">管理 Windows 快捷方式</button>
   </div>
 </section>
@@ -432,6 +433,23 @@ summary:hover{color:var(--accent)}
   <div class="task"><div><h3>卸载 Claude-WSL</h3><p class="dim">删除 Linux 环境、代理设置、防火墙规则和桌面、开始菜单中的快捷方式。</p></div><button type="button" id="uninstall" class="danger" hidden>卸载…</button></div>
 </section>
 </form>
+
+<dialog id="launchDialog" aria-labelledby="launchTitle">
+  <h2 id="launchTitle">启动设置</h2>
+  <p class="dim">下次启动时生效。要更改已打开的应用，请先完全退出再启动。</p>
+  <label class="check"><input type="checkbox" id="nativeDialogs"><span>使用 Windows 文件选择器<small>在 Claude Desktop 独立窗口中选择附件和保存下载。</small></span></label>
+  <label class="check"><input type="checkbox" id="restoreWindow"><span>再次启动时恢复已有的 Claude 窗口</span></label>
+  <label class="check"><input type="checkbox" id="filePaste"><span>允许跨系统粘贴文件<small>适用于独立窗口、交互终端和桌面。关闭后也会停用拖放。</small></span></label>
+  <label class="check"><input type="checkbox" id="dragDrop"><span>允许拖放到 Claude Desktop 独立窗口</span></label>
+  <label>独立窗口指针尺寸<input id="pointerSize" type="number" min="1" max="9999" step="1" placeholder="自动跟随 Windows"></label>
+  <p class="dim">留空使用自动尺寸。Xfce 桌面沿用自己的设置。</p>
+  <p class="dim" id="launchNote" role="status"></p>
+  <div class="actions end">
+    <button type="button" id="launchReset">恢复默认</button>
+    <button type="button" id="launchCancel">取消</button>
+    <button type="button" class="main" id="launchSave">保存</button>
+  </div>
+</dialog>
 
 <dialog id="links" aria-labelledby="linksTitle">
   <h2 id="linksTitle">Windows 快捷方式</h2>
@@ -1023,7 +1041,7 @@ function buttons(s = last) {
   $('apps').disabled = locked || !s.protected;
   $('updateApps').disabled = $('uninstall').disabled = $('adopt').disabled = $('dropFirst').disabled = $('drop').disabled = locked || !env;
   $('newsGo').disabled = $('check').disabled = locked;
-    $('shortcut').disabled = locked || !env;
+  $('launchSettings').disabled = $('shortcut').disabled = locked || !env;
   $('subLoad').disabled = $('verge').disabled = $('pick').disabled = $('subUpdate').disabled = locked;
   $('use').hidden = !usable;
   $('desktopHint').hidden = !usable || !env?.installed?.includes('gui');
@@ -1687,6 +1705,39 @@ function showShortcuts(state) {
   changed();
   $('links').showModal();
 }
+const launchFlags = ['nativeDialogs', 'restoreWindow', 'filePaste', 'dragDrop'];
+function fillLaunch(settings) {
+  for (const key of launchFlags) $(key).checked = settings[key];
+  $('pointerSize').value = settings.pointerSize === 'auto' ? '' : settings.pointerSize;
+  $('dragDrop').disabled = !$('filePaste').checked;
+}
+$('filePaste').onchange = () => { $('dragDrop').disabled = !$('filePaste').checked; };
+$('launchCancel').onclick = () => $('launchDialog').close();
+$('launchSettings').onclick = async () => {
+  if (busy) return;
+  try {
+    const state = await api('launch');
+    fillLaunch(state.saved);
+    $('launchReset').onclick = () => fillLaunch(state.defaults);
+    $('launchNote').textContent = [
+      state.invalid ? '原设置文件无效，当前显示默认值。保存后会替换该文件。' : '',
+      state.overrides.length ? '以下环境变量优先于保存的设置生效：' + state.overrides.join('、') : '',
+    ].filter(Boolean).join(' ');
+    $('launchDialog').showModal();
+  } catch (e) { say(e.message, 'bad'); }
+};
+$('launchSave').onclick = async () => {
+  if (!$('pointerSize').reportValidity()) return;
+  const input = { version: 1, pointerSize: $('pointerSize').value === '' ? 'auto' : $('pointerSize').valueAsNumber };
+  for (const key of launchFlags) input[key] = $(key).checked;
+  $('launchSave').disabled = true;
+  try {
+    await api('launch', input);
+    $('launchDialog').close();
+    say('启动设置已保存，下次启动时生效。', 'ok');
+  } catch (e) { $('launchNote').textContent = e.message; }
+  finally { $('launchSave').disabled = false; }
+};
 $('linksCancel').onclick = () => $('links').close();
 $('shortcut').onclick = async () => {
   if (busy) return;

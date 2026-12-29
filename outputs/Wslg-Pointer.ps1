@@ -28,8 +28,8 @@ function Get-WslgMonitorLayout {
     if ($LASTEXITCODE -eq 0) { $lines -match 'rdpMonitor\[' }
 }
 
-function Get-LaunchPointerSize {
-    if ($env:XCURSOR_SIZE -cmatch '^[1-9][0-9]{0,3}$') { return [int]$env:XCURSOR_SIZE }
+function Get-LaunchPointerSize([switch]$Automatic) {
+    if (!$Automatic -and $env:XCURSOR_SIZE -cmatch '^[1-9][0-9]{0,3}$') { return [int]$env:XCURSOR_SIZE }
     $baseSize = Get-ItemPropertyValue -LiteralPath 'HKCU:\Control Panel\Cursors' -Name CursorBaseSize -ErrorAction SilentlyContinue
     try {
         if (!('WslgPointer' -as [type])) {
