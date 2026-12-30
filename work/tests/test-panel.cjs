@@ -1273,3 +1273,5 @@ test('module changes affect the Linux version and Xfce hashes, unrelated files d
   fs.unlinkSync(file(source));
   assert.equal((await env()).guestOutdated, true);
 });
+
+require('./panel-assets.cjs');
