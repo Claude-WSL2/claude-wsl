@@ -1,0 +1,71 @@
+﻿# Windows PowerShell 5.1, offline. Load only preflight functions without running Setup.
+$ErrorActionPreference = 'Stop'
+$source = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../outputs/Setup.ps1')).Path
+$ast = [Management.Automation.Language.Parser]::ParseFile($source, [ref]$null, [ref]$null)
+$functions = 'Test-ProgramFolder','Assert-PlainPath','Assert-OldFolder','Get-RemovalPlan','Assert-OldFolderUnused'
+foreach ($fn in $ast.FindAll({ param($n)
+    $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $functions -contains $n.Name
+}, $false)) {
+    . ([scriptblock]::Create($fn.Extent.Text.Replace('$PSScriptRoot', '$outputs')))
+}
+function Stop-OldProxy { param($Folder) if ($Folder -ne $old) { throw 'Wrong folder' } }
+function Expect-Rejection([scriptblock]$Action, [string]$Pattern) {
+    try { & $Action | Out-Null } catch {
+        if ($_.Exception.Message -notmatch $Pattern) { throw }
+        return
+    }
+    throw "Expected refusal: $Pattern"
+}
+function Write-Fixture($Base, $Name, $Text) {
+    $file = Join-Path $Base $Name
+    $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file))
+    [IO.File]::WriteAllText($file, $Text)
+}
+$tmp = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path
+$work = Join-Path $tmp ('cw-removal-' + [guid]::NewGuid().ToString('N'))
+$root = Join-Path $work 'current'
+$outputs = Join-Path $root 'outputs'
+$old = Join-Path $work 'old copy'
+$entry = 'modules/apps/demo/linux/start'
+$note = 'panel/updates/2026-01-01-010203-module.json'
+$owned = @('Claude-WSL.cmd','outputs/Start-Claude-WSL.ps1','modules/launch/panel/view.js',
+    $entry,'modules/access/demo/linux/shell','shared/file-transfer/windows/Bridge.cs','outputs/program-files.list')
+$unknown = @('modules/apps/demo/linux/personal','shared/file-transfer/README.md','runtime/proxy/private.txt',
+    'panel/updates/2026-01-01-010203-mine.json','README.md','work/linux/retired-entry','modules/launch/tests/test.js')
+try {
+    foreach ($file in $owned + $unknown + @($note, 'runtime/proxy/exit.json')) { Write-Fixture $old $file 'mine' }
+    Write-Fixture $old 'outputs/program-files.list' ($unknown -join [char]10)
+    Write-Fixture $root 'outputs/program-files.list' (($owned + 'README.md') -join [char]10)
+    Write-Fixture $root 'README.md' 'official'
+    Write-Fixture $root $note '{}'
+    $plan = Get-RemovalPlan $old
+    $paths = @($plan.Files | ForEach-Object { $_.Path.Substring($old.Length + 1).Replace('\','/') })
+    if (Compare-Object ($owned + @($note, 'runtime/proxy/exit.json')) $paths) { throw 'Wrong removal plan' }
+    $private = @($plan.Files | Where-Object Private)
+    if ($private.Count -ne 1 -or $private[0].Path -ne (Join-Path $old 'runtime\proxy\exit.json')) { throw 'Wrong private files' }
+    $file = [IO.File]::Open((Join-Path $old $entry), 'Open', 'Read', 'None')
+    try { Expect-Rejection { Assert-OldFolderUnused $old $plan } '正在使用' } finally { $file.Dispose() }
+    Assert-OldFolderUnused $old $plan
+    Write-Fixture $old '.git' 'gitdir: elsewhere'
+    Expect-Rejection { Assert-OldFolder $old } 'Git'
+    $outside = Join-Path $work 'external'
+    Write-Fixture $outside 'helper.js' 'user data'
+    $link = Join-Path $old 'modules/demo'
+    $null = New-Item -ItemType Junction -Path $link -Target $outside
+    try {
+        Write-Fixture $root 'outputs/program-files.list' 'modules/demo/helper.js'
+        Expect-Rejection { Get-RemovalPlan $old } '链接|联接|长路径'
+    } finally { [IO.Directory]::Delete($link, $false) }
+    if ([IO.File]::ReadAllText((Join-Path $outside 'helper.js')) -ne 'user data') { throw 'Changed external data' }
+    foreach ($file in $unknown) {
+        if ([IO.File]::ReadAllText((Join-Path $old $file)) -ne 'mine') { throw "Changed $file" }
+    }
+    'Module cleanup preflight passed: managed set, foreign manifest, personal files, lock, Git, junction.'
+} finally {
+    if ((Test-Path -LiteralPath $work) -and (Split-Path -Parent (Resolve-Path -LiteralPath $work).Path).TrimEnd('\') -eq $tmp.TrimEnd('\') -and
+        (Split-Path -Leaf $work) -match '^cw-removal-[0-9a-f]{32}$' -and
+        !((Get-Item -LiteralPath $work).Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+        (!$link -or !(Test-Path -LiteralPath $link))) {
+        Remove-Item -LiteralPath $work -Recurse -Force
+    }
+}
