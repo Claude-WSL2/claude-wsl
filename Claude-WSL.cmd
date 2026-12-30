@@ -117,7 +117,7 @@ goto finish
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%~dp0outputs\Manage-Projects.ps1" -Action Clean
 goto finish
 :forward
-node.exe "%~dp0outputs\Forward-Port.cjs" %2
+node.exe "%~dp0outputs\Forward-Port.cjs" %2 %3
 goto finish
 :code
 rem Unquoted on purpose, so that quotes inside the arguments keep their meaning.

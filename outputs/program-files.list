@@ -3,6 +3,8 @@
 Claude-WSL.cmd
 LICENSE
 modules/diagnostics/windows/Diagnose.ps1
+modules/forward/linux/claude-port-bridge
+modules/forward/windows/Forward-Port.cjs
 modules/input-method/linux/claude-input-method-settings
 outputs/Assist.ps1
 outputs/bootstrap.json
@@ -106,7 +108,6 @@ work/linux/claude-input-method
 work/linux/claude-local-desktop.py
 work/linux/claude-local-viewer.desktop
 work/linux/claude-open-file
-work/linux/claude-port-bridge
 work/linux/claude-remote-control
 work/linux/claude-remote-session
 work/linux/claude-restore-icons
