@@ -45,7 +45,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 2  # Include the base of the PR merge commit for the announcement check.
+          fetch-depth: 0  # Announcement history may predate the merge commit parent.
       - run: python3 -m py_compile .github/ci-health.py .github/actions/test-assets/assets.py
       - run: python3 work/tests/test-ci.py
       - run: node --test work/tests/test-download-route.cjs
