@@ -2,7 +2,49 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 
+const { pageTest, openPage } = require('../../../work/tests/panel-page.cjs');
+
 module.exports = function register(fixture) {
+  pageTest('project controls send only their command and respect Explorer cancellation', async t => {
+    const { evaluate } = await openPage(t, await fixture(t));
+    const seen = await evaluate(async () => {
+      const calls = [];
+      responses['/api/open'] = options => { calls.push(JSON.parse(options.body)); return { ok: true }; };
+      for (const b of $('move').querySelectorAll('button')) await b.onclick();
+      responses['/api/explorer'] = options => {
+        const body = JSON.parse(options.body);
+        calls.push(body);
+        return body.allowStart ? { ok: true } : { stopped: true };
+      };
+      const projects = $('explorer').querySelector('[data-folder="projects"]');
+      window.confirm = () => false;
+      await projects.onclick();
+      window.confirm = () => true;
+      await projects.onclick();
+      return calls;
+    });
+    assert.deepEqual(seen, [
+      { name: 'import-project' }, { name: 'import-files' }, { name: 'import-folder' },
+      { name: 'paste' }, { name: 'export' },
+      { folder: 'projects' }, { folder: 'projects' }, { folder: 'projects', allowStart: true },
+    ]);
+  });
+
+  test('project commands reject unknown actions and report launch failure without retry', async t => {
+    const calls = [];
+    const f = await fixture(t, { open: async (_, name, hold, point) => {
+      calls.push([name, hold, point]);
+      throw new Error('private launch detail');
+    } });
+    for (const name of ['import-unknown', 'clean-imports', 'export & calc', ['paste']])
+      assert.equal((await f.request('/api/open', { name })).status, 400);
+    const result = await f.request('/api/open', { name: 'import-project', center: [1, 2] });
+    assert.equal(result.status, 400);
+    assert.match(result.json().error, /无法启动 Windows 启动器/);
+    assert.doesNotMatch(result.text, /private launch detail/);
+    assert.deepEqual(calls, [['import-project', true, null]]);
+  });
+
   test('Explorer receives only the four fixed WSL folders, as single arguments without a shell', async t => {
     const { openFolder } = require('../../../panel/system.cjs');
     const targets = [];
