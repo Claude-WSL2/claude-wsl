@@ -97,6 +97,49 @@ try {
     $bundle = [IO.File]::ReadAllText($single)
     Confirm-That ($bundle.Replace("`r",'').EndsWith($source.Replace("`r",'')) -and $bundle.Contains('-Near $env:CLAUDE_WSL_NEAR')) 'standalone launcher embeds the same script'
 
+    # Exercise the standalone project probe with a synthetic release.
+    $fixture = Join-Path $scratch 'fingerprints'
+    function Read-Prints {
+        (Invoke-Probe '指纹测试' 15 $readProject @{Root=$fixture}) -join "`n"
+    }
+    Save 'fingerprints/Claude-WSL.cmd' 'abc'
+    $before = Read-Prints
+    Confirm-That ($before -match 'Claude-WSL.cmd ba7816bf' -and $before -match 'outputs/Setup.ps1 缺少' -and $before -match '缺少程序清单') 'legacy core prints survive a missing manifest'
+    $list = 'fingerprints/outputs/program-files.list'
+    $files = @('modules/launch/windows/Launch.ps1','modules/apps/editor/linux/start','modules/access/demo/linux/run.py','shared/ui/view.cjs')
+    foreach ($path in $files) { Save "fingerprints/$path" "sample`n" }
+    Save $list ($files -join "`n")
+    $baseline = Read-Prints
+    Confirm-That ($baseline -match '模块指纹：[a-f0-9]{12}，清单 4 项，缺少 0 项') 'module, app, access and shared implementations are covered'
+    foreach ($path in $files) {
+        Save "fingerprints/$path" 'changed'
+        Confirm-That ((Read-Prints) -ne $baseline) "content matters for $path"
+        [IO.File]::WriteAllText((Join-Path $fixture $path), "sample`r`n", $utf8)
+    }
+    Save 'fingerprints/shared/ui/local.cjs' 'unlisted'
+    $bad = @('../secret.js','modules/a/../../runtime/proxy/private.js','modules/apps/a/tests/run.py','shared/a/README.md',
+        'modules/access/b/private/key.js','modules/a/.env.js','shared/a/NUL.ps1','shared/ui/dir./view.js','shared/a/x:stream.js',
+        'shared/ui/$(throw).js','shared/ui/*.js','shared/ui/\\host\file.js','shared/ui/run.test.js','shared/loose.js')
+    Save $list (($files[3..0] + $bad) -join "`n")
+    Confirm-That ((Read-Prints) -ceq $baseline) 'order, CRLF, unlisted data, private, development and unsafe names have no effect'
+    Save $list (($files + 'modules/apps/editor/linux/missing') -join "`n")
+    Confirm-That ((Read-Prints) -match '清单 5 项，缺少 1 项') 'missing implementation counted separately'
+    Save $list (($files + 'shared/ui/VIEW.cjs') -join "`n")
+    Confirm-That ((Read-Prints) -match '模块指纹：无法安全读取') 'duplicate paths rejected'
+    $link = Join-Path $fixture 'shared/ui/linked.js'
+    $null = New-Item -ItemType HardLink -Path $link -Target (Join-Path $fixture 'Claude-WSL.cmd')
+    Save $list 'shared/ui/linked.js'
+    Confirm-That ((Read-Prints) -match '模块指纹：无法安全读取') 'hard-linked files rejected'
+    $dirLink = Join-Path $fixture 'modules/linked'
+    $kind = if ($onWindows) { 'Junction' } else { 'SymbolicLink' }
+    $null = New-Item -ItemType $kind -Path $dirLink -Target (Join-Path $fixture 'shared/ui')
+    try {
+        Save $list 'modules/linked/view.cjs'
+        Confirm-That ((Read-Prints) -match '模块指纹：无法安全读取') 'linked parent rejected'
+    } finally { [IO.Directory]::Delete($dirLink) }
+    Save $list ('x' * (128KB + 1))
+    Confirm-That ((Read-Prints) -match '模块指纹：无法安全读取') 'manifest size bounded'
+
     $originalPrelude = $probePrelude
     $probePrelude += @'
 
@@ -131,6 +174,8 @@ function Get-NetTCPConnection {
 
     # 2. A project folder with private files and a log that repeats them
     foreach ($file in 'Claude-WSL.cmd', 'outputs/Setup.ps1') { Save "$inside/$file" ([IO.File]::ReadAllText((Join-Path $project $file))) }
+    Save "$inside/outputs/program-files.list" "shared/ui/opaque-name.cjs`nmodules/apps/demo/linux/missing"
+    Save "$inside/shared/ui/opaque-name.cjs" 'opaque-content'
     Save "$proxy/exit.json" (@{type='socks5'; server='81.2.69.144'; port=1080; username='exit-user-77'; password='Exit-Pa55 "word'} | ConvertTo-Json)
     Save "$proxy/subscription.json" '{"url":"https://sub.airport.example/api/v1/client/subscribe?token=tok_9f8e7d6c5b4a39281706","file":"subscription-0123456789abcdef.yaml","node":"香港专线 01","updatedAt":1766600000000}'
     Save "$proxy/subscription-0123456789abcdef.yaml" "proxies:`n  - {name: '香港专线 01', type: hysteria2, server: hk01.airport.example, port: 443, password: node-secret-91, obfs-password: obfs-secret-3}`n  - name: My Node X`n    type: vless`n    server: us02.airport.example`n    uuid: b7e1c1de-1111-4222-8333-0123456789ab`n"
@@ -171,6 +216,7 @@ time="2026-12-25T10:00:07Z" level=error msg="get https://sub.airport.example/api
         if ($file) {
             $second = [IO.File]::ReadAllText($file[0].FullName)
             Confirm-That $second.Contains('安装 Linux 环境：失败') 'it found the project folder by itself'
+            Confirm-That ($second -match '模块指纹：[a-f0-9]{12}，清单 2 项，缺少 1 项' -and $second -notmatch 'opaque-') 'standalone report includes only the module summary'
             $report += $second
         }
     } else {
@@ -246,6 +292,8 @@ dpkg_problems=0
 nft_table=yes
 xfce_missing=
 wslg=yes
+disk_readonly=yes
+disk_free_mb=950000
 x11_socket=no
 x11_source=yes
 x11_answer=silent
@@ -310,7 +358,7 @@ exec sleep 100`
             $script:lastReport = $report
         }
         Write-Output "`nstopped, and not started"
-        Test-Run 'stopped' @('Windows 功能“虚拟机平台”没有打开', '发行版已停止，未启动', '安装 Linux 环境：失败', 'WSL 2.6.1.0，内核 6.6.87.2-1', '超过 10 秒没有响应，已跳过', '安全软件：Windows Defender', '固定出口未核验', '用户名已填：是', '系统代理已打开，但有回环端口没有程序监听', '<自定义网卡名，7 个字符>', '专用代理端口 17897')
+        Test-Run 'stopped' @('清单 2 项，缺少 1 项', 'Windows 功能“虚拟机平台”没有打开', '发行版已停止，未启动', '安装 Linux 环境：失败', 'WSL 2.6.1.0，内核 6.6.87.2-1', '超过 10 秒没有响应，已跳过', '安全软件：Windows Defender', '固定出口未核验', '用户名已填：是', '系统代理已打开，但有回环端口没有程序监听', '<自定义网卡名，7 个字符>', '专用代理端口 17897')
         Confirm-That (([IO.File]::ReadAllText($calls)) -notmatch '-d Claude-WSL|terminate') 'a stopped distribution is left alone'
 
         $probePrelude = $probePrelude.Replace('Start-Sleep -Seconds 60', '')
@@ -318,11 +366,17 @@ exec sleep 100`
         Confirm-That ([IO.File]::ReadAllText($calls) -notmatch '-d Claude-WSL') 'legacy switch cannot start WSL'
         Save 'System32/running' ''
         Test-Run 'running' @('固定出口：socks5，服务器已填：是', '预期出口 IP：<公网IP-', '看到 <公网IP-', 'mihomo：v1.19.10 正常', '其中只有一个站点没响应：7 轮', 'WSL 的时间和 Windows 差得太多', '检测站点看到的 IP 和预期不同', '缺少防火墙规则',
-            '读取时发行版正在运行', '图形显示（WSLg）卡住了', '中途退出过 3 次', '处于较慢的 COPY MODE', 'weston terminated by signal 11', 'Xephyr exited unexpectedly',
+            '读取时发行版正在运行', '图形显示（WSLg）卡住了', 'Linux 的磁盘已变成只读', '磁盘已变成只读：是', '中途退出过 3 次', '处于较慢的 COPY MODE', 'weston terminated by signal 11', 'Xephyr exited unexpectedly',
             'trial-desktop-launch-20261226-1.log', '预期是 <公网IP-', '出口记录：断开，原因 核验没有通过（egress_check_failed）')
         Confirm-That (([IO.File]::ReadAllBytes((Join-Path $system32 'guest-script'))) -notcontains 13) 'the Linux script has Unix line endings'
         & bash -n (Join-Path $system32 'guest-script')
         Confirm-That ($LASTEXITCODE -eq 0) 'the Linux script parses'
+        $check = ($guestScript.Replace("`r", '') -split "`n" | Where-Object { $_ -match '^disk_readonly\(\)' }) -join "`n"
+        foreach ($mount in @('rw,relatime,errors=remount-ro', 'no'), @('ro,relatime,errors=remount-ro', 'yes'), @('rw,relatime,emergency_ro', 'yes')) {
+            Save 'System32/mounts' "rootfs / rootfs ro 0 0`n/dev/sdc / ext4 $($mount[0]) 0 0`n/dev/sdc /mnt/x ext4 ro 0 0`n"
+            $answer = & bash -c "$check`ndisk_readonly '$(Join-Path $system32 'mounts')' && echo yes || echo no"
+            Confirm-That ($answer -eq $mount[1]) "a disk mounted with $($mount[0]): read-only $($mount[1])"
+        }
 
         Remove-Item -LiteralPath $runningFlag
         Save 'System32/broken' ''

@@ -48,12 +48,15 @@ jobs:
           fetch-depth: 2  # Include the base of the PR merge commit for the announcement check.
       - run: python3 -m py_compile .github/ci-health.py .github/actions/test-assets/assets.py
       - run: python3 work/tests/test-ci.py
+      - run: python3 -B work/tests/test-guest-sources.py
       - run: node --test work/tests/test-panel.cjs
         env:
           PANEL_NOTES_BASE: ${{ github.base_ref == 'main' && github.event.pull_request.base.sha || '' }}
       - run: python3 work/tests/test-import.py
       - run: python3 work/tests/test-clipboard-files.py
       - run: bash work/tests/test-pointer-launch.sh
+      - run: bash modules/input-method/tests/settings.sh
+      - run: bash work/tests/test-disk-check.sh
       - run: python3 -B work/rebuild/guest/deploy.py check-sources
   integration:
     needs: select
@@ -103,6 +106,8 @@ jobs:
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v5
+      - name: Released Linux sources and Windows tar stream
+        run: python -B work/tests/test-guest-sources.py
       - name: Proxy lifecycle in Windows PowerShell 5.1
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-ProxyRestart.ps1
@@ -166,7 +171,9 @@ jobs:
     needs: select
     if: needs.select.outputs.wsl != '[]'
     runs-on: windows-2025
-    timeout-minutes: 60
+    # Cases take 4 to 8 minutes. Starting WSL 2 sometimes freezes the whole hosted runner
+    # (actions/runner-images#14938). Only a job limit ends that, and CI health retries once.
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:

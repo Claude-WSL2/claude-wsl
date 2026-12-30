@@ -40,7 +40,7 @@
   {"component": "gui", "source": "claude-desktop-isolated", "path": "/usr/local/bin/claude-desktop", "owner": "root", "group": "root", "mode": "755"},
   {"component": "gui", "source": "claude-input-method", "path": "/usr/local/bin/claude-input-method", "owner": "root", "group": "root", "mode": "755"},
   {"component": "gui", "source": "register-file-handlers", "path": "/usr/local/bin/claude-register-file-handlers", "owner": "root", "group": "root", "mode": "755"},
-  {"component": "gui", "source": "claude-input-method-settings", "path": "/usr/local/bin/claude-input-method-settings", "owner": "root", "group": "root", "mode": "755"},
+  {"component": "gui", "source": "modules/input-method/linux/claude-input-method-settings", "path": "/usr/local/bin/claude-input-method-settings", "owner": "root", "group": "root", "mode": "755"},
   {"component": "gui", "source": "xdg-open", "path": "/usr/local/bin/xdg-open", "owner": "root", "group": "root", "mode": "755"},
   {"component": "gui", "source": "claude-browser", "path": "/usr/local/bin/claude-browser", "owner": "root", "group": "root", "mode": "755"},
   {"component": "gui", "source": "claude-files", "path": "/usr/local/bin/claude-files", "owner": "root", "group": "root", "mode": "755"},

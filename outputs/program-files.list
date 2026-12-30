@@ -2,6 +2,7 @@
 .gitignore
 Claude-WSL.cmd
 LICENSE
+modules/input-method/linux/claude-input-method-settings
 modules/launch/linux/wslg-pointer
 modules/launch/panel/launch.cjs
 modules/launch/windows/Wslg-Pointer.ps1
@@ -16,6 +17,7 @@ outputs/Connect-Isolated-SSH.cmd
 outputs/Desktop-Drop.cs
 outputs/Native-Dialogs.cs
 outputs/Diagnose.ps1
+outputs/Disk-Space.ps1
 outputs/Download-Proxy.cjs
 outputs/Download.ps1
 outputs/Forward-Port.cjs
@@ -41,6 +43,7 @@ outputs/Start-WSL-Maintenance.ps1
 outputs/Update-Project.ps1
 outputs/Window.cs
 outputs/Window.ps1
+panel/assets.cjs
 panel/config.cjs
 panel/icons/browser.ico
 panel/icons/code.ico
@@ -52,6 +55,9 @@ panel/index.html
 panel/launch.cjs
 panel/logo.ico
 panel/logo.svg
+panel/moved.css
+panel/moved.html
+panel/moved.js
 panel/server.cjs
 panel/system.cjs
 panel/updates.json
@@ -99,7 +105,6 @@ work/linux/claude-files
 work/linux/claude-files.desktop
 work/linux/claude-firefox.desktop
 work/linux/claude-input-method
-work/linux/claude-input-method-settings
 work/linux/claude-local-desktop.py
 work/linux/claude-local-viewer.desktop
 work/linux/claude-open-file

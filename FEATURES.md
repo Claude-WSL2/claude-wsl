@@ -35,8 +35,18 @@
 | --- | --- |
 | Windows x64 完整包 | [离线制包与验证](work/tests/bootstrap.md)、[依赖锁](outputs/bootstrap.json)、[本地安装](outputs/Assist.ps1) |
 | 命令、安装、程序更新 | [命令分派](Claude-WSL.cmd) → [安装](outputs/Setup.ps1)、[更新](outputs/Update-Project.ps1) 和 [程序清单](outputs/program-files.list) |
-| 面板与代理 | [页面](panel/index.html) → [本地 API](panel/server.cjs) → [配置](panel/config.cjs)、[订阅](runtime/subscription.cjs)、[代理准备](runtime/prepare-proxy.cjs) |
+| 面板与代理 | [页面](panel/index.html) → [资源清单](panel/assets.cjs) → [本地 API](panel/server.cjs) → [配置](panel/config.cjs)、[订阅](runtime/subscription.cjs)、[代理准备](runtime/prepare-proxy.cjs) |
 | 隔离与部署 | [工作区](work/linux/workspace-manager)、[路径与权限](work/rebuild/guest/files.json)、[组件依赖](work/rebuild/guest/components.json)。运行 `python -B work/rebuild/guest/deploy.py check-sources` |
 | 项目与工具 | [项目管理](outputs/Manage-Projects.ps1)、[导入](outputs/Import-to-WSL.ps1)、[隔离 SSH](outputs/Prepare-Isolated-SSH.ps1) |
 | 桌面集成 | [快捷方式](outputs/Shortcuts.ps1)、[剪贴板](outputs/Clipboard-Bridge.ps1)、[Xfce](outputs/Start-Trial-Desktop.ps1) |
+| 输入法 | [设置入口](modules/input-method/linux/claude-input-method-settings)、[初始化](work/linux/claude-input-method)、[离线回归](modules/input-method/tests/settings.sh) |
+| 磁盘空间提示 | [Windows 检查](outputs/Disk-Space.ps1)、[Linux 写入检查](work/linux/workspace-manager) 的 `check_disk`，失败码 80 |
 | 诊断与测试 | [诊断](outputs/Diagnose.ps1)、[测试指南](work/tests/README.md)、[按路径选择测试](work/tests/select-tests.py) |
+
+### 面板资源
+
+服务启动时一次性组合页面，更新文件后由新进程加载。每次 GET `/` 单独生成 CSP nonce。拆分时按以下步骤保留原有执行顺序。
+
+1. 在 [资源清单](panel/assets.cjs) 的 `fragments` 中逐项登记唯一逻辑名和相对路径，例如 `['announcements.js', 'modules/announcements/panel/view.js']`。路径只允许 `panel/`、`modules/<slug>/panel/` 和 `modules/{apps,access}/<slug>/panel/` 下的普通文件。模块名和文件主名用小写字母、数字和单连字符分隔，逻辑名和文件的扩展名一致。把每个实际路径加入 [程序清单](outputs/program-files.list)。
+2. 在 [公共页面](panel/index.html) 原位置放一个对应标记，例如 `/*panel:announcements.js*/`。CSS 同样用块注释，HTML 用 `<!--panel:announcements.html-->`。片段不嵌套，不加 script、style 标签或 nonce。模板和请求都不能指定路径。
+3. 运行 `node --test work/tests/test-panel.cjs`，资源专项见 [panel-assets.cjs](work/tests/panel-assets.cjs)。新模块只需登记实际使用的片段。
