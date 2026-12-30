@@ -1034,7 +1034,7 @@ function buttons(s = last) {
   $('install').hidden = !missing;
   $('beginRow').hidden = $('nextRow').hidden = !missing && !unfinished;
   $('begin').textContent = unfinished ? '核对设置并继续' : '开始设置';
-  $('missingProxy').hidden = s.proxyBinary !== false;
+  $('missingProxy').hidden = s?.proxyBinary !== false;
   $('start').disabled = $('apply').disabled = locked || !s.proxyBinary;
   $('stop').disabled = locked || s.distro !== 'running';
   // A long download must not keep anybody from closing the network.
