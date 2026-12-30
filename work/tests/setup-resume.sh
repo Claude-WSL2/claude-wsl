@@ -102,6 +102,9 @@ deploy)
     check 'backs up' said '已备份'
     check 'personal files are restored' guest grep -q mine /home/claude/projects/keep ;;
 mihomo)
+    setup 1 -ExpectedIp 8.8.8.8 -Components core -Image "$work/ubuntu.wsl"
+    check 'missing local media explains how to retry' said '完整安装包'
+    check 'no installation record before local media' test ! -e "$FAKE_ROOT/runtime/components.json"
     setup 1 -ExpectedIp 8.8.8.8 -Components core -Image "$work/ubuntu.wsl" -Mihomo /bin/true
     check 'stops before Ubuntu without mihomo' test ! -e "$FAKE_ROOT/runtime/proxy/mihomo.exe"
     setup 0 "${new[@]}"

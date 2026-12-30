@@ -21,6 +21,11 @@ $powershell = (Get-Process -Id $PID).Path
 $functions = $Case -in 'new', 'update', 'replace'
 $scratch = Join-Path ([IO.Path]::GetTempPath()) 'claude-wsl-test'
 $null = New-Item -ItemType Directory -Force -Path $scratch
+if ($Case -eq 'new') {
+    # Stage the digest-checked CI asset before the panel reads its first subscription.
+    & $powershell -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $root 'outputs/Setup.ps1') -ProxyOnly -Mihomo $Mihomo
+    if ($LASTEXITCODE -ne 0) { throw 'Could not stage local mihomo.' }
+}
 function Step($Name) { Write-Host "`n== $Name" }
 function Invoke-Script($Script, [string[]]$Arguments) {
     & $powershell -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $root "outputs/$Script") @Arguments
@@ -130,7 +135,6 @@ if ($Case -in 'update', 'replace') {
         Invoke-Script 'Setup.ps1' @('-Reinstall', '-Yes', '-Components', 'core', '-ExpectedIp', $public, '-Image', $Image, '-Mihomo', $Mihomo)
     } else {
         Step 'update the old version'
-        # The new case downloads mihomo itself. GitHub limits how often a shared address may ask.
         Invoke-Script 'Setup.ps1' @('-Yes', '-Mihomo', $Mihomo)
     }
     & wsl.exe -d Claude-WSL -u claude --exec /usr/bin/test -s /home/claude/projects/keep.txt
@@ -182,7 +186,7 @@ try {
 
     Invoke-TestSetup
     Step 'apply the configuration through the panel'
-    # A new installation also goes through the panel, which downloads Ubuntu and mihomo.
+    # A new installation also goes through the panel, with local mihomo.
     $mode = if ($Case -eq 'new') { 'install' } elseif ($Case -eq 'resume') { 'resume' } elseif (!$functions) { 'connect' }
     & node.exe (Join-Path $PSScriptRoot 'panel-live.cjs') $local $public $mode
     if ($LASTEXITCODE -ne 0) { throw 'Panel test failed.' }

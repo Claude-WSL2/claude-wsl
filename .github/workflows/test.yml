@@ -123,6 +123,9 @@ jobs:
       - name: Remote binding and trusted upgrades without system changes
         shell: cmd
         run: powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File work\tests\Test-RemoteTrust.ps1
+      - name: Offline mihomo media and retry
+        shell: cmd
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-OfflineMihomo.ps1
       - name: WSLg pointer scaling
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-WslgPointer.ps1
