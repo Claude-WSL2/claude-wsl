@@ -109,6 +109,9 @@ jobs:
       - name: Every script parses in Windows PowerShell 5.1
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-Syntax.ps1
+      - name: Offline mihomo media and retry
+        shell: cmd
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-OfflineMihomo.ps1
       - name: WSLg pointer scaling
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-WslgPointer.ps1

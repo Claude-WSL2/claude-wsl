@@ -847,7 +847,7 @@ function Get-Findings {
     if ([Math]::Abs([int]$facts['ClockDrift']) -gt 60) { 'WSL 的时间和 Windows 差得太多，加密连接会失败。' }
     if ($facts['FailedJob']) { "界面上最后一次操作失败：$($facts['FailedJob'])。" }
     if ($facts['Root']) {
-        if ($facts['File_mihomo.exe'] -eq $false) { '还没有下载代理程序 mihomo。' }
+        if ($facts['File_mihomo.exe'] -eq $false) { '缺少 mihomo，请从可信的完整安装包补齐 runtime\proxy\mihomo.exe。' }
         if ($facts['File_exit.json'] -eq $false) { '还没有保存固定 IP 代理。' }
         if ($facts['BadExit']) { 'exit.json 损坏。' }
     }
@@ -864,7 +864,7 @@ function Get-Findings {
         if ($facts['WebWithProxy'] -gt 0 -and $facts['SystemProxy']) { "不经过系统代理时，$($facts['WebTotal']) 个下载站点只通 $($facts['WebDirect']) 个。安装程序会先走系统代理。" }
         else { "$($facts['WebTotal']) 个下载站点只通 $($facts['WebDirect']) 个。" }
     }
-    if ($facts['GitHubRefuses']) { "GitHub 拒绝了版本查询（HTTP $($facts['GitHubRefuses'])）。常见原因是同一个 IP 查询次数太多，这时 mihomo 无法下载。" }
+    if ($facts['GitHubRefuses']) { "GitHub 拒绝了版本查询（HTTP $($facts['GitHubRefuses'])）。常见原因是同一个 IP 查询次数太多。" }
     if ($facts['GuardOpen'] -eq $false) { "出口守卫断开了网络，原因 $($facts['GuardReason'])。" }
     $errors = @($facts['ProbeError'] | Where-Object { $_ })
     if ($errors.Count -ge 2 -and !($errors | Where-Object { $_ -notin 'ConnectionRefusedError', 'proxy_unreachable' })) { 'WSL 连不上专用代理。代理没有运行，监听的地址不对，或被防火墙挡住。' }

@@ -39,7 +39,7 @@ async function fixture(t, overrides = {}, prepare = () => {}) {
   const calls = [], jobs = [];
   const log = name => async (...a) => { calls.push(name === 'ip' ? `ip ${a[0]}` : name); return ok; };
   const system = {
-    distro: async () => 'running', hasProxyBinary: () => true, protect: log('protect'), closeGate: log('close'),
+    distro: async () => 'running', hasProxyBinary: () => true, checkProxyProgram: async () => ok, protect: log('protect'), closeGate: log('close'),
     setEgressIp: log('ip'), start: log('start'), stop: log('stop'), saveJob: (_, job) => { jobs.push(job); },
     guardStatus: async () => ({ ...ok, out: JSON.stringify({ open: true, monitor_alive: true, expected_ip: '8.8.8.8', kernel_lease: 'elements = { 172.20.0.1 }' }) }),
     checks: async () => ({ ...ok, out: '[{"Name":"Node.js","Ok":true,"Detail":"22","Later":false}]' }),
@@ -275,6 +275,27 @@ const fs = require('node:fs'), path = require('node:path'), dir = process.argv[3
 const c = JSON.parse(fs.readFileSync(path.join(dir, 'config.yaml')));
 const proxies = [...fs.readFileSync(path.join(dir, 'nodes.yaml'), 'utf8').matchAll(/name: (\\w+)/g)].map(m => ({ name: m[1], type: 'Socks5' }));
 require('node:http').createServer((q, r) => r.end(JSON.stringify({ proxies }))).listen(c['external-controller'].split(':')[1], '127.0.0.1');`;
+
+test('missing or invalid local mihomo stops before subscription download and setup, then retries', async t => {
+  let valid = false;
+  const download = t.mock.method(require('../../runtime/subscription.cjs'), 'download', async () => assert.fail('unexpected download'));
+  const hint = '请从可信的完整安装包复制 mihomo.exe';
+  const f = await fixture(t, {
+    distro: async () => 'missing',
+    checkProxyProgram: async () => valid ? ok : { ...ok, code: 1, out: hint },
+    setup: () => assert.fail('unexpected setup'),
+  });
+  const result = (await f.request('/api/subscription', { url: 'https://example.invalid/sub' })).json();
+  assert.equal(result.ok, false);
+  assert.equal(result.steps.at(-1).detail, hint);
+  assert.equal(download.mock.callCount(), 0);
+  await f.request('/api/install', { mode: 'install', proxy: input() });
+  assert.equal((await settled(f)).steps.at(-1).detail, hint);
+  assert.equal(fs.existsSync(path.join(f.dir, 'exit.json')), false);
+  assert.equal((await f.request('/api/validate', input())).status, 400);
+  valid = true;
+  assert.equal((await f.request('/api/validate', input())).status, 200);
+});
 
 test('every window saves the subscription that it shows', { skip: process.platform === 'win32' }, async t => {
   let verge = '';
