@@ -927,12 +927,32 @@ test('missing or unreadable announcements do not block the panel', async t => {
   assert.equal((await f.request('/api/status')).status, 200);
 });
 
+test('cold panel GETs stay local without a running distribution', async t => {
+  for (const distro of ['missing', 'stopped']) {
+    const calls = [];
+    const blocked = name => async () => { calls.push(name); throw new Error(name); };
+    const f = await fixture(t, {
+      distro: async () => distro, latestVersion: blocked('check'), updateProject: blocked('apply'),
+      guestState: blocked('guest'), guardStatus: blocked('guard'),
+    });
+    for (const route of ['/', '/api/config', '/api/status', '/api/environment', '/api/updates', '/api/update']) {
+      assert.equal((await f.request(route)).status, 200, route);
+    }
+    assert.deepEqual([...calls, ...f.calls], []);
+  }
+});
+
 test('a new version is offered, installed and followed by the Linux files', async t => {
   const [old, next] = ['a'.repeat(40), 'b'.repeat(40)];
   let checks = 0;
   const f = await fixture(t, { version: `${old} 2026-12-01\n`, latestVersion: async () => { checks++; return { ...ok, out: `${next} 2026-12-25` }; },
     updateProject: async (root, sha) => { f.calls.push('replace ' + sha); return ok; }, setup: async () => ok });
-  const state = (await f.request('/api/update')).json();
+  const cold = (await f.request('/api/update')).json();
+  assert.equal(cold.version.sha, old);
+  assert.equal(cold.available, false);
+  assert.match((await f.request('/api/update-project', {})).text, /检查更新/);
+  assert.equal(checks, 0);
+  const state = (await f.request('/api/update-check', {})).json();
   assert.deepEqual([state.available, state.version.date, state.latest.date], [true, '2026-12-01', '2026-12-25']);
   await f.request('/api/update');
   assert.equal(checks, 1, 'GitHub is not asked on every page load');
@@ -952,11 +972,19 @@ test('a new version is offered, installed and followed by the Linux files', asyn
 test('updates are refused when there is nothing to do or it is unsafe', async t => {
   const sha = 'a'.repeat(40);
   const same = await fixture(t, { version: `${sha} 2026-12-01`, latestVersion: async () => ({ ...ok, out: `${sha} 2026-12-01` }), updateProject: () => assert.fail('replaced') });
+  await same.request('/api/update-check', {});
   assert.match((await same.request('/api/update-project', {})).text, /已经是最新/);
-  const offline = await fixture(t, { latestVersion: async () => ({ code: 1, out: '', err: 'x' }) });
-  assert.match((await offline.request('/api/update')).json().error, /GitHub/);
-  const clone = await fixture(t, { version: '$Format:%H %cs$', latestVersion: async () => ({ ...ok, out: `${sha} 2026-12-01` }) });
+  let online = true;
+  const offline = await fixture(t, { version: 'b'.repeat(40) + ' 2026-01-01',
+    latestVersion: async () => online ? { ...ok, out: sha + ' 2026-12-01' } : { code: 1, out: '', err: 'x' } });
+  assert.equal((await offline.request('/api/update-check', {})).json().available, true);
+  online = false;
+  assert.match((await offline.request('/api/update-check', {})).json().error, /固定 IP.*重试/);
+  assert.equal((await offline.request('/api/update')).json().available, false);
+  assert.match((await offline.request('/api/update-project', {})).text, /检查更新/);
+  const clone = await fixture(t, { version: '$Format:%H %cs$', latestVersion: () => assert.fail('Git checkout') });
   fs.mkdirSync(path.join(clone.dir, '../../.git'));
+  assert.equal((await clone.request('/api/update-check', {})).json().clone, true);
   assert.match((await clone.request('/api/update-project', {})).text, /git pull/);
 });
 

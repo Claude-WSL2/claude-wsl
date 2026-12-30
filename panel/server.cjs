@@ -113,15 +113,19 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
   const guestFile = path.join(root, 'runtime', 'guest-version');
   let latest = null; // { sha, date, at }
 
-  // Asks GitHub at most once an hour, unless the user wants to know now.
+  // Opening the panel reads local state only. Only an explicit check can refresh it.
   async function checkUpdate(now) {
-    if (now || !latest || Date.now() - latest.at > 3600 * 1000) {
+    const local = { version, clone: fs.existsSync(path.join(root, '.git')), available: false };
+    if (local.clone) return local;
+    if (now) {
+      latest = null;
       const r = await system.latestVersion(root);
       const found = /([0-9a-f]{40}) (\d{4}-\d\d-\d\d)/.exec(r.out);
-      if (r.code !== 0 || !found) return { version, error: '暂时连不上 GitHub，没有检查到新版本。' };
+      if (r.code !== 0 || !found) return { ...local, error: '未能通过隔离工作区检查 GitHub。请启动 Claude-WSL，确认固定 IP 验证通过后重试。' };
       latest = { sha: found[1], date: found[2], at: Date.now() };
     }
-    return { version, clone: fs.existsSync(path.join(root, '.git')), latest: { sha: latest.sha, date: latest.date }, available: Boolean(version && version.sha !== latest.sha) };
+    if (!latest || Date.now() - latest.at > 3600 * 1000) return local;
+    return { ...local, latest: { sha: latest.sha, date: latest.date }, available: Boolean(version && version.sha !== latest.sha) };
   }
 
   async function status(fresh = false) {
@@ -508,8 +512,8 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
     'update-check': () => checkUpdate(true),
     'update-project': async () => {
       const state = await checkUpdate(false);
-      if (state.error) throw new config.InputError(state.error);
       if (state.clone) throw new config.InputError('这份程序是用 Git 克隆的，请运行 git pull 更新。');
+      if (!state.latest) throw new config.InputError('请先点击“检查更新”获取最新版本。');
       if (!state.available) throw new config.InputError('已经是最新版本。');
       const result = await runJob('更新程序', step => step('下载新版并替换程序文件', () => system.updateProject(root, state.latest.sha)), { closable: true });
       // The new files only take effect in a new process. The page reloads when it answers.
