@@ -85,13 +85,32 @@ def exercise(tmp):
         spec['external-sha256'][name] = hashlib.sha256(media.read_bytes()).hexdigest()
     release.write_text(json.dumps(spec))
     program = src / 'outputs/program-files.list'
-    future = src / 'modules/example/launch.cjs'
-    future.parent.mkdir(parents=True)
-    future.write_text('// fixture')
-    original = program.read_text().rstrip() + '\nmodules/example/launch.cjs\n'
+    roots = ('modules/example', 'modules/apps/example', 'modules/access/example', 'shared/example')
+    runtime = [f'{root}/{name}' for root in roots for name in
+               ('launch.cjs', 'LICENSE', 'tests.ps1', 'src/README.md', 'src/tests/run.py')]
+    runtime.extend(['modules/apps/tests/run.cjs', 'modules/access/tests/LICENSE'])
+    development = [f'{root}/{name}' for root in roots for name in ('README.md', 'tests/unit/run.py')]
+    future = src / 'shared/example/launch.cjs'
+    for name in runtime + development:
+        target = src / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text('// fixture')
+    # Exercise Git's archive traversal, including parent directory exclusions.
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=src)
+
+    git('init', '-q')
+    git('add', '-f', '.gitattributes', *runtime, *development)
+    tree = git('write-tree').decode().strip()
+    archive = tmp / 'modules.zip'
+    git('archive', '--format=zip', '--prefix=project/', '-o', archive, tree)
+    with zipfile.ZipFile(archive) as z:
+        assert {n for n in z.namelist() if not n.endswith('/')} == {
+            'project/' + name for name in ['.gitattributes', *runtime]}
+    original = program.read_text().rstrip() + '\n' + '\n'.join(runtime) + '\n'
     program.write_text(original)
     for name in ['runtime/proxy/config.yaml', 'outputs/local.ps1', 'panel/updates/private.json',
-                 'panel/updates/2026-12-29-250000-invalid.json', 'work/tests/dev.py']:
+                 'panel/updates/2026-12-29-250000-invalid.json', 'work/tests/dev.py', 'shared/example/local.cjs']:
         (src / name).parent.mkdir(parents=True, exist_ok=True)
         (src / name).write_text('excluded')
 
@@ -110,7 +129,7 @@ def exercise(tmp):
     stage(verify=True)
     workspace = dest / 'workspace'
     expected = {p for p in original.splitlines() if p.startswith(
-        ('outputs/', 'panel/', 'runtime/', 'work/linux/', 'work/rebuild/guest/', 'modules/'))}
+        ('outputs/', 'panel/', 'runtime/', 'work/linux/', 'work/rebuild/guest/', 'modules/', 'shared/'))}
     expected.update(['Claude-WSL.cmd', 'LICENSE', 'version.txt'])
     expected.update(spec['external-sha256'])
     expected.update(p for p in tracked if p.startswith('panel/updates/'))
@@ -139,7 +158,12 @@ def exercise(tmp):
         with zipfile.ZipFile(archive) as z:
             assert {n[8:] for n in z.namelist() if n.startswith('windows/')} == files
 
-    for bad, reason in [('outputs/../LICENSE', 'Invalid release path'),
+    for bad in [*development, 'shared/loose.cjs']:
+        program.write_text(original + bad + '\n')
+        stage(error='Unexpected program path')
+    for bad, reason in [('shared/example/../LICENSE', 'Invalid release path'),
+                        ('shared/example/LAUNCH.cjs', 'Duplicate program path'),
+                        ('outputs/../LICENSE', 'Invalid release path'),
                         ('outputs/CON.txt', 'Invalid release path'),
                         ('OUTPUTS/Launch.ps1', 'Duplicate program path'),
                         ('runtime/proxy/config.yaml', 'Unexpected program path'),
