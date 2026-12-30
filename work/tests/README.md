@@ -90,7 +90,7 @@ powershell.exe -NoProfile -STA -File work/tests/Test-ClipboardFiles.ps1
 powershell.exe -NoProfile -STA -File work/tests/Test-ClipboardShell.ps1
 pwsh -NoProfile -File work/tests/Test-Diagnose.ps1
 pwsh -NoProfile -File work/tests/Test-XfceLaunch.ps1
-docker run --rm --privileged -v "$PWD:/src:ro" ubuntu:24.04 bash /src/work/tests/guest-e2e.sh
+bash work/tests/apt-fixture.sh
 work/tests/setup-resume.sh /path/to/ubuntu-24.04-wsl-amd64.wsl   # 安装中断后的继续和重装，需要 Docker 和 pwsh
 ```
 

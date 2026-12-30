@@ -1,4 +1,4 @@
-// Drives the real panel backend on Windows: node panel-live.cjs EXIT_SERVER PUBLIC_IP [install|resume|connect]
+// Drives the real panel backend on Windows: node panel-live.cjs EXIT_SERVER PUBLIC_IP [install|resume|connect|stage]
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { createPanel, listen } = require('../../panel/server.cjs');
@@ -21,6 +21,10 @@ async function main() {
     console.log('ok   ' + label);
   };
   const config = { nodes: [], exit: { type: 'socks5', server, port: 11080, username: 'tester', password: 'test-password' }, egressIp };
+  if (mode === 'stage') {
+    require('../../panel/config.cjs').stage(path.join(__dirname, '../..'), config, true);
+    return;
+  }
   if (mode === 'install' || mode === 'resume') {
     const before = (await call('environment')).body;
     // WSL may still be stopping the unfinished distribution, or have started it again.

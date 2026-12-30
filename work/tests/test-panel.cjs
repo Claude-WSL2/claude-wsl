@@ -869,25 +869,21 @@ test('updates are refused when there is nothing to do or it is unsafe', async t 
   assert.match((await clone.request('/api/update-project', {})).text, /git pull/);
 });
 
-test('Ubuntu images require the final exit even when package downloads can use the system proxy', async t => {
+test('Ubuntu images and packages require the complete pinned route', async t => {
   const f = await fixture(t);
   const root = path.join(f.dir, '../..');
   fs.mkdirSync(path.join(root, 'outputs'));
   fs.copyFileSync(path.join(project, 'outputs/Download-Proxy.cjs'), path.join(root, 'outputs/Download-Proxy.cjs'));
   const make = (...more) => {
-    const r = spawnSync(process.execPath, [path.join(root, 'outputs/Download-Proxy.cjs'), '192.0.2.1', '17897', '192.0.2.2', 'http://archive.ubuntu.com/ubuntu/', ...more], { encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [path.join(root, 'outputs/Download-Proxy.cjs'), '192.0.2.1', '17897', '192.0.2.2', '--packages', ...more], { encoding: 'utf8' });
     return { ...r, config: r.status === 0 && f.json('download.yaml') };
   };
   const makeImage = () => spawnSync(process.execPath, [path.join(root, 'outputs/Download-Proxy.cjs'),
     '127.0.0.1', '17898', '127.0.0.1', '--image', 'http://127.0.0.1:7890'], { encoding: 'utf8' });
   assert.equal(makeImage().status, 1, 'a system proxy alone cannot carry image downloads');
-  const last = c => c['proxy-groups'].at(-1).proxies;
+  assert.equal(make('http://127.0.0.1:7890').status, 1, 'system proxy alone cannot carry packages');
   assert.equal(make().status, 1, 'nothing to use');
   assert.deepEqual(fs.readdirSync(f.dir), []);
-
-  let { config } = make('http://127.0.0.1:7890');
-  assert.deepEqual(config.proxies, [{ name: 'Windows system proxy', type: 'http', server: '127.0.0.1', port: 7890 }]);
-  assert.deepEqual([config['bind-address'], config['lan-allowed-ips']], ['192.0.2.1', ['192.0.2.2/32']]);
 
   await f.request('/api/apply', input());
   const image = makeImage();
@@ -899,14 +895,16 @@ test('Ubuntu images require the final exit even when package downloads can use t
   assert.equal(pinned.proxies.find(p => p.name === 'Pinned exit')['dialer-proxy'], 'Upstream fallback');
   assert.equal(pinned['interface-name'], undefined);
   const r = make('http://127.0.0.1:7890');
-  assert.deepEqual(last(r.config), ['Windows system proxy', 'Upstream fallback']);
-  assert.doesNotMatch(JSON.stringify(r.config), /exit-secret/);
+  assert.deepEqual(r.config, { ...pinned, 'allow-lan': true, port: 17897,
+    'bind-address': '192.0.2.1', 'lan-allowed-ips': ['192.0.2.2/32'] });
   assert.doesNotMatch(r.stdout + r.stderr, /secret|198\.51/);
   assert.ok(!fs.existsSync(path.join(f.dir, 'config.yaml')), 'the files of the dedicated proxy stay as they are');
 
   await f.request('/api/apply', { ...input(), nodes: [] });
-  ({ config } = make());
-  assert.deepEqual([last(config), config.proxies.length], [['Pinned exit'], 1]);
+  const { config } = make();
+  assert.deepEqual([config.rules, config.proxies.map(p => p.name)], [['MATCH,Pinned exit'], ['Pinned exit']]);
+  fs.unlinkSync(path.join(f.dir, 'approved-exit.pin'));
+  assert.equal(make('http://127.0.0.1:7890').status, 1, 'cannot substitute the system proxy for a missing pin');
 });
 
 const announcementExempt = file => file.startsWith('work/tests/') || file.startsWith('.github/');
