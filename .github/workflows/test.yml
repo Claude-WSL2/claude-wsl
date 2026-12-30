@@ -48,13 +48,17 @@ jobs:
           fetch-depth: 2  # Include the base of the PR merge commit for the announcement check.
       - run: python3 -m py_compile .github/ci-health.py .github/actions/test-assets/assets.py
       - run: python3 work/tests/test-ci.py
+      - run: node --test modules/forward/tests/forward.cjs
       - run: python3 -B work/tests/test-guest-sources.py
       - run: node --test work/tests/test-panel.cjs
         env:
           PANEL_NOTES_BASE: ${{ github.base_ref == 'main' && github.event.pull_request.base.sha || '' }}
+      - run: node --test work/tests/test-subscription.cjs
       - run: python3 work/tests/test-import.py
       - run: python3 work/tests/test-clipboard-files.py
       - run: bash work/tests/test-pointer-launch.sh
+      - run: bash modules/input-method/tests/settings.sh
+      - run: bash work/tests/test-apt.sh
       - run: bash work/tests/test-disk-check.sh
       - run: python3 -B work/rebuild/guest/deploy.py check-sources
   integration:
@@ -84,7 +88,7 @@ jobs:
         part: [guard, tools]
     steps:
       - uses: actions/checkout@v5
-      - run: docker run --rm --privileged -v "$PWD:/src:ro" ubuntu:24.04 bash /src/work/tests/guest-e2e.sh ${{ matrix.part }}
+      - run: bash work/tests/apt-fixture.sh ${{ matrix.part }}
   resume:
     timeout-minutes: 30
     needs: select
@@ -107,6 +111,9 @@ jobs:
       - uses: actions/checkout@v5
       - name: Released Linux sources and Windows tar stream
         run: python -B work/tests/test-guest-sources.py
+      - name: Old installation cleanup preflight (no uninstall)
+        shell: cmd
+        run: powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File work\tests\Test-RemovalPlan.ps1
       - name: Proxy lifecycle in Windows PowerShell 5.1
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-ProxyRestart.ps1
@@ -118,6 +125,9 @@ jobs:
       - name: Remote binding and trusted upgrades without system changes
         shell: cmd
         run: powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File work\tests\Test-RemoteTrust.ps1
+      - name: Offline mihomo media and retry
+        shell: cmd
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-OfflineMihomo.ps1
       - name: WSLg pointer scaling
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-WslgPointer.ps1

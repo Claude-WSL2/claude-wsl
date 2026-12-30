@@ -7,6 +7,7 @@ const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
 const { guestSources } = require('../work/rebuild/guest/sources.cjs');
 const config = require('./config.cjs');
 const launch = require('./launch.cjs');
+const page = require('./assets.cjs');
 const subscription = require('../runtime/subscription.cjs');
 
 // Windows PowerShell adds the place in the script to an error, which only hides the message.
@@ -175,9 +176,9 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
     return current;
   }
 
-  const requireBinary = () => {
-    if (!system.hasProxyBinary(root))
-      throw new config.InputError('缺少代理程序 mihomo，请先点“更新”。');
+  const requireBinary = async () => {
+    const result = await system.checkProxyProgram(root);
+    if (result.code !== 0) throw new config.InputError(tail(result));
   };
   // Setup.ps1 prints "== step" lines, curl prints percentages, everything else is the log.
   async function runScript(execute) {
@@ -323,9 +324,9 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       fs.writeFileSync(receipt, notes.keys.join('\n'));
       return { ok: true };
     },
-    validate: async input => { requireBinary(); config.stage(root, input, false, choose(input)); return { ok: true }; },
+    validate: async input => { await requireBinary(); config.stage(root, input, false, choose(input)); return { ok: true }; },
     apply: async input => {
-      requireBinary();
+      await requireBinary();
       config.stage(root, input, false, choose(input));
       return runJob('保存并应用', async (step, note) => {
         const distro = await settledDistro();
@@ -372,7 +373,10 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       const args = [...(components.length ? ['-Components', components.join(',')] : []), ...(egressIp ? ['-ExpectedIp', egressIp] : []), ...(mode === 'reinstall' ? ['-Reinstall'] : [])];
       const title = resume ? '继续安装' : { install: '安装', update: '更新', reinstall: '重新安装' }[mode];
       const running = runJob(title, async step => {
-        if (fresh) await step('保存代理设置', () => saveProxy(proxy));
+        if (fresh) {
+          await requireBinary();
+          await step('保存代理设置', () => saveProxy(proxy));
+        }
         const digest = guestDigest(root);
         try { await runScript(onText => system.setup(root, args, onText)); }
         catch (e) {
@@ -441,8 +445,8 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       if (url) { try { source.url = subscription.parseLink(url); } catch (e) { throw new config.InputError(e.message); } }
       let found, loaded = { id: saved && subscription.sourceId(saved), version: saved?.file };
       const result = await runJob('读取订阅', async step => {
-        if (!system.hasProxyBinary(root)) await step('下载代理程序', () => system.fetchProxyProgram(root));
-        const content = url ? await step('下载订阅', () => subscription.download(source.url, system.downloadWithSystemProxy))
+        await step('检查本机 mihomo', requireBinary);
+        const content = url ? await step('下载订阅', () => subscription.download(source.url))
           : file ? subscription.readFile(file) : given ? Buffer.from(given) : fs.readFileSync(path.join(dir, saved.file));
         found = await step('读取节点和策略组', () => subscription.readContent(system.proxyProgram(root), content));
         if (!source) return;
@@ -477,7 +481,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       let found; // The page still lists the old nodes. It needs the new ones even if the start below fails.
       const result = await runJob('更新订阅', async step => {
         const { dir } = config.paths(root);
-        await step('下载并检查节点', async () => { if (!(found = await subscription.refresh(dir, system.proxyProgram(root), system.downloadWithSystemProxy))) throw new Error('这份配置是手动导入的，请重新导入。'); });
+        await step('下载并检查节点', async () => { if (!(found = await subscription.refresh(dir, system.proxyProgram(root)))) throw new Error('这份配置是手动导入的，请重新导入。'); });
         if (await settledDistro() === 'running') await start(step);
       });
       return { ...result, ...found };
@@ -498,12 +502,12 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       } finally { forget(); }
     },
     open: async ({ name, center }) => {
-      if (!['code', 'desktop', 'browser', 'files', 'trial', 'import-files', 'import-folder', 'import-project', 'paste', 'export', 'diagnose'].includes(name)) throw new config.InputError('请求格式不正确。');
+      if (!['code', 'desktop', 'browser', 'files', 'trial', 'mount-project', 'unmount-project', 'import-files', 'import-folder', 'import-project', 'paste', 'export', 'diagnose'].includes(name)) throw new config.InputError('请求格式不正确。');
       // The result of these is only shown in their window.
       const point = name === 'trial' && Array.isArray(center) && center.length === 2 &&
         center.every(n => Number.isInteger(n) && Math.abs(n) < 100000) ? center.join(',') : null;
       try {
-        await system.open(root, name, name.startsWith('import-') || ['paste', 'export', 'diagnose'].includes(name), point);
+        await system.open(root, name, name.startsWith('import-') || ['paste', 'export', 'diagnose', 'mount-project', 'unmount-project'].includes(name), point);
       } catch {
         throw new config.InputError('无法启动 Windows 启动器，请检查程序目录和 PowerShell。');
       }
@@ -548,7 +552,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
     },
     apps: () => follow('安装应用', VERIFY, onText => system.installApps(root, onText)),
     'update-apps': () => follow('更新应用和系统补丁', VERIFY, onText => system.updateApps(root, onText)),
-    start: () => { requireBinary(); return runJob('恢复网络', start); },
+    start: async () => { await requireBinary(); return runJob('恢复网络', start); },
     // Also while something else runs that does not decide about the network itself.
     close: async () => {
       if (job?.running && job.closable) {
@@ -603,7 +607,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
           'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
           'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
         });
-        return res.end(fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replaceAll('__NONCE__', nonce));
+        return res.end(page.replaceAll('__NONCE__', nonce));
       }
       if (!req.url.startsWith('/api/')) return send(404, { error: '不存在。' });
       if (!authorized(req)) return send(401, { error: '会话已失效，请重新打开 Claude-WSL。' });
