@@ -20,7 +20,7 @@
 
 ## 只读对照
 
-在 Windows 工作区执行只读对照。它从 stdin 传输清单与内容，在发行版内核对文件、符号链接和身份。系统不会为这次检查创建临时文件。Claude Code 在使用中会调整每模型偏好；当前实例若仅这一项不同，工具会明确报告。对新安装执行 verify 时，系统文件须完整一致，主目录里用户改过的文件只计数。
+在 Windows 工作区执行只读对照。它从 stdin 传输清单与内容，在发行版内核对文件、符号链接和身份。系统不会为这次检查创建临时文件。Claude Code 在使用中会调整每模型偏好；当前实例若仅这一项不同，工具会明确报告。对新安装执行 verify 时，系统文件须完整一致，主目录里用户改过的文件只计数。安装时也不覆盖这些文件，唯一的例外是给 Claude Code 设置里自带的状态栏补上缺少的 `refreshInterval`，每个版本的 `settings.json` 只补一次。
 
 ```powershell
 python work/rebuild/guest/Verify-Live.py --distro Claude-WSL

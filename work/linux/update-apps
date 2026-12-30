@@ -19,8 +19,22 @@ before=$(versions)
 failed=()
 # Files that this project manages keep their contents.
 options=(-y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
-if apt-get -o APT::Update::Error-Mode=any update; then
-    apt-get "${options[@]}" --with-new-pkgs upgrade || failed+=('Ubuntu')
+# "any" makes apt name each source that failed in an "E:" line. The others are refreshed all the same,
+# and the failed one keeps its last verified index.
+log=$(mktemp)
+trap 'rm -f -- "$log"' EXIT
+stale=''
+if ! apt-get -o APT::Update::Error-Mode=any update 2>&1 | tee "$log"; then
+    while read -r host; do
+        file=$(grep -lF "//$host/" /etc/apt/sources.list.d/* 2>/dev/null | head -n 1)
+        name=${file##*/}
+        stale+="${stale:+、}${name:+${name%.*}（}$host${name:+）}"
+    done < <(sed -nE 's#^E: [^:]*://([^/ ]+).*#\1#p' "$log" | sort -u)
+    stale=${stale:-原因见上方记录}
+fi
+if [[ -z "$stale" ]] || grep -qE '^(Hit|Get):' "$log"; then
+    # An index can offer a package that its source no longer delivers. That must not keep back the others.
+    apt-get "${options[@]}" --with-new-pkgs --fix-missing upgrade || failed+=('部分软件包')
     # Held on purpose, so that they only change here.
     for package in chatgpt claude-desktop; do
         installed "$package" || continue
@@ -29,13 +43,17 @@ if apt-get -o APT::Update::Error-Mode=any update; then
         if [[ -n "$held" ]]; then apt-mark hold "$package" >/dev/null; fi
     done
 else
-    failed+=('apt')
+    failed+=('全部软件包')
 fi
 if [[ -x /opt/node/bin/node ]]; then /usr/local/sbin/claude-install-tools node --update || failed+=('Node.js'); fi
 if [[ -x /opt/firefox/firefox ]]; then /usr/local/sbin/claude-install-tools firefox --update || failed+=('Firefox'); fi
 
 changes=$(join <(sort -k1,1 <<<"$before") <(versions | sort -k1,1) | awk '$2 != $3 {printf "  %s  %s -> %s\n", $1, $2, $3}')
-printf '\n%s\n' "${changes:+已更新：
-$changes}"
-[[ -n "$changes" ]] || printf '没有可更新的内容。\n'
-if ((${#failed[@]})); then printf '没有更新成功：%s\n' "${failed[*]}" >&2; exit 1; fi
+if [[ -n "$changes" ]]; then printf '\n已更新：\n%s\n' "$changes"
+elif [[ -z "$stale" ]] && ((${#failed[@]} == 0)); then printf '\n没有可更新的内容。\n'
+else printf '\n这次没有装上任何更新。\n'; fi
+if [[ -n "$stale" ]]; then
+    printf '没有刷新成功的软件源：%s\n这些软件源的更新可能没有装上，稍后请再更新一次。\n' "$stale" >&2
+fi
+if ((${#failed[@]})); then printf '没有更新成功：%s\n' "$(IFS=、; printf '%s' "${failed[*]}")" >&2; fi
+[[ -z "$stale" ]] && ((${#failed[@]} == 0))

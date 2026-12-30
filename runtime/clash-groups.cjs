@@ -27,7 +27,7 @@ function patterns(text) {
 // Keep provider members separate from top-level nodes. A relay must not become
 // a candidate for automatic selection just because a group uses it.
 // Subscriptions in other formats, such as base64 links, have no groups.
-function parse(content) {
+function parse(content, definitions) {
   const empty = { nodes: new Map(), groups: new Map() };
   let data;
   try { data = yaml.load(Buffer.from(content).toString('utf8').replace(/^\uFEFF/, ''), { json: true }); } catch { return empty; }
@@ -37,6 +37,8 @@ function parse(content) {
   const usable = p => isObject(p) && p.name !== undefined && !LOCAL_TYPES.includes(String(p.type).toLowerCase()) &&
     !notice.test(p.name) && !RESERVED.has(String(p.name));
   for (const p of list(data.proxies).filter(usable)) {
+    // The installer needs the actual selected hop, without loading a live provider.
+    if (definitions) definitions.set(String(p.name), definitions.has(String(p.name)) ? null : p);
     nodes.set(String(p.name), p['dialer-proxy'] ? String(p['dialer-proxy']) : null);
   }
   // Never import provider URLs, file paths, overrides or health checks.

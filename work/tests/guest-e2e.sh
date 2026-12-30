@@ -40,7 +40,7 @@ if [[ "$part" != inside ]]; then
     grep -q claude-workspace /home/claude/.bashrc
     [[ -x "$guard" && ! -e /usr/local/bin/claude-browser && ! -e /etc/claude-remote-desktop ]]
     ! dpkg -s xrdp >/dev/null 2>&1
-
+    python3 -B "$src/work/tests/test-status-line.py"
     openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=test-ca -keyout "$work/ca.key" -out "$work/ca.crt" 2>/dev/null
     openssl req -newkey rsa:2048 -nodes -subj /CN=test -keyout "$work/tls.key" -out "$work/tls.csr" 2>/dev/null
     openssl x509 -req -in "$work/tls.csr" -CA "$work/ca.crt" -CAkey "$work/ca.key" -CAcreateserial -days 2 -out "$work/tls.crt" \
@@ -183,8 +183,9 @@ $guard explain | grep -q 正在重新核验
 runuser -u claude -- claude-egress-line | grep -q 正在重新核验; echo 'ok   a late check is not called a missing guard'
 kill -CONT "$monitor"; sleep 20
 expect 'reopens after sleeping' True verified True
+kill "$monitor"; sleep 13
+runuser -u claude -- claude-egress-line | grep -q 出口守卫没有运行; echo 'ok   the status line names a guard that died'
 # A new monitor: the cases above use up the lines that one may write in an hour.
-kill "$monitor"
 workspace init >/dev/null
 log=/run/claude-egress-guard/monitor.log
 before=$(wc -l <"$log")
@@ -202,6 +203,7 @@ $guard set-exit 9.9.9.9
 expect 'closed while unverified' False exit_changed False
 if workspace init >/dev/null 2>"$work/error"; then echo 'FAIL the old address was accepted'; exit 1; fi
 grep -q '8.8.8.8，预期是 9.9.9.9' "$work/error"; echo 'ok   a failed start names both addresses'
+runuser -u claude -- claude-egress-line | grep -q '出口 IP 不符'; echo 'ok   the status line does not call that waiting'
 reply busy
 if workspace init >/dev/null 2>"$work/error"; then echo 'FAIL an exit without answers was accepted'; exit 1; fi
 grep -q '检测站点没有响应' "$work/error"
@@ -219,9 +221,25 @@ touch "$work/packages"
 (cd "$src" && bash work/tests/xfce-input.sh && python3 work/tests/test-xfce-session.py)
 echo '== add components, keep user edits'
 echo '# mine' >>/home/claude/.bashrc
+# An edited file of a release without the refresh, as Claude Code itself writes it.
+settings=/home/claude/.claude/settings.json
+python3 - "$settings" /var/lib/claude-workstation-rebuild/installed.json <<'PY'
+import json, sys
+from pathlib import Path
+settings, written = map(Path, sys.argv[1:])
+data = json.loads(settings.read_text())
+del data['statusLine']['refreshInterval']
+settings.write_text(json.dumps({**data, 'model': 'opus'}, indent=2))
+written.write_text(json.dumps({**json.loads(written.read_text()), str(settings): 'older release'}))
+PY
+cp "$settings" "$work/settings.json"
 workspace admin /bin/bash "$src/work/linux/bootstrap.sh" --packages-only --with desktop,ssh,devtools >"$work/apt.log" 2>&1 || { tail -40 "$work/apt.log"; exit 1; }
 python3 "$src/work/rebuild/guest/deploy.py" install --with desktop,ssh,devtools 2>/dev/null
 grep -q '^# mine' /home/claude/.bashrc
+[[ "$(diff "$work/settings.json" "$settings" | grep -c '^>')" == 2 && "$(stat -c '%U %a' "$settings")" == 'claude 600' ]]
+grep -q '"refreshInterval": 5' "$settings"; echo 'ok   an update adds the status line refresh to edited settings'
+sed -i '/"refreshInterval"/d; s/\(claude-egress-line"\),/\1/' "$settings"
+cp "$settings" "$work/settings.json"
 desktop=/home/claude/Desktop
 runuser -u claude -- test -r /usr/local/share/claude-trial/applications/claude-restore-icons.desktop
 for item in files terminal firefox claude; do
@@ -237,6 +255,7 @@ for pass in 1 2; do
     python3 "$src/work/rebuild/guest/deploy.py" install
     test ! -e "$desktop/trial-firefox.desktop"
     grep -q '^# mine' "$desktop/trial-claude.desktop"
+    cmp "$work/settings.json" "$settings"  # Removed on purpose.
     python3 "$src/work/rebuild/guest/deploy.py" verify
 done
 runuser -u claude -- python3 -B "$src/work/tests/test-xfce-file-paste.py"
