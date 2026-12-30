@@ -446,7 +446,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       let found, loaded = { id: saved && subscription.sourceId(saved), version: saved?.file };
       const result = await runJob('读取订阅', async step => {
         await step('检查本机 mihomo', requireBinary);
-        const content = url ? await step('下载订阅', () => subscription.download(source.url, system.downloadWithSystemProxy))
+        const content = url ? await step('下载订阅', () => subscription.download(source.url))
           : file ? subscription.readFile(file) : given ? Buffer.from(given) : fs.readFileSync(path.join(dir, saved.file));
         found = await step('读取节点和策略组', () => subscription.readContent(system.proxyProgram(root), content));
         if (!source) return;
@@ -481,7 +481,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       let found; // The page still lists the old nodes. It needs the new ones even if the start below fails.
       const result = await runJob('更新订阅', async step => {
         const { dir } = config.paths(root);
-        await step('下载并检查节点', async () => { if (!(found = await subscription.refresh(dir, system.proxyProgram(root), system.downloadWithSystemProxy))) throw new Error('这份配置是手动导入的，请重新导入。'); });
+        await step('下载并检查节点', async () => { if (!(found = await subscription.refresh(dir, system.proxyProgram(root)))) throw new Error('这份配置是手动导入的，请重新导入。'); });
         if (await settledDistro() === 'running') await start(step);
       });
       return { ...result, ...found };

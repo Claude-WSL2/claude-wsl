@@ -237,7 +237,10 @@ test('missing or invalid local mihomo stops before subscription download and set
     checkProxyProgram: async () => valid ? ok : { ...ok, code: 1, out: hint },
     setup: () => assert.fail('unexpected setup'),
   });
-  const result = (await f.request('/api/subscription', { url: 'https://example.invalid/sub' })).json();
+  const result = (await f.request('/api/subscription', { url: 'https://example.invalid/sub?token=private-marker' })).json();
+  assert.equal(result.host, 'example.invalid');
+  assert.doesNotMatch(JSON.stringify(result), /private-marker|\/sub\?token/);
+  assert.doesNotMatch(JSON.stringify(f.jobs), /private-marker|example\.invalid/);
   assert.equal(result.ok, false);
   assert.equal(result.steps.at(-1).detail, hint);
   assert.equal(download.mock.callCount(), 0);
