@@ -62,10 +62,8 @@ function Save-Download([string]$Url, [string]$Target, [string]$Sha256) {
     throw (New-DownloadError $Url $reason)
 }
 
-# Images use a dedicated loopback listener and verify the exit before each request.
-# The legacy package path checks reachability with the guest curl command.
+# Only listener readiness here. The caller checks the exit from the actual client.
 function Start-DownloadProxy([string]$Address = '127.0.0.1', [int]$Port = 17898, [string]$Source = '127.0.0.1',
-    [string[]]$Curl = (Join-Path $env:SystemRoot 'System32/curl.exe'), [string]$Test = 'http://archive.ubuntu.com/ubuntu/dists/noble/InRelease',
     [switch]$ForImage) {
     $script:downloadProxy = ''
     $program = [IO.Path]::GetFullPath((Join-Path $runtime 'proxy/mihomo.exe'))
@@ -77,37 +75,23 @@ function Start-DownloadProxy([string]$Address = '127.0.0.1', [int]$Port = 17898,
         Stop-Process -InputObject $owner
         $null = $owner.WaitForExit(5000)
     }
-    if ($ForImage) {
-        $summary = & node.exe (Join-Path $PSScriptRoot 'Download-Proxy.cjs') $Address $Port $Source --image
-    } else {
-        $summary = & node.exe (Join-Path $PSScriptRoot 'Download-Proxy.cjs') $Address $Port $Source $Test (Get-SystemProxy $Test)
-    }
-    if ($LASTEXITCODE -ne 0) { return }
-    Write-Host "正在连接下载用的代理：$summary"
+    $mode = if ($ForImage) { '--image' } else { '--packages' }
+    & node.exe (Join-Path $PSScriptRoot 'Download-Proxy.cjs') $Address $Port $Source $mode
+    if ($LASTEXITCODE -ne 0) { throw '缺少完整的固定出口线路。请核对面板代理配置后继续安装。' }
+    Write-Host '正在连接固定出口代理。'
     $log = Join-Path ([IO.Path]::GetTempPath()) 'claude-wsl-download'
     $script:downloadProcess = Start-Process -FilePath $program -PassThru -WindowStyle Hidden -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err" `
         -ArgumentList @('-d', ('"' + (Join-Path $runtime 'proxy') + '"'), '-f', ('"' + (Join-Path $runtime 'proxy/download.yaml') + '"'))
     $url = "http://${Address}:$Port"
-    $command, $first = $Curl
-    $first = @($first | Where-Object { $_ })
     $wait = [Diagnostics.Stopwatch]::StartNew()
     while ($wait.Elapsed.TotalSeconds -lt 20 -and !$script:downloadProcess.HasExited) {
-        if ($ForImage) {
-            # Readiness only. No mirror request before the two HTTPS probes.
-            if (Get-NetTCPConnection -LocalAddress $Address -LocalPort $Port -State Listen -OwningProcess $script:downloadProcess.Id -ErrorAction SilentlyContinue) {
-                $script:downloadProxy = $url
-                return
-            }
-            Start-Sleep -Milliseconds 500
-            continue
+        if (Get-NetTCPConnection -LocalAddress $Address -LocalPort $Port -State Listen -OwningProcess $script:downloadProcess.Id -ErrorAction SilentlyContinue) {
+            $script:downloadProxy = $url
+            return
         }
-        $null = & $command @first --silent --fail --head --max-time 8 --proxy $url $Test
-        if ($LASTEXITCODE -eq 0) { $script:downloadProxy = $url; return }
         Start-Sleep -Milliseconds 500
     }
-    if ($ForImage) { throw '镜像代理启动失败。请检查代理设置后重试。' }
-    Write-Host '这个代理没有响应，改用其他方式下载。' -ForegroundColor Yellow
-    Stop-DownloadProxy
+    throw '固定出口代理启动失败。请检查代理设置后重试。'
 }
 function Stop-DownloadProxy {
     $script:downloadProxy = ''

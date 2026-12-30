@@ -228,6 +228,30 @@ const c = JSON.parse(fs.readFileSync(path.join(dir, 'config.yaml')));
 const proxies = [...fs.readFileSync(path.join(dir, 'nodes.yaml'), 'utf8').matchAll(/name: (\\w+)/g)].map(m => ({ name: m[1], type: 'Socks5' }));
 require('node:http').createServer((q, r) => r.end(JSON.stringify({ proxies }))).listen(c['external-controller'].split(':')[1], '127.0.0.1');`;
 
+test('missing or invalid local mihomo stops before subscription download and setup, then retries', async t => {
+  let valid = false;
+  const download = t.mock.method(require('../../runtime/subscription.cjs'), 'download', async () => assert.fail('unexpected download'));
+  const hint = '请从可信的完整安装包复制 mihomo.exe';
+  const f = await fixture(t, {
+    distro: async () => 'missing',
+    checkProxyProgram: async () => valid ? ok : { ...ok, code: 1, out: hint },
+    setup: () => assert.fail('unexpected setup'),
+  });
+  const result = (await f.request('/api/subscription', { url: 'https://example.invalid/sub?token=private-marker' })).json();
+  assert.equal(result.host, 'example.invalid');
+  assert.doesNotMatch(JSON.stringify(result), /private-marker|\/sub\?token/);
+  assert.doesNotMatch(JSON.stringify(f.jobs), /private-marker|example\.invalid/);
+  assert.equal(result.ok, false);
+  assert.equal(result.steps.at(-1).detail, hint);
+  assert.equal(download.mock.callCount(), 0);
+  await f.request('/api/install', { mode: 'install', proxy: input() });
+  assert.equal((await settled(f)).steps.at(-1).detail, hint);
+  assert.equal(fs.existsSync(path.join(f.dir, 'exit.json')), false);
+  assert.equal((await f.request('/api/validate', input())).status, 400);
+  valid = true;
+  assert.equal((await f.request('/api/validate', input())).status, 200);
+});
+
 test('every window saves the subscription that it shows', { skip: process.platform === 'win32' }, async t => {
   let verge = '';
   const f = await fixture(t, { proxyProgram: root => path.join(root, 'reader'), clashVergeConfig: () => verge });
@@ -459,6 +483,14 @@ test('Explorer checks WSL before touching a share and reports failures', async t
   state = 'running';
   assert.match((await open()).json().error, /资源管理器/);
   assert.equal(attempts, 2);
+});
+
+test('project mounts require the interactive Windows authorization window', async t => {
+  const opened = [];
+  const f = await fixture(t, { open: (...args) => opened.push(args.slice(1)) });
+  for (const name of ['mount-project', 'unmount-project'])
+    await f.request('/api/open', { name, path: 'ignored', write: true });
+  assert.deepEqual(opened, [['mount-project', true, null], ['unmount-project', true, null]]);
 });
 
 test('only Xfce accepts a bounded numeric monitor hint', async t => {
@@ -908,25 +940,21 @@ test('updates are refused when there is nothing to do or it is unsafe', async t 
   assert.match((await clone.request('/api/update-project', {})).text, /git pull/);
 });
 
-test('Ubuntu images require the final exit even when package downloads can use the system proxy', async t => {
+test('Ubuntu images and packages require the complete pinned route', async t => {
   const f = await fixture(t);
   const root = path.join(f.dir, '../..');
   fs.mkdirSync(path.join(root, 'outputs'));
   fs.copyFileSync(path.join(project, 'outputs/Download-Proxy.cjs'), path.join(root, 'outputs/Download-Proxy.cjs'));
   const make = (...more) => {
-    const r = spawnSync(process.execPath, [path.join(root, 'outputs/Download-Proxy.cjs'), '192.0.2.1', '17897', '192.0.2.2', 'http://archive.ubuntu.com/ubuntu/', ...more], { encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [path.join(root, 'outputs/Download-Proxy.cjs'), '192.0.2.1', '17897', '192.0.2.2', '--packages', ...more], { encoding: 'utf8' });
     return { ...r, config: r.status === 0 && f.json('download.yaml') };
   };
   const makeImage = () => spawnSync(process.execPath, [path.join(root, 'outputs/Download-Proxy.cjs'),
     '127.0.0.1', '17898', '127.0.0.1', '--image', 'http://127.0.0.1:7890'], { encoding: 'utf8' });
   assert.equal(makeImage().status, 1, 'a system proxy alone cannot carry image downloads');
-  const last = c => c['proxy-groups'].at(-1).proxies;
+  assert.equal(make('http://127.0.0.1:7890').status, 1, 'system proxy alone cannot carry packages');
   assert.equal(make().status, 1, 'nothing to use');
   assert.deepEqual(fs.readdirSync(f.dir), []);
-
-  let { config } = make('http://127.0.0.1:7890');
-  assert.deepEqual(config.proxies, [{ name: 'Windows system proxy', type: 'http', server: '127.0.0.1', port: 7890 }]);
-  assert.deepEqual([config['bind-address'], config['lan-allowed-ips']], ['192.0.2.1', ['192.0.2.2/32']]);
 
   await f.request('/api/apply', input());
   const image = makeImage();
@@ -938,14 +966,16 @@ test('Ubuntu images require the final exit even when package downloads can use t
   assert.equal(pinned.proxies.find(p => p.name === 'Pinned exit')['dialer-proxy'], 'Upstream fallback');
   assert.equal(pinned['interface-name'], undefined);
   const r = make('http://127.0.0.1:7890');
-  assert.deepEqual(last(r.config), ['Windows system proxy', 'Upstream fallback']);
-  assert.doesNotMatch(JSON.stringify(r.config), /exit-secret/);
+  assert.deepEqual(r.config, { ...pinned, 'allow-lan': true, port: 17897,
+    'bind-address': '192.0.2.1', 'lan-allowed-ips': ['192.0.2.2/32'] });
   assert.doesNotMatch(r.stdout + r.stderr, /secret|198\.51/);
   assert.ok(!fs.existsSync(path.join(f.dir, 'config.yaml')), 'the files of the dedicated proxy stay as they are');
 
   await f.request('/api/apply', { ...input(), nodes: [] });
-  ({ config } = make());
-  assert.deepEqual([last(config), config.proxies.length], [['Pinned exit'], 1]);
+  const { config } = make();
+  assert.deepEqual([config.rules, config.proxies.map(p => p.name)], [['MATCH,Pinned exit'], ['Pinned exit']]);
+  fs.unlinkSync(path.join(f.dir, 'approved-exit.pin'));
+  assert.equal(make('http://127.0.0.1:7890').status, 1, 'cannot substitute the system proxy for a missing pin');
 });
 
 const announcementExempt = file => file.startsWith('work/tests/') || file.startsWith('.github/');
@@ -1266,10 +1296,16 @@ test('guest transfer validates before staging and sends only the declared binary
   write(['x', mod, mod, ...grouped]);
   const result = run();
   assert.equal(result.status, 0, result.stderr);
-  const list = spawnSync('tar', ['-tf', archive], { encoding: 'utf8' });
+  // Use the installer's tar. Git Bash's tar treats a Windows drive prefix as a remote archive.
+  const tar = windows ? path.join(env.SystemRoot, 'System32', 'tar.exe') : '/usr/bin/tar';
+  const list = spawnSync(tar, ['-tf', archive], { encoding: 'utf8' });
+  assert.equal(list.status, 0, list.stderr);
   assert.deepEqual(list.stdout.trim().split(/\r?\n/).sort(), expected.sort());
-  for (const name of [mod, ...grouped])
-    assert.deepEqual(spawnSync('tar', ['-xOf', archive, name]).stdout, fs.readFileSync(file(name)));
+  for (const name of [mod, ...grouped]) {
+    const item = spawnSync(tar, ['-xOf', archive, name]);
+    assert.equal(item.status, 0, item.stderr?.toString());
+    assert.deepEqual(item.stdout, fs.readFileSync(file(name)));
+  }
   write(['X']);
   assert.throws(() => guestSources(root));
   write([mod]);
