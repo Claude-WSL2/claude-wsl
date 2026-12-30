@@ -259,7 +259,10 @@ function Backup-Personal {
     $null = New-Item -ItemType Directory -Force -Path $backups
     $archive = Join-Path $backups ('personal-' + [DateTime]::Now.ToString('yyyyMMdd-HHmmss') + '.tar.gz')
     & $wsl --terminate $name | Out-Null
-    $list = 'cd /home/claude && exec tar -czf - $(ls -d ' + ($personal -join ' ') + ' 2>/dev/null)'
+    # The distribution has stopped. Exclude dangling project links as well as their external data.
+    $list = 'cd /home/claude || exit 1; skip=(); for f in projects/*; do ' +
+        'if [[ -L $f && $(readlink -- "$f") == /run/claude-projects/* ]]; then skip+=("--exclude=$f"); fi; done; ' +
+        'exec tar -czf - --no-wildcards "${skip[@]}" $(ls -d ' + ($personal -join ' ') + ' 2>/dev/null)'
     $process = Start-NativeProcess $wsl @('-d', $name, '-u', 'claude', '--exec', '/bin/bash', '-c', $list)
     $errors = $process.StandardError.ReadToEndAsync()
     $file = [IO.File]::Create($archive)
