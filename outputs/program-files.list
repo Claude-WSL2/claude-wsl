@@ -6,7 +6,6 @@ modules/forward/linux/claude-port-bridge
 modules/forward/windows/Forward-Port.cjs
 modules/input-method/linux/claude-input-method-settings
 modules/projects/linux/export.py
-modules/projects/linux/export.py
 modules/projects/linux/imports.py
 modules/projects/linux/list.py
 modules/projects/linux/receive.py
