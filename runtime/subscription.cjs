@@ -7,7 +7,7 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { createHash, randomBytes } = require('node:crypto');
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
 const groups = require('./clash-groups.cjs');
 
 const INFO = 'subscription.json';
@@ -16,32 +16,54 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // Also accepts the clash://install-config?url=... links behind "import" buttons.
 function parseLink(text) {
-  let value = String(text ?? '').trim();
+  let value = typeof text === 'string' ? text.trim() : '';
   const wrapped = /^(?:clash|clash-verge|clashmeta|mihomo):\/\/.*?[?&]url=([^&]+)/i.exec(value);
-  if (wrapped) value = decodeURIComponent(wrapped[1]);
-  let url;
-  try { url = new URL(value); } catch { throw new Error('订阅链接不正确，应以 https:// 开头。'); }
-  if (!['http:', 'https:'].includes(url.protocol)) throw new Error('订阅链接不正确，应以 https:// 开头。');
-  return url.href;
+  try {
+    if (wrapped) value = decodeURIComponent(wrapped[1]);
+    const url = new URL(value);
+    const host = url.hostname.replace(/\.$/, '');
+    if (!/^https:\/\//i.test(value) || /[\x00-\x1f\\]/.test(value) || url.username || url.password ||
+        !host.includes('.') || /(?:^|\.)(localhost|local|internal|lan)$/.test(host) || url.port === '0' ||
+        url.href.length > 8192 || host.includes(':')) throw new Error();
+    if (net.isIPv4(host)) {
+      const [a, b] = host.split('.').map(Number);
+      if ([0, 10, 127].includes(a) || a >= 224 || (a === 169 && b === 254) ||
+          (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
+          (a === 100 && b >= 64 && b <= 127)) throw new Error();
+    }
+    return url.href;
+  } catch { throw new Error('订阅链接不正确，请使用公网 HTTPS 地址，或在本机导入配置文件、手动填写线路。'); }
 }
 
-async function download(link, fallback) {
+function wsl(args, input, timeout, maxBuffer) {
+  return new Promise((resolve, reject) => {
+    const exe = path.join(process.env.SystemRoot, 'System32', 'wsl.exe');
+    const child = execFile(exe, args, { windowsHide: true, encoding: 'buffer', timeout, maxBuffer,
+      env: { ...process.env, WSL_UTF8: '1', WSLENV: '' } }, (error, stdout, stderr) => {
+      if (error || stderr.length) reject(new Error());
+      else resolve(stdout);
+    });
+    child.stdin.on('error', reject).end(input);
+  });
+}
+
+// Only fixed local files are executable. The final frame is opaque URL data.
+// Older callers may still pass a system proxy callback. Never invoke it.
+async function download(link) {
   const url = parseLink(link);
-  let reason;
   try {
-    const r = await fetch(url, { headers: { 'User-Agent': 'clash.meta' }, signal: AbortSignal.timeout(20000) });
-    if (!r.ok) throw new Error(`服务器返回 ${r.status}`);
-    const data = Buffer.from(await r.arrayBuffer());
-    if (data.length > LIMIT) throw new Error('内容过大');
+    const files = ['verified-egress.py', 'receive-subscription.py', 'read-subscription.py']
+      .map(name => fs.readFileSync(path.join(__dirname, '..', 'outputs', name)));
+    const names = await wsl(['--list', '--running', '--quiet'], null, 5000, 65536);
+    if (!names.toString().replace(/\0/g, '').split(/\r?\n/).includes('Claude-WSL')) throw new Error();
+    const data = await wsl(['-d', 'Claude-WSL', '-u', 'root', '--exec', '/usr/bin/python3', '-IB', '-c',
+      'import sys; exec(sys.stdin.buffer.read(int(sys.argv[1]))); exec(sys.stdin.buffer.read(int(sys.argv[2])))',
+      ...files.map(file => String(file.length))], Buffer.concat([...files, Buffer.from(url)]), 38000, LIMIT);
+    if (!data.length) throw new Error();
     return data;
-  } catch (e) { reason = e.name === 'TimeoutError' ? '连接超时' : e.cause?.code || e.message; }
-  // Windows PowerShell uses the system proxy, so an active Clash Verge can help here.
-  if (fallback) {
-    const data = await fallback(url).catch(() => null);
-    if (data?.length) return data;
+  } catch {
+    throw new Error('无法安全读取订阅。请确认隔离工作区正在运行、固定出口已通过核验且链接有效。也可先在本机导入配置文件或手动填写线路。');
   }
-  // Never include the link: it contains the account token.
-  throw new Error(`下载订阅失败：${reason}。请检查链接是否过期。`);
 }
 
 const freePort = () => new Promise((resolve, reject) => {
@@ -154,6 +176,9 @@ function readContent(exe, content) {
         ...(latencyTarget ? { latencyTarget } : {}) };
     });
     return { nodes, groups: policies };
+  }).catch(() => {
+    // Parser diagnostics may quote subscription data. Jobs persist error messages.
+    throw new Error('无法读取订阅节点。请确认是有效的 Clash 订阅或配置文件，并检查套餐是否过期。');
   });
 }
 
@@ -203,17 +228,17 @@ function removeOldFiles(dir, keep) {
 
 // Replace the cached nodes only with content that mihomo accepts. The file name carries the
 // digest, so the generated configuration changes and the launcher restarts the proxy.
-async function refresh(dir, exe, fallback) {
+async function refresh(dir, exe) {
   const info = readInfo(dir);
   // A file that the user picked by hand has no source to read again.
   if (!info?.url && !info?.path) return null;
-  const content = info.url ? await download(info.url, fallback) : readFile(info.path);
+  const content = info.url ? await download(info.url) : readFile(info.path);
   const found = await readContent(exe, content);
   if (info.latencyGroup && !found.groups.some(g => g.name === info.node && g.latencyTarget === info.latencyGroup))
     throw new Error('自动选线的策略组已变化，已保留原订阅。请重新选择线路。');
   const wanted = [info.node, info.exitNode].filter(Boolean);
   const missing = wanted.find(name => ![...found.nodes, ...found.groups].some(n => n.name === name));
-  if (missing) throw new Error(`新的订阅里没有“${missing}”，已保留原来的节点。请重新选择。`);
+  if (missing) throw new Error('新的订阅里没有原来的线路，已保留原来的节点。请重新选择。');
   if (info.member !== undefined) groups.pinMember(groups.parse(content), info.exitNode || info.node, info.member);
   const file = fileName(content);
   // A running mihomo watches this file and would start all its checks again.
@@ -230,11 +255,11 @@ module.exports = { INFO, parseLink, download, readFile, readContent, measureDela
 // The launcher calls this once a day. A failed update keeps the previous nodes.
 if (require.main === module) {
   const dir = path.join(__dirname, 'proxy');
-  refresh(dir, path.join(dir, 'mihomo.exe')).then(() => process.exit(0), e => {
+  refresh(dir, path.join(dir, 'mihomo.exe')).then(() => process.exit(0), () => {
     // Try again in an hour instead of delaying every start.
     const hour = 3600 * 1000, file = path.join(dir, INFO);
     if (fs.existsSync(file)) fs.utimesSync(file, new Date(), new Date(Date.now() - 23 * hour));
-    console.error(e.message);
+    console.error('订阅更新失败，已保留原配置。请检查隔离工作区和固定出口，或在本机导入文件、手动填写线路。');
     process.exit(1);
   });
 }

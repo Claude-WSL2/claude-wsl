@@ -447,7 +447,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       let found, loaded = { id: saved && subscription.sourceId(saved), version: saved?.file };
       const result = await runJob('读取订阅', async step => {
         await step('检查本机 mihomo', requireBinary);
-        const content = url ? await step('下载订阅', () => subscription.download(source.url, system.downloadWithSystemProxy))
+        const content = url ? await step('下载订阅', () => subscription.download(source.url))
           : file ? subscription.readFile(file) : given ? Buffer.from(given) : fs.readFileSync(path.join(dir, saved.file));
         found = await step('读取节点和策略组', () => subscription.readContent(system.proxyProgram(root), content));
         if (!source) return;
@@ -482,7 +482,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       let found; // The page still lists the old nodes. It needs the new ones even if the start below fails.
       const result = await runJob('更新订阅', async step => {
         const { dir } = config.paths(root);
-        await step('下载并检查节点', async () => { if (!(found = await subscription.refresh(dir, system.proxyProgram(root), system.downloadWithSystemProxy))) throw new Error('这份配置是手动导入的，请重新导入。'); });
+        await step('下载并检查节点', async () => { if (!(found = await subscription.refresh(dir, system.proxyProgram(root)))) throw new Error('这份配置是手动导入的，请重新导入。'); });
         if (await settledDistro() === 'running') await start(step);
       });
       return { ...result, ...found };
@@ -503,12 +503,12 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       } finally { forget(); }
     },
     open: async ({ name, center }) => {
-      if (!['code', 'desktop', 'browser', 'files', 'trial', 'import-files', 'import-folder', 'import-project', 'paste', 'export', 'diagnose'].includes(name)) throw new config.InputError('请求格式不正确。');
+      if (!['code', 'desktop', 'browser', 'files', 'trial', 'mount-project', 'unmount-project', 'import-files', 'import-folder', 'import-project', 'paste', 'export', 'diagnose'].includes(name)) throw new config.InputError('请求格式不正确。');
       // The result of these is only shown in their window.
       const point = name === 'trial' && Array.isArray(center) && center.length === 2 &&
         center.every(n => Number.isInteger(n) && Math.abs(n) < 100000) ? center.join(',') : null;
       try {
-        await system.open(root, name, name.startsWith('import-') || ['paste', 'export', 'diagnose'].includes(name), point);
+        await system.open(root, name, name.startsWith('import-') || ['paste', 'export', 'diagnose', 'mount-project', 'unmount-project'].includes(name), point);
       } catch {
         throw new config.InputError('无法启动 Windows 启动器，请检查程序目录和 PowerShell。');
       }

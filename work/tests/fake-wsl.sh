@@ -6,6 +6,10 @@ box=${FAKE_WSL##*/}
 exists() { docker container inspect "$box" >/dev/null 2>&1; }
 boot() {
     docker start "$box" >/dev/null || return
+    if ! docker exec "$box" test -f /usr/local/share/ca-certificates/apt-test.crt; then
+        docker cp "$APT_CERT" "$box:/usr/local/share/ca-certificates/apt-test.crt" &&
+            docker exec "$box" update-ca-certificates >/dev/null 2>&1 || return 1
+    fi
     # Docker mounts this file. WSL writes it at every start, unless wsl.conf forbids that.
     docker exec "$box" bash -c 'cp /etc/resolv.conf /tmp/r; umount /etc/resolv.conf 2>/dev/null
         grep -qs "^generateResolvConf=false" /etc/wsl.conf || { rm -f /etc/resolv.conf; cat /tmp/r >/etc/resolv.conf; }'

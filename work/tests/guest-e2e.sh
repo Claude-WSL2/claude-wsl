@@ -1,6 +1,6 @@
 #!/bin/bash
 # End-to-end test of the Linux side in a DISPOSABLE Ubuntu 24.04, as root:
-#   docker run --rm --privileged -v "$PWD:/src:ro" ubuntu:24.04 bash /src/work/tests/guest-e2e.sh [guard|tools]
+#   bash work/tests/apt-fixture.sh [guard|tools]
 # Without an argument it runs both parts.
 # It installs packages, users and a test certificate, and simulates the Windows proxy.
 set -euo pipefail
@@ -20,41 +20,26 @@ if [[ "$part" != inside ]]; then
     umount /etc/resolv.conf 2>/dev/null || true
     cat "$work/resolv.conf" >/etc/resolv.conf
     userdel -r ubuntu 2>/dev/null || true  # Container images ship this user; WSL images do not.
+    # The minimal Docker image lacks the curl and CA bundle shipped by Ubuntu WSL.
+    unset no_proxy NO_PROXY
+    apt_fixture=(-o "Acquire::https::Proxy=$APT_FIXTURE" -o Acquire::https::CaInfo=/tmp/host-ca.crt
+        -o Acquire::https::AllowRedirect=false -o Dir::Etc::sourceparts=-
+        -o "Dir::Etc::sourcelist=$src/work/linux/ubuntu.sources" -o APT::Update::Error-Mode=any)
+    apt-get "${apt_fixture[@]}" update >/dev/null
+    apt-get "${apt_fixture[@]}" install -y --no-install-recommends curl ca-certificates >/dev/null
+    update-ca-certificates >/dev/null 2>&1
     echo '== install core only'
-    bash "$src/work/linux/bootstrap.sh" --ip 8.8.8.8 --try-proxy http://127.0.0.1:9 >"$work/apt.log" 2>&1 --with core || { tail -40 "$work/apt.log"; exit 1; }
-    grep -q 'Connecting directly' "$work/apt.log" && echo 'ok   an unreachable proxy does not stop the installation'
+    if bash "$src/work/linux/bootstrap.sh" --ip 8.8.8.8 --try-proxy http://127.0.0.1:9 --with core >"$work/apt.log" 2>&1; then
+        echo 'FAIL installed with a dead proxy'; exit 1
+    fi
+    grep -q 'Fixed exit verification failed' "$work/apt.log"
+    echo 'Acquire::https::Proxy::archive.ubuntu.com "http://127.0.0.1:9";' >/etc/apt/apt.conf.d/99old-proxy
+    NO_PROXY='*' no_proxy='*' bash "$src/work/linux/bootstrap.sh" --ip 8.8.8.8 --proxy "$APT_FIXTURE" --with core >"$work/apt.log" 2>&1 || { tail -40 "$work/apt.log"; exit 1; }
+    rm /etc/apt/apt.conf.d/99old-proxy
     tail -2 "$work/apt.log"
     grep -q claude-workspace /home/claude/.bashrc
     [[ -x "$guard" && ! -e /usr/local/bin/claude-browser && ! -e /etc/claude-remote-desktop ]]
     ! dpkg -s xrdp >/dev/null 2>&1
-
-    if [[ "$part" != guard ]]; then
-        (cd "$src" && bash work/tests/xfce-input.sh && python3 work/tests/test-xfce-session.py)
-        echo '== add components, keep user edits'
-        echo '# mine' >>/home/claude/.bashrc
-        cat "$work/resolv.conf" >/etc/resolv.conf  # Outside the workspace only for this test.
-        bash "$src/work/linux/bootstrap.sh" --packages-only --proxy DIRECT --with desktop,ssh,devtools >"$work/apt.log" 2>&1 || { tail -40 "$work/apt.log"; exit 1; }
-        python3 "$src/work/rebuild/guest/deploy.py" install --with desktop,ssh,devtools 2>/dev/null
-        grep -q '^# mine' /home/claude/.bashrc
-        desktop=/home/claude/Desktop
-        runuser -u claude -- test -r /usr/local/share/claude-trial/applications/claude-restore-icons.desktop
-        for item in files terminal firefox claude; do
-            runuser -u claude -- test -r "/usr/local/share/claude-trial/defaults/trial-$item.desktop"
-            test -x "$desktop/trial-$item.desktop"
-            cmp "$desktop/trial-$item.desktop" "/usr/local/share/claude-trial/defaults/trial-$item.desktop"
-        done
-        runuser -u claude -- rm "$desktop/trial-firefox.desktop"
-        echo '# mine' >>"$desktop/trial-claude.desktop"
-        runuser -u claude -- python3 -B "$src/work/tests/test-xfce-desktop.py"
-        for pass in 1 2; do
-            sleep 1  # The installer names backup archives with second resolution.
-            python3 "$src/work/rebuild/guest/deploy.py" install
-            test ! -e "$desktop/trial-firefox.desktop"
-            grep -q '^# mine' "$desktop/trial-claude.desktop"
-            python3 "$src/work/rebuild/guest/deploy.py" verify
-        done
-        runuser -u claude -- python3 -B "$src/work/tests/test-xfce-file-paste.py"
-    fi
 
     openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=test-ca -keyout "$work/ca.key" -out "$work/ca.crt" 2>/dev/null
     openssl req -newkey rsa:2048 -nodes -subj /CN=test -keyout "$work/tls.key" -out "$work/tls.csr" 2>/dev/null
@@ -229,6 +214,33 @@ expect 'monitor follows the new address' True verified True
 if $guard set-exit 10.0.0.1 2>/dev/null; then echo 'FAIL a private address was accepted'; exit 1; fi
 fi
 if [[ "$part" == guard ]]; then echo 'All guard tests passed.'; exit; fi
+
+touch "$work/packages"
+(cd "$src" && bash work/tests/xfce-input.sh && python3 work/tests/test-xfce-session.py)
+echo '== add components, keep user edits'
+echo '# mine' >>/home/claude/.bashrc
+workspace admin /bin/bash "$src/work/linux/bootstrap.sh" --packages-only --with desktop,ssh,devtools >"$work/apt.log" 2>&1 || { tail -40 "$work/apt.log"; exit 1; }
+python3 "$src/work/rebuild/guest/deploy.py" install --with desktop,ssh,devtools 2>/dev/null
+grep -q '^# mine' /home/claude/.bashrc
+desktop=/home/claude/Desktop
+runuser -u claude -- test -r /usr/local/share/claude-trial/applications/claude-restore-icons.desktop
+for item in files terminal firefox claude; do
+    runuser -u claude -- test -r "/usr/local/share/claude-trial/defaults/trial-$item.desktop"
+    test -x "$desktop/trial-$item.desktop"
+    cmp "$desktop/trial-$item.desktop" "/usr/local/share/claude-trial/defaults/trial-$item.desktop"
+done
+runuser -u claude -- rm "$desktop/trial-firefox.desktop"
+echo '# mine' >>"$desktop/trial-claude.desktop"
+runuser -u claude -- python3 -B "$src/work/tests/test-xfce-desktop.py"
+for pass in 1 2; do
+    sleep 1  # The installer names backup archives with second resolution.
+    python3 "$src/work/rebuild/guest/deploy.py" install
+    test ! -e "$desktop/trial-firefox.desktop"
+    grep -q '^# mine' "$desktop/trial-claude.desktop"
+    python3 "$src/work/rebuild/guest/deploy.py" verify
+done
+runuser -u claude -- python3 -B "$src/work/tests/test-xfce-file-paste.py"
+rm "$work/packages"
 
 echo '== projects and tools'
 if workspace run /usr/local/bin/claude-code 2>"$work/error"; then echo 'FAIL Claude Code is not installed yet'; exit 1; fi
