@@ -52,7 +52,7 @@ Claude Desktop 运行在独立的 WSL 2 发行版中。你指定固定出口，C
 
 自动下载 Ubuntu 镜像时，程序使用面板配置的完整代理线路。读取校验清单和传输镜像前后，两个 HTTPS 检测站点都须返回你填写的最终出口 IPv4。检测失败、代理不可用或服务器要求跳转时，程序会停止，不会改用其他线路或直连。请核对代理设置后重新安装或点“继续安装”，未完成的镜像支持续传。重装时先取得镜像，再删除旧环境。这些检查只覆盖请求前后，传输期间尚无 Linux 出口守护。
 
-**首次安装 Linux 软件包仍有直连风险。** 该步骤尚未采用上述出口核验。请先准备可信离线介质，未确认隔离和出口前不要继续联网安装。
+**首次安装和继续安装 Linux 软件包**时，即使用本地 Ubuntu 镜像，也要先在面板填写完整线路和最终出口 IPv4。命令行的 `-ExpectedIp` 不能单独提供线路。若显式指定 `-Proxy http://IPv4:端口`，该地址须是 WSL 可达的完整固定出口代理。Ubuntu 镜像需自带 curl 和 CA 证书。安装器只使用项目指定的 Ubuntu HTTPS 源，忽略旧 apt 代理设置。每次 apt 操作前后都从 Linux 核对两个检测站点，失败、超时或跳转即停止。修复后点“继续安装”。首次安装期间尚无持续出口守护，已装工作区添加组件仍在隔离环境和守护下进行。
 
 装好 Linux 环境后，程序会核验固定出口，再安装 Claude 等应用。[运行时的网络规则](#网络隔离与限制)也适用于这些应用。
 
@@ -337,7 +337,7 @@ Windows 与 Xfce 可以双向复制文字和图片。单次复制失败时可重
 | 把 Windows 上的项目放进 `projects` | `.\Claude-WSL import-project`。跳过 `node_modules` 等可重新生成的目录 |
 | 把截图或复制的文件交给 Claude Code | `.\Claude-WSL paste`，再到 Claude Code 里粘贴路径 |
 | 把项目导出成 ZIP | `.\Claude-WSL export my-app`，保存在 Windows 的“下载”文件夹 |
-| 在 Windows 浏览器打开开发服务 | `.\Claude-WSL forward 5173`，再打开 `http://localhost:5173` |
+| 在 Windows 浏览器打开开发服务 | `.\Claude-WSL forward 5173`，再打开 `http://localhost:5173`。仅限本机，端口用无前导零的十进制数（1024–65535，保留代理端口 3128 除外），关闭转发窗口即可停止 |
 | 断网时接回 tmux 里的任务 | `.\Claude-WSL offline` |
 | 查看断网原因 | `.\Claude-WSL status`。Claude Code 的状态栏也会显示 |
 | 在隔离环境的 root 终端安装软件包 | `.\Claude-WSL maintenance`，再运行 `apt-get install maven` |

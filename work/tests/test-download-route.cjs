@@ -23,14 +23,15 @@ const policy = () => ({
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'download-route-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const dir = path.join(root, 'proxy');
-  fs.mkdirSync(dir);
+  const runtime = path.join(root, 'runtime');
+  const dir = path.join(runtime, 'proxy');
+  fs.mkdirSync(dir, { recursive: true });
   for (const name of ['prepare-proxy.cjs', 'clash-groups.cjs', 'vendor'])
-    fs.cpSync(path.join(__dirname, '../../runtime', name), path.join(root, name), { recursive: true });
+    fs.cpSync(path.join(__dirname, '../../runtime', name), path.join(runtime, name), { recursive: true });
   const write = (name, value) => fs.writeFileSync(path.join(dir, name), JSON.stringify(value));
   write('exit.json', node('exit', 3004));
   fs.writeFileSync(path.join(dir, 'approved-exit.pin'), '127.0.0.1');
-  const run = (nic = 'download') => spawnSync(process.execPath, [path.join(root, 'prepare-proxy.cjs'),
+  const run = (nic = 'download') => spawnSync(process.execPath, [path.join(runtime, 'prepare-proxy.cjs'),
     '127.0.0.1', '127.0.0.1', nic, '--print'], { encoding: 'utf8' });
   const check = (...ports) => {
     const result = run();
@@ -47,7 +48,7 @@ function fixture(t) {
     config.proxies.forEach((p, i) => assert.equal(p['dialer-proxy'], config.proxies[i + 1]?.name));
     assert.ok(!fs.existsSync(path.join(dir, 'config.yaml')));
   };
-  return { write, check, run };
+  return { root, dir, write, check, run };
 }
 
 test('download freezes the whole nested chain and preserves daily policy', t => {
@@ -97,4 +98,30 @@ test('manual upstream list uses only the first hop or the fixed exit alone', t =
   check(3004, 3001);
   write('upstreams.json', []);
   check(3004);
+});
+
+test('image and apt generate the same frozen route and both reject a hostname relay', t => {
+  const { root, dir, write, run } = fixture(t);
+  const entry = path.join(root, 'outputs/Download-Proxy.cjs');
+  fs.mkdirSync(path.dirname(entry));
+  fs.copyFileSync(path.join(__dirname, '../../outputs/Download-Proxy.cjs'), entry);
+  write('subscription.json', { file, node: 'Main' });
+  const data = policy();
+  write(file, data);
+  const expected = JSON.parse(run().stdout);
+  delete expected['interface-name'];
+  const output = path.join(dir, 'download.yaml');
+  for (const [mode, port] of [['--image', 17898], ['--packages', 17897]]) {
+    const build = () => spawnSync(process.execPath, [entry, '127.0.0.1', String(port), '127.0.0.1', mode]);
+    write(file, policy());
+    assert.equal(build().status, 0);
+    assert.deepEqual(JSON.parse(fs.readFileSync(output)), {
+      ...expected, port, 'allow-lan': mode === '--packages', 'log-level': 'silent',
+    });
+    fs.unlinkSync(output);
+    data['proxy-providers'].source.payload[0].server = 'private.invalid';
+    write(file, data);
+    assert.equal(build().status, 1);
+    assert.ok(!fs.existsSync(output));
+  }
 });

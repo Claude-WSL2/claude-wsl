@@ -4,7 +4,7 @@ param(
     [string]$Image,              # Ubuntu 24.04 .wsl image. Downloaded when omitted
     [string]$ExpectedIp,         # Public IPv4 that websites must see
     [string]$Components,         # Comma-separated, see work/rebuild/guest/components.json
-    [string]$Proxy,              # HTTP proxy used only while downloading Ubuntu packages
+    [string]$Proxy,              # Explicit fixed exit for apt (HTTP IPv4 endpoint, verified in the guest)
     [string]$Mihomo,             # Trusted local mihomo executable, if not already installed
     [string]$InstallDirectory = (Join-Path $env:LOCALAPPDATA 'Claude-WSL-Distro'),
     [switch]$Reinstall,          # Back up personal files, delete the old installation, install and restore
@@ -308,7 +308,7 @@ function Remove-Distribution([bool]$Complete, $Resume) {
         # Keep the configured address. The first releases stored it inside the guard.
         $find = 'cat /etc/claude-workspace/expected-egress-ip 2>/dev/null || grep -m1 ^EXPECTED /usr/local/sbin/claude-egress-guard | tr -dc 0-9.'
         $address = "$(& $wsl -d $name -u root --exec /bin/bash -c $find | Select-Object -Last 1)".Trim()
-        if (Test-ExitAddress $address) { $script:ExpectedIp = $address; Write-Host "沿用原来的出口 IP：$address" }
+        if (Test-ExitAddress $address) { $script:ExpectedIp = $address; Write-Host "沿用原来的出口 IP。" }
     }
     Read-ExpectedIp
     if (!$Image) { $script:Image = Get-UbuntuImage }
@@ -506,14 +506,17 @@ function Connect-Workspace {
 # 127.0.0.1 in WSL is not the one in Windows, so apt reaches the proxy at the WSL gateway, where the
 # firewall rule of the dedicated proxy applies. Only during a first installation, before the workspace can run.
 function Start-PackageProxy {
-    if (!(Get-SystemProxy 'http://archive.ubuntu.com/') -and !(Test-Path -LiteralPath (Join-Path $proxyDirectory 'exit.json'))) { return }
     Install-FirewallRule
     $routes = @((& $wsl -d $name -u root --exec ip -j route | ConvertFrom-Json) | ForEach-Object { $_ })
+    if ($LASTEXITCODE -ne 0) { throw '读取 WSL 网络失败。请修复后继续安装。' }
     $default = $routes | Where-Object dst -eq 'default' | Select-Object -First 1
     $connected = $routes | Where-Object { $_.prefsrc -and $_.dev -eq $default.dev } | Select-Object -First 1
-    if ($default.gateway -and $connected.prefsrc) {
-        Start-DownloadProxy $default.gateway 17897 $connected.prefsrc @($wsl, '-d', $name, '-u', 'root', '--exec', '/usr/bin/curl')
+    if (!(Test-ExitAddress $default.gateway) -or !(Test-ExitAddress $connected.prefsrc)) {
+        throw '缺少 WSL 网关或源地址。请修复后继续安装。'
     }
+    Start-DownloadProxy $default.gateway 17897 $connected.prefsrc
+    if (!$script:downloadProxy) { throw '固定出口代理不可用。请检查配置和端口后继续安装。' }
+    $script:downloadProxy
 }
 function Install-Distribution {
     Read-ExpectedIp
@@ -534,13 +537,15 @@ function Install-Distribution {
         & $wsl --terminate $name | Out-Null
     }
     try {
-        if (!$Proxy) { Start-PackageProxy }
+        if ($Proxy -and ($Proxy -cnotmatch '^http://([0-9.]+):([1-9][0-9]{0,4})\z' -or
+            !(Test-ExitAddress $Matches[1]) -or [int]$Matches[2] -gt 65535)) {
+            throw '软件包代理须为完整固定出口的 http://IPv4:端口 地址。'
+        }
+        $endpoint = if ($Proxy) { $Proxy } else { Start-PackageProxy }
         Write-Phase '安装 Linux 环境'
         Copy-GuestSources
-        $options = @('--ip', $ExpectedIp, '--with', $Components)
-        # A proxy that the user named is the only way. One that setup found may be left out.
-        if ($Proxy) { $options += @('--proxy', $Proxy) } elseif ($downloadProxy) { $options += @('--try-proxy', $downloadProxy) }
-        Invoke-Guest (@('/bin/bash', "$stage/work/linux/bootstrap.sh") + $options) '安装未完成。请重新打开 Claude-WSL，点“继续安装”。如果提示网络不可达，请先重启电脑。'
+        $options = @('--ip', $ExpectedIp, '--with', $Components, '--proxy', $endpoint)
+        Invoke-Guest (@('/bin/bash', "$stage/work/linux/bootstrap.sh") + $options) '安装未完成。请重新打开 Claude-WSL，点“继续安装”。请先检查固定出口、WSL 网络与防火墙。'
     } finally { Stop-DownloadProxy }
 }
 function Update-Distribution {
