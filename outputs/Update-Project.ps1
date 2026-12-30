@@ -25,7 +25,13 @@ function Invoke-UpdateWsl([string]$Arguments, [IO.Stream]$Sink, [int]$Seconds, [
     $child.StartInfo.RedirectStandardOutput = $true
     $child.StartInfo.RedirectStandardError = $true
     try {
-        $null = $child.Start()
+        # As in Native-Process.ps1, prevent .NET Framework from writing a
+        # console preamble before we can access StandardInput.BaseStream.
+        $previous = [Console]::InputEncoding
+        try {
+            [Console]::InputEncoding = New-Object Text.UTF8Encoding($false)
+            $null = $child.Start()
+        } finally { [Console]::InputEncoding = $previous }
         $null = $child.StandardError.ReadToEndAsync()
         $copy = $child.StandardOutput.BaseStream.CopyToAsync($Sink)
         # PowerShell 5.1 can inherit an OEM code page or a UTF-16 console.
@@ -63,6 +69,19 @@ from pathlib import Path
 def read(*args):
     return json.loads(subprocess.check_output(args, timeout=3))
 
+def valid_lease(text, gateway):
+    # nft omits the per-element timeout when it matches the set default.
+    match = re.fullmatch(
+        r'\s*table inet claude_egress\s*\{\s*set application_lease\s*\{\s*'
+        r'type ipv4_addr\s+(?:flags timeout\s+)?(?:(timeout 12s)\s+)?'
+        r'elements\s*=\s*\{\s*' + re.escape(gateway) +
+        r'(?: (timeout 12s))? expires (?:(\d{1,2})s)?(?:(\d{1,3})ms)?\s*\}\s*\}\s*\}\s*',
+        text, re.ASCII)
+    if not match or not (match[1] or match[2]):
+        return False
+    seconds, millis = (int(part or 0) for part in match.group(3, 4))
+    return 0 < seconds * 1000 + millis <= 12000
+
 def verified():
     routes = read('/usr/sbin/ip', '-j', 'route')
     gateway = next(r['gateway'] for r in routes if r.get('dst') == 'default' and r.get('gateway'))
@@ -73,12 +92,11 @@ def verified():
     probes = status['probes']
     sites = {'https://api.ipify.org', 'https://ipv4.icanhazip.com', 'https://checkip.amazonaws.com'}
     good = {p['endpoint'] for p in probes if p.get('endpoint') in sites and p.get('ok') is True and p.get('ip') == pin}
-    lease = r'elements\s*=\s*\{\s*' + re.escape(gateway) + r'\s+timeout\s+12s\s+expires\s+[1-9]\d*(?:s(?:\d+ms)?|ms)\s*\}'
     if not (status['open'] is True and status['monitor_alive'] is True and status['reason'] == 'verified'
             and status['gateway'] == gateway == relay and status['expected_ip'] == pin
             and 0 <= time.time() - status['verified_at'] < 12 and len(good) >= 2
             and not any(p.get('ip') and p['ip'] != pin for p in probes)
-            and re.search(lease, status['kernel_lease'])):
+            and valid_lease(status['kernel_lease'], gateway)):
         raise SystemExit(1)
     return gateway, pin
 

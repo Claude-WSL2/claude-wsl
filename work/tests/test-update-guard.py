@@ -36,7 +36,16 @@ def fake_wsl(args):
     if case == 'mismatch':
         probes.append(dict(endpoint='third', ip='203.0.113.2', ok=False))
     files = {'/etc/claude-workspace/expected-egress-ip': pin, '/run/claude-workspace/gateway': gateway}
-    lease = 'elements = { ' + gateway + ' timeout 12s expires 9s320ms }'
+    lease = """table inet claude_egress {
+        set application_lease {
+            type ipv4_addr
+            timeout 12s
+            elements = { 192.0.2.1 expires 11s28ms }
+        }
+    }
+    """
+    explicit = lease.replace('expires 11s28ms', 'timeout 12s expires 870ms')
+    active = explicit if args[-1] == '300' else lease
 
     def read(cmd, timeout):
         if cmd == ('/usr/sbin/ip', '-j', 'route'):
@@ -46,7 +55,7 @@ def fake_wsl(args):
         return json.dumps(dict(open=case != 'closed', monitor_alive=case != 'dead', reason='verified',
                                gateway=gateway, expected_ip=pin, probes=probes,
                                verified_at=time.time() - (20 if case == 'stale' else 0),
-                               kernel_lease='' if case == 'expired' else lease))
+                               kernel_lease='' if case == 'expired' else active))
 
     def transfer(cmd, stderr, timeout):
         record('T')
@@ -69,7 +78,23 @@ def fake_wsl(args):
     sys.argv = ['-', *args[-2:]]
     with patch.object(Path, 'read_text', lambda p: files[p.as_posix()]), \
             patch.object(subprocess, 'check_output', read), patch.object(subprocess, 'run', transfer):
-        exec(source, {})
+        namespace = {}
+        exec(source, namespace)
+        valid = namespace['valid_lease']
+        assert valid(explicit.replace('timeout 12s', '', 1), gateway)
+        assert not valid(lease.replace('timeout 12s', ''), gateway)
+        for remaining in ('870ms', '1ms', '12s', '11s999ms'):
+            sample = lease.replace('11s28ms', remaining)
+            assert valid(sample, gateway)
+            assert valid(sample.replace('type ipv4_addr', 'type ipv4_addr\nflags timeout'), gateway)
+        for old, new in [('claude_egress', 'other'), ('application_lease', 'other'),
+                         ('type ipv4_addr', 'type ipv6_addr'), ('timeout 12s', 'timeout 13s'),
+                         (gateway, gateway + '0'), (gateway, gateway + ', ' + gateway),
+                         ('expires', 'timeout 11s expires'), (gateway + ' expires 11s28ms', '')]:
+            assert not valid(lease.replace(old, new), gateway)
+        for remaining in ('0s', '0ms', '0s0ms', '13s', '12s1ms', '11s1000ms', '-1ms', ''):
+            assert not valid(lease.replace('11s28ms', remaining), gateway)
+        assert not valid(lease + lease, gateway)
     if case == 'exit':
         sys.exit(42)
 
@@ -83,6 +108,10 @@ def test(repo, sha, zip_path, installed):
     assert 'wsl.exe' not in source and '$env:FAKE_WSL' in source
     source = source.replace('Arguments = $Arguments', """Arguments = '-B "' + $env:DRIVER + '" fake ' + $Arguments""")
     source = source.replace('from pathlib import Path', 'from pathlib import Path  # 输入')
+    source = source.replace('function Invoke-UpdateWsl', '''[Console]::InputEncoding = [Text.Encoding]::Unicode
+function Invoke-UpdateWsl''', 1)
+    source = source.replace('$stdin = $child', '''if ([Console]::InputEncoding.CodePage -ne 1200) { throw 'encoding' }
+        $stdin = $child''')
     assert 'DRIVER' in source and 'Invoke-WebRequest' not in source and 'Invoke-RestMethod' not in source
     script.write_text(source, encoding='utf-8-sig')
     trace = work / 'trace'
