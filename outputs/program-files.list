@@ -2,13 +2,21 @@
 .gitignore
 Claude-WSL.cmd
 LICENSE
+modules/forward/linux/claude-port-bridge
+modules/forward/windows/Forward-Port.cjs
 modules/input-method/linux/claude-input-method-settings
+<<<<<<< HEAD
 modules/launch/linux/wslg-pointer
 modules/launch/panel/launch-button.html
 modules/launch/panel/launch.cjs
 modules/launch/panel/launch.html
 modules/launch/panel/launch.js
 modules/launch/windows/Wslg-Pointer.ps1
+=======
+modules/projects/linux/mounts.py
+modules/projects/windows/Mount-Project.ps1
+modules/projects/windows/ProjectDirectory.cs
+>>>>>>> origin/main
 outputs/Assist.ps1
 outputs/bootstrap.json
 outputs/Check-WSLg-Display.ps1
@@ -30,6 +38,8 @@ outputs/Manage-Projects.ps1
 outputs/Native-Process.ps1
 outputs/Prepare-Isolated-SSH.ps1
 outputs/program-files.list
+outputs/read-subscription.py
+outputs/receive-subscription.py
 outputs/Resume-Codex-Claude-Conversation.ps1
 outputs/Setup.ps1
 outputs/Shortcuts.ps1
@@ -44,6 +54,7 @@ outputs/Start-T3-Claude-WSL.ps1
 outputs/Start-Trial-Desktop.ps1
 outputs/Start-WSL-Maintenance.ps1
 outputs/Update-Project.ps1
+outputs/verified-egress.py
 outputs/Window.cs
 outputs/Window.ps1
 panel/assets.cjs
@@ -111,7 +122,6 @@ work/linux/claude-input-method
 work/linux/claude-local-desktop.py
 work/linux/claude-local-viewer.desktop
 work/linux/claude-open-file
-work/linux/claude-port-bridge
 work/linux/claude-remote-control
 work/linux/claude-remote-session
 work/linux/claude-restore-icons

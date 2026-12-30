@@ -45,17 +45,22 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 2  # Include the base of the PR merge commit for the announcement check.
+          fetch-depth: 0  # Announcement history may predate the merge commit parent.
       - run: python3 -m py_compile .github/ci-health.py .github/actions/test-assets/assets.py
       - run: python3 work/tests/test-ci.py
+      - run: node --test work/tests/test-download-route.cjs
+      - run: node --test modules/forward/tests/forward.cjs
       - run: python3 -B work/tests/test-guest-sources.py
       - run: node --test work/tests/test-panel.cjs
         env:
           PANEL_NOTES_BASE: ${{ github.base_ref == 'main' && github.event.pull_request.base.sha || '' }}
+      - run: node --test work/tests/test-subscription.cjs
       - run: python3 work/tests/test-import.py
+      - run: docker run --rm --network none -v "$PWD:/src:ro" ubuntu:24.04 bash /src/work/tests/test-update-apps.sh
       - run: python3 work/tests/test-clipboard-files.py
       - run: bash work/tests/test-pointer-launch.sh
       - run: bash modules/input-method/tests/settings.sh
+      - run: bash work/tests/test-apt.sh
       - run: bash work/tests/test-disk-check.sh
       - run: python3 -B work/rebuild/guest/deploy.py check-sources
   integration:
@@ -85,7 +90,7 @@ jobs:
         part: [guard, tools]
     steps:
       - uses: actions/checkout@v5
-      - run: docker run --rm --privileged -v "$PWD:/src:ro" ubuntu:24.04 bash /src/work/tests/guest-e2e.sh ${{ matrix.part }}
+      - run: bash work/tests/apt-fixture.sh ${{ matrix.part }}
   resume:
     timeout-minutes: 30
     needs: select

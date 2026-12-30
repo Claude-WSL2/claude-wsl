@@ -8,4 +8,4 @@ This is an isolated Linux environment on Windows. The rules below are deliberate
 - "Connection reset" or refused proxy connections usually mean that the exit guard closed the network. `/usr/local/bin/claude-egress-line` shows the reason. Ask the user to open Claude-WSL on Windows. Do not change the proxy settings.
 - `sudo` does not work ("no new privileges"). For system packages, ask the user to run `.\Claude-WSL maintenance` on Windows and then `apt-get install NAME`. Compilers and pip come with the optional component `devtools`. For Python packages, prefer a virtual environment.
 - A development server is not visible from Windows. Ask the user to run `.\Claude-WSL forward PORT` on Windows, then open `http://localhost:PORT` there.
-- Windows drives are not mounted. Files arrive in `~/Downloads/Imports` or `~/projects` when the user imports them.
+- Windows drives are not automatically mounted. Explicitly shared folders in `~/projects` are live Windows originals, read-only by default. Files arrive in `~/Downloads/Imports` or `~/projects` when the user imports them.

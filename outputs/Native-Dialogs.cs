@@ -42,6 +42,7 @@ namespace ClaudeFilePaste
             public string action { get; set; }
             public string name { get; set; }
             public bool multiple { get; set; }
+            public string[] projects { get; set; }
             public bool directory { get; set; }
         }
 
@@ -133,9 +134,20 @@ namespace ClaudeFilePaste
             string[] paths;
             if (request.directory)
             {
-                using (var dialog = new FolderBrowserDialog { Description = "选择要复制到 Claude 的本地文件夹" })
+                using (var dialog = new FolderBrowserDialog { Description = "选择本地文件夹（已挂载项目直接打开，其他文件夹复制到 Linux）" })
                 {
                     if (dialog.ShowDialog() != DialogResult.OK) { output.WriteLine("!"); return; }
+                    if (request.projects != null)
+                    {
+                        int index = Array.FindIndex(request.projects, p =>
+                            String.Equals(p, dialog.SelectedPath, StringComparison.OrdinalIgnoreCase));
+                        if (index >= 0)
+                        {
+                            output.WriteLine("project " + index);
+                            output.WriteLine(".");
+                            return;
+                        }
+                    }
                     paths = new[] { dialog.SelectedPath };
                 }
             }
