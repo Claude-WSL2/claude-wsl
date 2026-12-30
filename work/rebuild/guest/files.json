@@ -9,6 +9,7 @@
   {"component": "core", "source": "install-tools.sh", "path": "/usr/local/sbin/claude-install-tools", "owner": "root", "group": "root", "mode": "755"},
   {"component": "core", "source": "claude-egress-guard", "path": "/usr/local/sbin/claude-egress-guard", "owner": "root", "group": "root", "mode": "755"},
   {"component": "core", "source": "profile.sh", "path": "/etc/claude-workspace/profile.sh", "owner": "root", "group": "root", "mode": "644"},
+  {"component": "core", "source": "claude-node", "path": "/usr/local/libexec/claude-node/node", "owner": "root", "group": "root", "mode": "755"},
   {"component": "core", "source": "dnscrypt-proxy.toml", "path": "/etc/claude-workspace/dnscrypt-proxy.toml", "owner": "root", "group": "root", "mode": "644"},
   {"component": "core", "source": "network.nft", "path": "/etc/claude-workspace/network.nft", "owner": "root", "group": "root", "mode": "644"},
   {"component": "core", "source": "wsl.conf", "path": "/etc/wsl.conf", "owner": "root", "group": "root", "mode": "644"},

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-30",
+  "items": [
+    {
+      "icon": "news",
+      "title": "运行 node 和 npm 时不再多出两行代理警告",
+      "summary": "只隐藏 EnvHttpProxyAgent 实验功能提示，其他警告照常显示，仍通过固定出口联网。",
+      "detail": "更新 Linux 环境后，在新开的终端和应用窗口里生效。在工作环境里，node 命令会先经过一个小脚本，再启动原来的 Node.js。自己安装的 Node.js 和已设置的 NODE_OPTIONS 不受影响。直接运行 /opt/node/bin/node，或程序用完整路径启动子进程时，仍会看到这条提示。"
+    }
+  ]
+}
