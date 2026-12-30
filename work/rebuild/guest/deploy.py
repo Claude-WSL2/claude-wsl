@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
 """Install or verify the release's custom guest files. No network or service starts."""
 import argparse
-import grp
 import hashlib
 import ipaddress
 import json
 import os
 import re
-from pathlib import Path
-import pwd
+from pathlib import Path, PurePosixPath
 import secrets
 import shutil
 import stat
@@ -18,12 +16,14 @@ import tarfile
 import tempfile
 import time
 
+if os.name == "posix":
+    import grp
+    import pwd
 
-HERE = Path(__file__).resolve().parent
-SOURCE = HERE.parent.parent / "linux"
-MANIFEST = HERE / "files.json"
+
+HERE = Path(os.path.abspath(__file__)).parent
+ROOT = HERE.parent.parent.parent
 PIN = Path("/etc/claude-workspace/expected-egress-ip")
-COMPONENTS = HERE / "components.json"
 MARKER = Path("/var/lib/claude-workstation-rebuild/guest-mode")
 SELECTED = MARKER.with_name("components.json")  # Chosen components of this distribution.
 INSTALLED = MARKER.with_name("installed.json")  # Digests of the files last written here.
@@ -49,8 +49,79 @@ def require(condition, message):
         raise SystemExit(message)
 
 
+def unique_entries(pairs):
+    entries = dict(pairs)
+    if len(entries) != len(pairs):
+        raise ValueError("Duplicate release entry")
+    return entries
+
+
+def valid_part(part):
+    # Same portable spelling as Stage-Host.ps1, before any path normalization.
+    return (re.fullmatch(r"[A-Za-z0-9_.+-]+", part) is not None and not part.endswith(".")
+            and not re.match(r"(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)", part, re.I))
+
+
+def source_names(rows):
+    """Map each distinct manifest spelling to its repository/archive name."""
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("Expected a nonempty guest manifest")
+    names, seen = {}, {}
+    for row in rows:
+        name = row.get("source") if isinstance(row, dict) else None
+        if not isinstance(name, str):
+            raise ValueError("Expected a guest source name")
+        parts = name.split("/")
+        if len(parts) == 1:
+            arc = "work/linux/" + name
+        elif (len(parts) == 4 and parts[0] == "modules" and parts[2] == "linux"
+              and re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", parts[1]) and valid_part(parts[1])):
+            arc = name
+        else:
+            raise ValueError(f"Invalid guest source: {name!r}")
+        if not valid_part(parts[-1]) or seen.setdefault(arc.lower(), arc) != arc:
+            raise ValueError(f"Invalid or conflicting guest source: {name!r}")
+        names[name] = arc
+    return names
+
+
+def check_plain(path, directory):
+    info = path.lstat()
+    expected = stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+    if not expected or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise ValueError(f"Linked or unexpected release path: {path}")
+
+
+def plain_file(root, name, listings=None):
+    """Walk a portable relative name without following links or Windows aliases."""
+    path = root
+    if listings is None:
+        listings = {}
+    for part in name.split("/"):
+        check_plain(path, directory=True)
+        if not valid_part(part):
+            raise ValueError(f"Invalid release path: {name!r}")
+        if os.name == "nt":
+            # Windows opens incorrect casing too. Cache only spellings for this pass.
+            if path not in listings:
+                listings[path] = set(os.listdir(path))
+            if part not in listings[path]:
+                raise ValueError(f"Missing release path or case mismatch: {name!r}")
+        path = path / part
+    check_plain(path, directory=False)
+    return path
+
+
+def guest_file(name):
+    return plain_file(ROOT, "work/rebuild/guest/" + name)
+
+
 def load_components():
-    return json.loads(COMPONENTS.read_text(encoding="utf-8"))
+    return json.loads(guest_file("components.json").read_text(encoding="utf-8"))
+
+
+def load_rows():
+    return json.loads(guest_file("files.json").read_text(encoding="utf-8"), object_pairs_hook=unique_entries)
 
 
 def with_requirements(names):
@@ -71,7 +142,7 @@ def installed_components():
     if not GUARD.exists():
         return []
     # Installed before components existed: recognize them by their files.
-    rows = json.loads(MANIFEST.read_text())
+    rows = load_rows()
     return [name for name in load_components() if any(r["component"] == name and Path(r["path"]).exists() for r in rows)]
 
 
@@ -85,18 +156,19 @@ def choose_components(requested):
 
 
 def source_files(components=None):
-    rows = json.loads(MANIFEST.read_text())
+    rows = load_rows()
+    names = source_names(rows)
     known = load_components()
     paths = set()
+    listings = {}
     for row in rows:
-        src = SOURCE / row["source"]
-        path = Path(row["path"])
-        require(src.parent == SOURCE and not src.is_symlink(), "Invalid source path")
+        path = PurePosixPath(row["path"])
         require(path.is_absolute() and ".." not in path.parts and path not in paths, "Invalid manifest path")
         require(row["component"] in known, f"Unknown component in manifest: {row['component']}")
         paths.add(path)
         if components is None or row["component"] in components:
-            yield path, row, src.read_bytes()
+            src = plain_file(ROOT, names[row["source"]], listings)
+            yield Path(path), row, src.read_bytes()
 
 
 def read_pin(path):

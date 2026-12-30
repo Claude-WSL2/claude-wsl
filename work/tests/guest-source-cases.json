@@ -1,0 +1,26 @@
+{
+  "valid": [
+    ["resolv.conf", "work/linux/resolv.conf"],
+    ["A_b-2+3.sh", "work/linux/A_b-2+3.sh"],
+    ["modules/desktop-2/linux/launch.py", "modules/desktop-2/linux/launch.py"],
+    ["modules/7/linux/.profile", "modules/7/linux/.profile"]
+  ],
+  "invalid": [
+    null, 1, false, [], {}, "", ".", "..", "./a", "../a", "a/b", "/a", "C:/a", "C:a",
+    "\\\\host\\a", "work/linux/a", "a\\b", "a:b", "a.", "a ", "a b", "a\n", "a\u0000b",
+    "a*", "a?", "a|b", "a\"b", "a<b", "a>b", "a~1", "汉字", "con", "PRN.txt", "aux.",
+    "NUL.a.b", "com0", "Com9.txt", "LPT1", "lpt0.a", "COM¹", "CONIN$", "CONOUT$",
+    "modules/a/linux", "modules/a/linux/", "modules/a/linux/.", "modules/a/linux/..",
+    "modules/a/linux/a/b", "modules/a/linux//a", "modules/a/linux/../a", "modules/a/linux/a\\b",
+    "modules\\a\\linux\\a", "Modules/a/linux/a", "modules/a/Linux/a", "modules/a/windows/a",
+    "modules//linux/a", "modules/../linux/a", "modules/-a/linux/a", "modules/a-/linux/a",
+    "modules/a--b/linux/a", "modules/a_b/linux/a", "modules/A/linux/a", "modules/a.b/linux/a",
+    "modules/con/linux/a", "modules/com1/linux/a", "modules/a/linux/NUL.txt", "modules/a/linux/a."
+  ],
+  "acceptedTogether": [
+    ["a", "a"], ["a", "modules/demo/linux/a"], ["modules/demo/linux/a", "modules/other/linux/a"]
+  ],
+  "conflicts": [
+    ["a", "A"], ["modules/demo/linux/x.py", "modules/demo/linux/X.py"]
+  ]
+}
