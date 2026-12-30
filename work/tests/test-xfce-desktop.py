@@ -371,6 +371,32 @@ def clipboard():
                     raise AssertionError(errors)
 
 
+def native_input(root):
+    from gi.repository import Gio
+    dialogs = module('claude-native-dialogs')
+    portal = dialogs.Portal.__new__(dialogs.Portal)
+    portal.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+    service = ('org.fcitx.Fcitx5',)
+    assert not portal.dbus('NameHasOwner', '(s)', service)
+    config = root / '.config/fcitx5'
+    config.mkdir(parents=True, exist_ok=True)
+    original = b'[Behavior]\nActiveByDefault=False\n'
+    (config / 'config').write_bytes(original)
+    with dialogs.input_method(portal) as module_name:
+        assert module_name == 'fcitx'
+        pid = portal.dbus('GetConnectionUnixProcessID', '(s)', service)
+        env = Path(f'/proc/{pid}/environ').read_bytes().split(b'\0')
+        private = Path(next(item.split(b'=', 1)[1].decode() for item in env
+                            if item.startswith(b'XDG_CONFIG_HOME=')))
+        assert private != config.parent and (private / 'fcitx5/config').read_bytes() == original
+        assert b'--disable=wayland,cloudpinyin,xim' in Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\0')
+    assert not private.exists() and not portal.dbus('NameHasOwner', '(s)', service)
+    assert (config / 'config').read_bytes() == original
+    with patch.object(dialogs, 'FCITX', str(root / 'missing-fcitx')):
+        with dialogs.input_method(portal) as module_name:
+            assert module_name == 'xim'
+
+
 def native_dialogs(root):
     import hashlib
     import io
@@ -597,6 +623,7 @@ def test(root, sample=None):
     assert Gtk.init_check()[0]
     (root / 'netns-id').write_text(os.readlink('/proc/self/ns/net'))
     native_dialogs(root)
+    native_input(root)
     portal_save()
     desktop_drop(sample)
     if sample is None:

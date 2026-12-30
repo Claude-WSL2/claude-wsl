@@ -23,6 +23,7 @@ $env:WSL_UTF8 = '1'
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
 . (Join-Path $PSScriptRoot 'Native-Process.ps1')
 . (Join-Path $PSScriptRoot 'Download.ps1')
+. (Join-Path $PSScriptRoot 'Disk-Space.ps1')
 $name = 'Claude-WSL'
 $firewallRule = 'Claude-WSL-Proxy'
 $root = Split-Path -Parent $PSScriptRoot
@@ -59,6 +60,8 @@ function Get-Checks {
     New-Check '处理器' ($env:PROCESSOR_ARCHITECTURE -eq 'AMD64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'AMD64') '需要 x64 Windows'
     $wslVersion = if (Test-Path -LiteralPath $wsl) { (& $wsl --version 2>$null | Select-Object -First 1) -replace '[^0-9.]', '' }
     New-Check 'WSL 2' $wslVersion $(if ($wslVersion) { $wslVersion } else { '还没有安装 Windows 的 Linux 支持' })
+    $space = Get-SpaceProblem $tightSpace
+    if ($space) { New-Check '磁盘空间' $false "$space。请先清理，至少留出 5 GB。如果窗口打不开，清理后再点「全部停止」，然后重新打开" }
     $config = Join-Path $env:USERPROFILE '.wslconfig'
     $mode = if (Test-Path -LiteralPath $config) {
         [regex]::Match((Get-Content -LiteralPath $config -Raw), '(?im)^\s*networkingMode\s*=\s*"?(\w+)').Groups[1].Value
