@@ -122,7 +122,7 @@ def read_index(data):
 def check_sources(sums, data):
     rows = json.loads(data, object_pairs_hook=deploy.unique_entries)
     expected = set(deploy.source_names(rows).values())
-    actual = {n for n in sums if n.lower().startswith(('work/linux/', 'modules/'))}
+    actual = {n for n in sums if n.lower().startswith(('work/linux/', 'modules/', 'shared/'))}
     if actual != expected:
         raise ValueError('Guest release sources differ from files.json')
 

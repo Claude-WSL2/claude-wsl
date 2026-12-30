@@ -154,8 +154,10 @@ namespace ClaudeWsl
         }
 
         // ---- the panel and what it needs
-        static string FindNode()
+        string FindNode()
         {
+            var bundled = Path.Combine(root, "runtime", "node", "node.exe");
+            if (File.Exists(bundled)) return bundled;
             return (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';').Where(p => p.Trim() != "")
                 .Select(p => { try { return Path.Combine(p.Trim().Trim('"'), "node.exe"); } catch (ArgumentException) { return ""; } }).FirstOrDefault(File.Exists);
         }
@@ -190,7 +192,7 @@ namespace ClaudeWsl
             var node = FindNode();
             if (node == null)
             {
-                text.Text = "第一次使用，正在下载界面需要的组件（约 30 MB）。\n\n请保持窗口打开，通常需要几分钟。";
+                text.Text = "正在检查本地 Node.js。\n\n请保持窗口打开，通常需要几分钟。";
                 await Assist("node");
                 node = FindNode();
                 if (node == null) throw new Exception("没有找到 Node.js。");
@@ -222,7 +224,7 @@ namespace ClaudeWsl
         {
             if (!HasRuntime())
             {
-                text.Text = "正在安装显示窗口需要的 Microsoft WebView2。\n\n请保持窗口打开，通常需要几分钟。";
+                text.Text = "正在检查并安装本地 Microsoft WebView2。\n\n请保持窗口打开，通常需要几分钟。";
                 await Assist("webview2");
                 text.Text = "正在打开……";
             }

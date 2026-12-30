@@ -74,8 +74,9 @@ def source_names(rows):
         parts = name.split("/")
         if len(parts) == 1:
             arc = "work/linux/" + name
-        elif (len(parts) == 4 and parts[0] == "modules" and parts[2] == "linux"
-              and re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", parts[1]) and valid_part(parts[1])):
+        elif (parts[:-3] in (["modules"], ["modules", "apps"], ["modules", "access"], ["shared"])
+              and parts[-2] == "linux" and valid_part(parts[-3])
+              and re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", parts[-3])):
             arc = name
         else:
             raise ValueError(f"Invalid guest source: {name!r}")

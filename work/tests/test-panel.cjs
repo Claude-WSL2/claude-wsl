@@ -7,17 +7,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const project = path.join(__dirname, '../..');
-const { createPanel, listen, noteFile } = require('../../panel/server.cjs');
+const { listen, noteFile } = require('../../panel/server.cjs');
 
-test('the inline scripts in the panel compile', () => {
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
-  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
-  assert.ok(scripts.length);
-  const { Script } = require('node:vm');
-  for (const [, source] of scripts) new Script(source, { filename: 'panel/index.html' });
-});
-
-const ok = { code: 0, out: '', err: '' };
+const { startPanel, ok } = require('./panel-api.cjs');
 const input = () => ({
   nodes: [
     { name: 'A', type: 'hysteria2', server: '198.51.100.1', port: '443', password: 'node-secret', extra: { sni: 'example.com', 'obfs-password': 'obfs-secret' } },
@@ -39,29 +31,10 @@ async function fixture(t, overrides = {}, prepare = () => {}) {
   fs.writeFileSync(path.join(root, 'work/rebuild/guest/files.json'), JSON.stringify([{ component: 'core', source: 'x', path: '/x' }]));
   if (overrides.version) fs.writeFileSync(path.join(root, 'version.txt'), overrides.version);
   prepare(root);
-  const calls = [], jobs = [];
-  const log = name => async (...a) => { calls.push(name === 'ip' ? `ip ${a[0]}` : name); return ok; };
-  const system = {
-    distro: async () => 'running', hasProxyBinary: () => true, protect: log('protect'), closeGate: log('close'),
-    setEgressIp: log('ip'), start: log('start'), stop: log('stop'), saveJob: (_, job) => { jobs.push(job); },
-    guardStatus: async () => ({ ...ok, out: JSON.stringify({ open: true, monitor_alive: true, expected_ip: '8.8.8.8', kernel_lease: 'elements = { 172.20.0.1 }' }) }),
-    checks: async () => ({ ...ok, out: '[{"Name":"Node.js","Ok":true,"Detail":"22","Later":false}]' }),
-    guestState: async () => ({ ...ok, out: 'complete\n["core"]' }),
-    ...overrides,
-  };
-  const { server, token } = createPanel({ root, system, restart: () => calls.push('restart') });
-  await listen(server, 0);
-  t.after(() => { server.close(); fs.rmSync(root, { recursive: true, force: true }); });
-  const port = server.address().port;
-  const request = (name, data, headers = {}) => new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port, path: name, method: data ? 'POST' : 'GET', headers: { 'X-Panel-Token': token, ...headers } }, res => {
-      let s = ''; res.on('data', d => s += d).on('end', () => resolve({ status: res.statusCode, text: s, json: () => JSON.parse(s) }));
-    });
-    req.on('error', reject); req.end(data && JSON.stringify(data));
-  });
-  const json = f => JSON.parse(fs.readFileSync(path.join(dir, f)));
-  return { dir, calls, jobs, request, json };
+  return startPanel(t, root, overrides);
 }
+
+require('./panel-interactions.cjs')(fixture);
 
 test('launch preferences are local, typed and never expose arbitrary environment values', async t => {
   const f = await fixture(t);
@@ -90,30 +63,6 @@ test('launch preferences are local, typed and never expose arbitrary environment
   assert.deepEqual(broken.saved, defaults);
   assert.doesNotMatch(JSON.stringify(broken), /secret/);
   assert.deepEqual(f.calls, []);
-});
-
-test('the launch dialog retains drag preferences while file paste is disabled and resets locally', async t => {
-  const f = await fixture(t);
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
-  const controls = {};
-  const $ = id => controls[id] ??= { showModal() {}, close() {}, reportValidity: () => true };
-  const api = async (_, data) => (await f.request('/api/launch', data)).json();
-  const script = html.slice(html.indexOf('const launchFlags ='), html.indexOf("$('linksCancel').onclick"));
-  require('node:vm').runInNewContext(script, { $, api, busy: false, say() {} });
-  await $('launchSettings').onclick();
-  assert.equal($('dragDrop').checked, true);
-  $('filePaste').checked = false;
-  $('filePaste').onchange();
-  assert.equal($('dragDrop').disabled, true);
-  await $('launchSave').onclick();
-  const { saved } = await api();
-  assert.equal(saved.filePaste, false);
-  assert.equal(saved.dragDrop, true);
-  $('launchReset').onclick();
-  assert.equal($('dragDrop').disabled, false);
-  assert.equal((await api()).saved.filePaste, false);
-  await $('launchSave').onclick();
-  assert.equal((await api()).saved.filePaste, true);
 });
 
 test('shortcut changes are limited to known apps and locations, never arbitrary launch commands', async t => {
@@ -279,6 +228,30 @@ const c = JSON.parse(fs.readFileSync(path.join(dir, 'config.yaml')));
 const proxies = [...fs.readFileSync(path.join(dir, 'nodes.yaml'), 'utf8').matchAll(/name: (\\w+)/g)].map(m => ({ name: m[1], type: 'Socks5' }));
 require('node:http').createServer((q, r) => r.end(JSON.stringify({ proxies }))).listen(c['external-controller'].split(':')[1], '127.0.0.1');`;
 
+test('missing or invalid local mihomo stops before subscription download and setup, then retries', async t => {
+  let valid = false;
+  const download = t.mock.method(require('../../runtime/subscription.cjs'), 'download', async () => assert.fail('unexpected download'));
+  const hint = '请从可信的完整安装包复制 mihomo.exe';
+  const f = await fixture(t, {
+    distro: async () => 'missing',
+    checkProxyProgram: async () => valid ? ok : { ...ok, code: 1, out: hint },
+    setup: () => assert.fail('unexpected setup'),
+  });
+  const result = (await f.request('/api/subscription', { url: 'https://example.invalid/sub?token=private-marker' })).json();
+  assert.equal(result.host, 'example.invalid');
+  assert.doesNotMatch(JSON.stringify(result), /private-marker|\/sub\?token/);
+  assert.doesNotMatch(JSON.stringify(f.jobs), /private-marker|example\.invalid/);
+  assert.equal(result.ok, false);
+  assert.equal(result.steps.at(-1).detail, hint);
+  assert.equal(download.mock.callCount(), 0);
+  await f.request('/api/install', { mode: 'install', proxy: input() });
+  assert.equal((await settled(f)).steps.at(-1).detail, hint);
+  assert.equal(fs.existsSync(path.join(f.dir, 'exit.json')), false);
+  assert.equal((await f.request('/api/validate', input())).status, 400);
+  valid = true;
+  assert.equal((await f.request('/api/validate', input())).status, 200);
+});
+
 test('every window saves the subscription that it shows', { skip: process.platform === 'win32' }, async t => {
   let verge = '';
   const f = await fixture(t, { proxyProgram: root => path.join(root, 'reader'), clashVergeConfig: () => verge });
@@ -314,16 +287,6 @@ test('every window saves the subscription that it shows', { skip: process.platfo
   assert.deepEqual([update.ok, update.nodes[0].name, update.version], [true, 'new', after.version]);
   assert.deepEqual([after.id === before.id, after.version === before.version], [true, false]);
   assert.equal((await save(before.id)).json().ok, true);
-});
-
-test('subscription setup never downloads a missing proxy for a link or logs the token', async t => {
-  let requests = 0;
-  const f = await fixture(t, { hasProxyBinary: () => false, fetchProxyProgram: () => requests++ });
-  const r = await f.request('/api/subscription', { url: 'https://sub.example/private-marker' });
-  assert.equal(r.json().ok, false);
-  assert.match(r.text, /在本机导入/);
-  assert.doesNotMatch(r.text + JSON.stringify(f.jobs), /private-marker/);
-  assert.equal(requests, 0);
 });
 
 test('status trusts the kernel lease and does not boot a stopped distribution', async t => {
@@ -764,35 +727,6 @@ proxy-groups:
   for (const other of ['', 'dm1lc3M6Ly9hYmM=', 'a: [']) assert.equal(groups.parse(Buffer.from(other)).groups.size, 0);
 });
 
-test('the latency checkbox follows the selected group and never applies to a fixed node or subscription exit', () => {
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
-  const script = html.slice(html.indexOf('let latencyGroup;'), html.indexOf('function chooseLine(')) +
-    html.slice(html.indexOf('function collect()'), html.indexOf('async function loadConfig()'));
-  const elements = { byLatency: {}, latencyRow: {}, latencyHint: {}, nodes: { children: [] }, policies: { querySelectorAll: () => [] } };
-  const ctx = {
-    $: id => elements[id], F: { xType: {}, xServer: {}, xPort: { value: '1080' }, xUser: {}, xPass: {}, egress: {} },
-    sub: { groups: [{ name: 'Outer', latencyTarget: 'Auto' }], nodes: [{ name: 'A' }] },
-    wantedNode: 'Outer', wantedExit: 'A', kind: () => 'proxy', choice: () => ctx.wantedNode,
-    updateSelection: () => ctx.showLatency(),
-  };
-  require('node:vm').runInNewContext(script, ctx);
-  ctx.showLatency();
-  assert.equal(elements.latencyRow.hidden, false);
-  assert.equal(elements.byLatency.checked, false);
-  elements.byLatency.checked = true;
-  elements.byLatency.onchange();
-  assert.equal(ctx.collect().latencyGroup, 'Auto');
-  ctx.wantedNode = 'A';
-  ctx.showLatency();
-  assert.equal(elements.latencyRow.hidden, true);
-  assert.equal(ctx.collect().latencyGroup, undefined);
-  ctx.wantedNode = 'Outer';
-  ctx.kind = () => 'subscription';
-  ctx.showLatency();
-  assert.equal(elements.latencyRow.hidden, true);
-  assert.equal(ctx.collect().latencyGroup, undefined);
-});
-
 test('latency routing persists only for the chosen fallback before a separate exit', async t => {
   const f = await fixture(t);
   const config = require('../../panel/config.cjs');
@@ -1088,321 +1022,6 @@ test('the page knows whether the panel has its own window', async t => {
   assert.equal((await f.request('/api/status')).json().window, false);
 });
 
-test('removing an old copy requires a choice when multiple folders exist', () => {
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
-  const controls = {};
-  const $ = id => controls[id] ??= { replaceChildren() {}, showModal() {} };
-  const env = { oldFolders: ['D:/one', 'D:/two'] };
-  const source = html.slice(html.indexOf("$('drop').onclick ="), html.indexOf("$('dropNo').onclick ="));
-  require('node:vm').runInNewContext(source, { $, env, Option: class {} });
-  $('drop').onclick();
-  assert.equal($('dropFolder').value, '');
-  assert.equal($('dropYes').disabled, true);
-  $('dropFolder').value = env.oldFolders[1];
-  $('dropFolder').oninput();
-  assert.equal($('dropYes').disabled, false);
-  $('dropLinux').checked = true;
-  $('dropLinux').onchange();
-  assert.equal($('dropYes').disabled, true);
-  env.oldFolders.pop();
-  $('drop').onclick();
-  assert.equal($('dropFolder').value, env.oldFolders[0]);
-});
-
-test('the page has every element that its script looks up', () => {
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
-  const ids = [...html.matchAll(/\sid="([^"$]+)"/g)].map(m => m[1]);
-  assert.equal(new Set(ids).size, ids.length, 'duplicate id');
-  const missing = [...html.matchAll(/\$\('([^']+)'\)/g)].map(m => m[1]).filter(id => !ids.includes(id));
-  assert.deepEqual([...new Set(missing)], []);
-  // The policy of the server blocks inline styles and handlers.
-  assert.doesNotMatch(html, /<[^>]+\s(?:style|on[a-z]+)="/);
-});
-
-test('navigation switches immediately, restores each scroll position and still refreshes proxy data', () => {
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
-  const pages = ['home', 'proxy', 'parts', 'care'].map(value => ({
-    value, hasAttribute() { return this.current; }, setAttribute() { this.current = true; },
-    removeAttribute() { this.current = false; }, focus() { focused = this.value; },
-  }));
-  let focused, loads = 0, routes = 0;
-  const tabs = { querySelectorAll: () => pages, querySelector: () => null };
-  const main = { dataset: { page: 'home' }, scrollTop: 0 };
-  const source = html.slice(html.indexOf('const reduceMotion ='), html.indexOf("$('begin').onclick"));
-  require('node:vm').runInNewContext(source, {
-    $: id => id === 'main' ? main : { querySelector: () => tabs, getAnimations: () => [] },
-    document: {}, window: { addEventListener() {} }, matchMedia: () => ({ matches: true, addEventListener() {} }),
-    performance, needNodes() { loads++; }, refreshRoute() { routes++; },
-  });
-  const press = key => tabs.onkeydown({ key, target: pages.find(b => b.current), preventDefault() {} });
-  main.scrollTop = 141;
-  press('ArrowRight');
-  assert.equal(main.dataset.page, 'proxy');
-  assert.equal(focused, 'proxy');
-  assert.equal(main.scrollTop, 0);
-  main.scrollTop = 280;
-  press('End');
-  assert.equal(main.dataset.page, 'care');
-  press('ArrowRight');
-  assert.equal(main.scrollTop, 141);
-  pages[1].onclick();
-  assert.equal(main.scrollTop, 280);
-  assert.equal(loads, 2);
-  assert.equal(routes, 2);
-  press('Home');
-  assert.deepEqual(pages.filter(b => b.current).map(b => b.value), ['home']);
-});
-
-test('one undo restores the whole dependency change and leaves unrelated or installed components alone', () => {
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
-  const components = Object.entries(JSON.parse(fs.readFileSync(path.join(project, 'work/rebuild/guest/components.json'))))
-    .map(([name, component]) => ({ name, ...component }));
-  const boxes = Object.fromEntries(components.map(({ name }) => [name, { value: name, checked: false }]));
-  boxes.core.checked = boxes.core.disabled = true;
-  boxes.ssh.checked = true;
-  const parts = { querySelector: selector => boxes[selector.slice(7, -1)] };
-  const source = html.slice(html.indexOf('const box = name =>'), html.indexOf('const chosen ='));
-  const context = { $: () => parts, env: { components }, busy: false, last: null,
-    document: { addEventListener() {} }, reduceMotion: { matches: true } };
-  require('node:vm').runInNewContext(source, context);
-  const toggle = input => { input.checked = !input.checked; context.changePart(input); };
-  const press = key => parts.onkeydown({ key, ctrlKey: true, preventDefault() {} });
-  const selected = () => ['core', 'gui', 'desktop', 'apps', 'ssh'].filter(name => boxes[name].checked);
-  toggle(boxes.apps);
-  assert.deepEqual(selected(), ['core', 'gui', 'desktop', 'apps', 'ssh']);
-  toggle(boxes.gui);
-  assert.deepEqual(selected(), ['core', 'ssh']);
-  press('z');
-  assert.deepEqual(selected(), ['core', 'gui', 'desktop', 'apps', 'ssh']);
-  press('y');
-  assert.deepEqual(selected(), ['core', 'ssh']);
-  press('z');
-  press('z');
-  toggle(boxes.desktop);
-  press('y');
-  assert.deepEqual(selected(), ['core', 'gui', 'desktop', 'ssh']);
-});
-
-function penguinFixture(storage = new Map()) {
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
-  const [, width, height] = /<canvas id="penguin" width="(\d+)" height="(\d+)"/.exec(html).map(Number);
-  const pixels = new Map(), listeners = {};
-  let now = 0, tick, observe;
-  const ctx = {
-    clearRect() { pixels.clear(); },
-    fillRect(x, y, w, h) {
-      assert.ok(this.fillStyle && x >= 0 && y >= 0 && x + w <= width && y + h <= height);
-      for (let i = x; i < x + w; i++) for (let j = y; j < y + h; j++) pixels.set(`${i},${j}`, this.fillStyle);
-    },
-  };
-  const canvas = { width, height, dataset: {}, getContext: () => ctx };
-  const media = { matches: false, addEventListener(_, listener) { this.change = listener; } };
-  const elements = { penguin: canvas };
-  const env = {
-    $: id => elements[id] ??= { replaceChildren() {} }, inWindow: false, go() {},
-    document: { addEventListener(name, fn) { listeners[name] = fn; }, createElement: () => ({ append() {} }) },
-    sessionStorage: { getItem: k => storage.get(k), setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) },
-    busy: false, env: null, setupSeen: false, buttons() {}, poll() {}, say() {}, verdict() {},
-    setInterval() {}, clearInterval() {},
-    matchMedia: () => media, performance: { now: () => now },
-    IntersectionObserver: class { constructor(fn) { observe = fn; } observe() {} },
-    setTimeout(fn) { tick = fn; return fn; }, clearTimeout(fn) { if (tick === fn) tick = null; },
-  };
-  const script = html.slice(html.indexOf('function createPenguin('), html.indexOf('const form =')) +
-    html.slice(html.indexOf('function showStatus('), html.indexOf('let last = null;')) +
-    html.slice(html.indexOf('let update = null, running;'), html.indexOf('async function loadUpdate(')) +
-    html.slice(html.indexOf('async function act('), html.indexOf("$('start').onclick =")) +
-    'update = { available: true, latest: { sha: "next" } }; showUpdate();';
-  require('node:vm').runInNewContext(script, env);
-  const visible = value => observe([{ isIntersecting: value }]);
-  visible(true);
-  return {
-    pixels, media, visible, listeners, job: env.showJob, move: () => canvas.dataset.move,
-    status: version => env.showStatus({ version, distro: 'missing' }),
-    update(api) { env.api = api; return elements.newsGo.onclick(); },
-    advance(ms) { now += ms; tick?.(); },
-  };
-}
-
-test('the bulletin carries the full logo independently of the animated home canvas', () => {
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
-  const logo = fs.readFileSync(path.join(project, 'panel/logo.svg'), 'utf8');
-  const bulletin = html.split('<dialog id="bulletin"')[1].split('</dialog>')[0];
-  assert.ok(bulletin.includes(logo.slice(logo.indexOf('<g '), logo.indexOf('</svg>'))));
-});
-
-test('the penguin at rest matches logo.svg including the outline, even during jobs with motion reduced', () => {
-  const f = penguinFixture(), wanted = new Map();
-  const logo = fs.readFileSync(path.join(project, 'panel/logo.svg'), 'utf8');
-  for (const [, ...v] of logo.matchAll(/<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" fill="(#\w+)"/g)) {
-    const [x, y, w, h] = v.slice(0, 4).map(n => n / 8);
-    for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) wanted.set(`${8 + x + i},${11 + y + j}`, v[4]);
-  }
-  assert.ok(wanted.size);
-  assert.deepEqual(f.pixels, wanted);
-  f.advance(800);
-  assert.notDeepEqual(f.pixels, wanted);
-  f.media.matches = true; f.media.change();
-  f.job({ title: '安装', running: true, steps: [] });
-  f.advance(800);
-  assert.deepEqual(f.pixels, wanted);
-  f.media.matches = false; f.media.change();
-  assert.equal(f.move(), 'type');
-});
-
-test('the penguin greets once, looks around, dozes after a minute and wakes on input', () => {
-  const f = penguinFixture();
-  f.job(null);
-  assert.equal(f.move(), 'wave');
-  f.advance(32 * 40);
-  assert.equal(f.pixels.get('17,23'), '#1F1E1D', 'left eye stays open during the wink');
-  assert.equal(f.pixels.get('27,23'), '#D97757');
-  assert.equal(f.pixels.get('27,24'), '#1F1E1D');
-  assert.equal(f.pixels.get('27,17'), '#FAF9F5');
-  f.advance(48 * 40);
-  assert.equal(f.move(), 'idle');
-  f.advance(15 * 40);
-  assert.equal(f.pixels.get('17,23'), '#1F1E1D', 'the lower eyes turn left');
-  assert.equal(f.pixels.get('19,23'), '#D97757');
-  assert.equal(f.pixels.get('18,17'), '#FAF9F5', 'the white dots stay in place');
-  assert.equal(f.pixels.get('25,19'), '#F2B84B', 'the beak stays in place');
-  f.advance(14 * 40);
-  assert.equal(f.pixels.get('18,23'), '#D97757', 'the lower eyes blink');
-  assert.equal(f.pixels.get('17,25'), '#1F1E1D');
-  assert.equal(f.pixels.get('18,17'), '#FAF9F5');
-  f.advance(60000);
-  assert.equal(f.move(), 'sleep');
-  f.job(null);
-  assert.equal(f.move(), 'sleep', 'polling is not input');
-  f.listeners.keydown();
-  assert.equal(f.move(), 'idle');
-  f.visible(false);
-  const snapshot = new Map(f.pixels);
-  f.advance(2000);
-  assert.deepEqual(f.pixels, snapshot);
-});
-
-test('jobs interrupt the greeting and only a new successful install or update triggers a jump', () => {
-  const f = penguinFixture();
-  const run = title => f.job({ title, running: true, steps: [] });
-  const done = (title, ok, direct) => f.job({ title, running: false, ok, steps: [] }, direct);
-  done('安装', true);
-  assert.equal(f.move(), 'wave', 'previous result on page load');
-  run('更新应用和系统补丁');
-  assert.equal(f.move(), 'type');
-  done('更新应用和系统补丁', true);
-  f.advance(880);
-  assert.equal(f.move(), 'jump');
-  assert.ok(f.pixels.has('20,1'), 'top of the jump');
-  done('更新应用和系统补丁', true);
-  f.advance(2320);
-  assert.equal(f.move(), 'idle');
-  run('安装');
-  done('安装', false);
-  assert.equal(f.move(), 'idle');
-  for (const title of ['恢复网络', '卸载', '立即断网']) {
-    run(title); assert.equal(f.move(), 'walk');
-    done(title, true); assert.equal(f.move(), 'idle');
-  }
-  run('更新订阅');
-  assert.equal(f.move(), 'idle');
-  done('更新订阅', true);
-  done('更新', true, true);
-  assert.equal(f.move(), 'jump', 'completed before the first poll');
-});
-
-test('a greeting pauses off screen and a jump queued in the background gets its full duration', () => {
-  const f = penguinFixture();
-  f.advance(600);
-  const greeting = new Map(f.pixels);
-  f.visible(false);
-  f.advance(5000);
-  f.visible(true);
-  assert.equal(f.move(), 'wave');
-  assert.deepEqual(f.pixels, greeting);
-  f.visible(false);
-  f.advance(1000);
-  f.job({ title: '安装', ok: true, steps: [] }, true);
-  f.advance(8000);
-  f.visible(true);
-  f.advance(880);
-  assert.equal(f.move(), 'jump');
-  assert.ok(f.pixels.has('20,1'));
-  f.advance(2320);
-  assert.equal(f.move(), 'idle');
-});
-
-test('a fast program update types before the first poll and celebrates only on the new version', async () => {
-  const storage = new Map(), f = penguinFixture(storage);
-  f.status('old');
-  f.advance(4000);
-  let finish;
-  const request = f.update(() => new Promise(resolve => { finish = resolve; }));
-  assert.equal(f.move(), 'type');
-  f.status('old');
-  assert.equal(f.move(), 'type', 'an older status response must not interrupt typing');
-  finish({ title: '更新程序', ok: true, steps: [] });
-  await request;
-  assert.equal(f.move(), 'idle');
-  const other = penguinFixture(new Map(storage));
-  other.status('other');
-  assert.equal(other.move(), 'wave');
-  const next = penguinFixture(storage);
-  next.status('next');
-  assert.equal(next.move(), 'jump');
-  next.advance(3200);
-  next.status('next');
-  assert.equal(next.move(), 'idle');
-  const reopened = penguinFixture(storage);
-  reopened.status('next');
-  assert.equal(reopened.move(), 'wave');
-  await reopened.update(async () => ({ title: '更新程序', ok: false, steps: [{ state: 'failed' }] }));
-  assert.equal(storage.size, 0);
-  assert.equal(reopened.move(), 'idle');
-});
-
-test('subscription cards show nested policies in order without listing hidden relays twice', () => {
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
-  const helpers = html.slice(html.indexOf('function policySections('), html.indexOf('function renderPolicies('));
-  const { policySections, initialChoice } = require('node:vm').runInNewContext(helpers + '\n({ policySections, initialChoice })');
-  const groups = [
-    { name: 'Entry', type: 'select', hidden: true, members: ['Relay'] },
-    { name: 'Main', type: 'select', members: ['Auto', 'A'] },
-    { name: 'Auto', type: 'fallback', members: ['B', 'A'] },
-  ];
-  const nodes = ['A', 'B', 'C'].map(name => ({ name, type: 'Vless' }));
-  const top = new Map(nodes.map(n => [n.name, n.type]));
-  const sections = policySections({ nodes, groups });
-  assert.deepEqual(sections.map(s => s.name), ['Main', 'Auto', '其他节点']);
-  assert.deepEqual(sections.map(s => s.members), [['Auto', 'A'], ['B', 'A'], ['C']]);
-  assert.equal(initialChoice(sections, top, new Map(groups.map(g => [g.name, g]))), 'Auto');
-  assert.equal(initialChoice(policySections({ nodes, groups: [] }), top, new Map()), 'A');
-  assert.equal(initialChoice(policySections({ nodes, groups: [groups[2]] }), top, new Map()), 'Auto');
-  assert.doesNotMatch(html, /自动选择最快的节点|id="subNode"|id="exitNode"/);
-});
-
-test('the selected automatic group stays highlighted when pinning and restoring a shared node', () => {
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
-  const source = html.slice(html.indexOf('const kind = () => F.exitKind'), html.indexOf('function policySections('));
-  const card = (name, pinGroup, header = false) => ({
-    dataset: { name, pinGroup }, classList: { contains: () => header },
-    setAttribute(key, value) { this[key] = value; },
-  });
-  const cards = [card('Auto'), card('Auto', '', true), card('B', 'Auto'), card('B', 'Other'), card('B')];
-  const context = {
-    F: { exitKind: { value: 'proxy' } }, wantedNode: 'Auto', sub: {},
-    document: { createElement: () => ({}) },
-    $: () => ({ replaceChildren() {}, querySelectorAll: selector => selector === '[data-fallback]' ? [] : cards }),
-  };
-  const choose = require('node:vm').runInNewContext(source + '\nchooseLine', context);
-  choose('Auto', 'B');
-  assert.deepEqual(cards.map(c => c['aria-pressed']), ['true', 'true', 'true', 'false', 'false']);
-  assert.equal(cards[1].textContent, '恢复自动');
-  choose('Auto', '');
-  assert.deepEqual(cards.map(c => c['aria-pressed']), ['true', 'true', 'false', 'false', 'false']);
-  assert.equal(cards[1].textContent, '✓ 已选此组');
-});
-
 test('pinning a member keeps its group through save and restores the original policy', async t => {
   const f = await fixture(t);
   const config = require('../../panel/config.cjs');
@@ -1638,12 +1257,14 @@ test('guest transfer validates before staging and sends only the declared binary
   const file = name => path.join(root, name);
   const manifest = 'work/rebuild/guest/files.json';
   const mod = 'modules/demo/linux/x';
+  const grouped = ['modules/apps/demo/linux/x', 'modules/access/demo/linux/x', 'shared/demo/linux/x'];
   const expected = [manifest, 'work/rebuild/guest/components.json', 'work/rebuild/guest/deploy.py',
-    'work/linux/bootstrap.sh', 'work/linux/policy-rc.d', 'work/linux/x', mod];
+    'work/linux/bootstrap.sh', 'work/linux/policy-rc.d', 'work/linux/x', mod, ...grouped];
   for (const name of [...expected, 'runtime/proxy/private', 'modules/demo/README.md', mod + '.test',
+    'modules/apps/demo/tests/unit.py', 'modules/access/demo/README.md', 'shared/demo/linux/unlisted',
     'work/linux/private', 'work/rebuild/guest/debug.py']) {
     fs.mkdirSync(path.dirname(file(name)), { recursive: true });
-    fs.writeFileSync(file(name), Buffer.from([0, 255, 13, 10, 128]));
+    fs.writeFileSync(file(name), Buffer.from([0, 255, 13, 10, 128, expected.indexOf(name)]));
   }
   fs.writeFileSync(file('work/rebuild/guest/components.json'), '{"core":{}}');
   fs.copyFileSync(path.join(project, 'work/rebuild/guest/sources.cjs'), file('work/rebuild/guest/sources.cjs'));
@@ -1663,15 +1284,22 @@ test('guest transfer validates before staging and sends only the declared binary
   const write = sources => fs.writeFileSync(file(manifest), JSON.stringify(sources.map((source, i) => ({ component: 'core', source, path: '/' + i }))));
   fs.writeFileSync(file(manifest), '[{"component":"core","source":"../unsafe","source":"x","path":"/x"}]');
   assert.throws(() => guestSources(root));
-  write(['x', mod, 'missing']);
+  write(['x', mod, ...grouped, 'shared/demo/linux/missing']);
   assert.notEqual(run().status, 0);
   assert.ok(!fs.existsSync(archive + '.started'));
-  write(['x', mod, mod]);
+  write(['x', mod, mod, ...grouped]);
   const result = run();
   assert.equal(result.status, 0, result.stderr);
-  const list = spawnSync('tar', ['-tf', archive], { encoding: 'utf8' });
+  // Use the installer's tar. Git Bash's tar treats a Windows drive prefix as a remote archive.
+  const tar = windows ? path.join(env.SystemRoot, 'System32', 'tar.exe') : '/usr/bin/tar';
+  const list = spawnSync(tar, ['-tf', archive], { encoding: 'utf8' });
+  assert.equal(list.status, 0, list.stderr);
   assert.deepEqual(list.stdout.trim().split(/\r?\n/).sort(), expected.sort());
-  assert.deepEqual(spawnSync('tar', ['-xOf', archive, mod]).stdout, fs.readFileSync(file(mod)));
+  for (const name of [mod, ...grouped]) {
+    const item = spawnSync(tar, ['-xOf', archive, name]);
+    assert.equal(item.status, 0, item.stderr?.toString());
+    assert.deepEqual(item.stdout, fs.readFileSync(file(name)));
+  }
   write(['X']);
   assert.throws(() => guestSources(root));
   write([mod]);
@@ -1683,6 +1311,12 @@ test('guest transfer validates before staging and sends only the declared binary
   assert.throws(() => guestSources(root));
   fs.unlinkSync(file('modules/demo'));
   fs.renameSync(file('real'), file('modules/demo'));
+  write(grouped);
+  fs.renameSync(file('shared/demo'), file('real'));
+  fs.symlinkSync(file('real'), file('shared/demo'), windows ? 'junction' : 'dir');
+  assert.throws(() => guestSources(root));
+  fs.unlinkSync(file('shared/demo'));
+  fs.renameSync(file('real'), file('shared/demo'));
   fs.unlinkSync(file('work/linux/policy-rc.d'));
   assert.throws(() => guestSources(root));
 });
@@ -1699,13 +1333,27 @@ test('module changes affect the Linux version and Xfce hashes, unrelated files d
   const source = 'modules/demo/linux/claude-trial-desktop';
   fs.mkdirSync(path.dirname(file(source)), { recursive: true });
   fs.writeFileSync(file(source), 'launcher');
-  fs.writeFileSync(file('work/rebuild/guest/files.json'), JSON.stringify([{ component: 'desktop', source, path: '/usr/local/bin/launcher' }]));
+  const grouped = ['modules/apps/demo/linux/x', 'modules/access/demo/linux/x', 'shared/demo/linux/x'];
+  for (const name of grouped) {
+    fs.mkdirSync(path.dirname(file(name)), { recursive: true });
+    fs.writeFileSync(file(name), 'original');
+  }
+  fs.writeFileSync(file('work/rebuild/guest/files.json'), JSON.stringify([
+    { component: 'desktop', source, path: '/usr/local/bin/launcher' },
+    ...grouped.map((source, i) => ({ component: 'desktop', source, path: '/opt/tool' + i }))
+  ]));
   await f.request('/api/install', { mode: 'update' }); await settled(f);
   const env = async () => (await f.request('/api/environment')).json();
   for (const name of ['modules/demo/README.md', source + '.test', 'work/rebuild/guest/README.md', 'work/linux/x'])
     fs.writeFileSync(file(name), 'unrelated');
   assert.equal((await env()).guestOutdated, false);
   assert.equal((await env()).xfce.matches, true);
+  for (const name of grouped) {
+    fs.writeFileSync(file(name), 'changed');
+    assert.equal((await env()).guestOutdated, true, name);
+    fs.writeFileSync(file(name), 'original');
+    assert.equal((await env()).guestOutdated, false, name);
+  }
   fs.writeFileSync(file(source), 'changed');
   assert.equal((await env()).xfce.matches, false);
   fs.unlinkSync(file('outputs/Clipboard-Bridge.cs')); // Isolate the digest from the live comparison.
@@ -1713,3 +1361,5 @@ test('module changes affect the Linux version and Xfce hashes, unrelated files d
   fs.unlinkSync(file(source));
   assert.equal((await env()).guestOutdated, true);
 });
+
+require('./panel-assets.cjs');

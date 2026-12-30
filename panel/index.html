@@ -28,7 +28,7 @@ nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px 24px;padding:14px 36p
 .tabs button{background:transparent;color:inherit;font-size:15px}.tabs button[aria-current]{background:#fff;color:#1f1e1d}
 nav footer{display:flex;align-items:center;gap:12px;font-size:14px}
 [data-on]{display:none}[data-page=home] [data-on=home],[data-page=proxy] [data-on=proxy],[data-page=parts] [data-on=parts],[data-page=care] [data-on=care]{display:block}
-#moved{place-self:center;padding:20px;text-align:center;font-size:17px}
+/*panel:moved.css*/
 h1{font-size:18px;margin:0;font-weight:700;white-space:nowrap}
 h2{font-size:18px;margin:0;line-height:1.4}h3{font-size:15px;font-weight:600;margin:0}
 section{padding:0 36px;margin:24px 0;max-width:1240px}
@@ -250,7 +250,7 @@ summary:hover{color:var(--accent)}
 </style>
 </head>
 <body>
-<p id="moved" hidden>Claude-WSL 现在有自己的窗口了，请在新窗口里操作。<br>这个网页可以关掉。</p>
+<!--panel:moved.html-->
 <svg hidden><symbol id="i-code" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM7 9l3 3-3 3M12 15h5"/></symbol><symbol id="i-desktop" viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4z"/></symbol><symbol id="i-browser" viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></symbol><symbol id="i-files" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol><symbol id="i-trial" viewBox="0 0 24 24"><path d="M3 4h18v12H3zM9 20h6M12 16v4"/></symbol>
   <symbol id="i-note-news" viewBox="0 0 20 20" shape-rendering="crispEdges"><path fill="#203042" d="M1 7h6V6h2V5h2V4h2V3h2v13h-2v-1h-2v-1H9v-1H7v-1H6v1h1v2h1v3H4v-2H3v-2H2v-2H1zM16 8h2v3h-2z"/><path fill="#d96140" d="M7 8h2V7h2V6h2V5h1v9h-1v-1h-2v-1H9v-1H7z"/><path fill="#ffac78" d="M7 8h2V7h2V6h2v2h-2v1H7z"/><path fill="#fff" d="M2 8h4v3H2zM4 13h1v2H4zM5 15h1v2H5z"/><path fill="#ce542e" d="M16 5h1V4h2v1h-1v1h-2zM16 13h2v1h1v1h-2v-1h-1z"/></symbol>
   <symbol id="i-note-files" viewBox="0 0 20 20" shape-rendering="crispEdges"><path fill="#49352b" d="M1 4h1V3h6v1h2v1h8v1h1v10h-1v1H2v-1H1z"/><path fill="#e58a3e" d="M2 4h6v1h1v1h9v10H2z"/><path fill="#fff9ec" d="M4 7h12v6H4z"/><path fill="#73452b" d="M2 9h6V8h2V7h8v9H2z"/><path fill="#ffc352" d="M2 10h7V9h2V8h7v8H2z"/><path fill="#fff2a5" d="M2 10h7v1H2zM9 9h2v1H9zM11 8h7v1h-7z"/><path fill="#ec933c" d="M2 15h16v1H2z"/><path fill="#fff5ca" d="M4 12h1v2H4z"/></symbol>
@@ -306,6 +306,7 @@ summary:hover{color:var(--accent)}
         <button type="button" id="close" class="stop">立即断网</button>
         <button type="button" id="stop">全部停止</button>
       </div>
+      <p id="missingProxy" hidden>缺少 mihomo。请从可信的完整安装包复制 runtime\proxy\mihomo.exe 到当前安装目录下的相同位置，刷新后重试。</p>
       <div class="actions gap" id="beginRow" hidden><button type="button" class="main" id="begin"></button></div>
     </div>
   </div>
@@ -930,8 +931,7 @@ function showStatus(s) {
   // Another version answers after an update.
   if (running !== undefined && running !== (s.version ?? null)) return location.reload();
   if (running === undefined) welcomeVersion(s.version);
-  // A tab that is still open from a version without its own window.
-  $('moved').hidden = !s.window || inWindow; $('nav').hidden = $('main').hidden = !$('moved').hidden;
+/*panel:moved.js*/
   // Only the first status can open the bulletin. Polling must never interrupt setup or editing.
   if (running === undefined && ['running', 'stopped'].includes(s.distro) && !$('main').hidden) openIssue(true);
   running = s.version ?? null;
@@ -1033,6 +1033,7 @@ function buttons(s = last) {
   $('install').hidden = !missing;
   $('beginRow').hidden = $('nextRow').hidden = !missing && !unfinished;
   $('begin').textContent = unfinished ? '核对设置并继续' : '开始设置';
+  $('missingProxy').hidden = s?.proxyBinary !== false;
   $('start').disabled = $('apply').disabled = locked || !s.proxyBinary;
   $('stop').disabled = locked || s.distro !== 'running';
   // A long download must not keep anybody from closing the network.
@@ -1311,7 +1312,7 @@ function exitKind() {
 // source: { url }, { verge: true }, { content, name }, or nothing for the saved one.
 async function readSubscription(source) {
   const previous = sub;
-  say(source ? '正在读取订阅，请稍等……' : '正在读取节点……');
+  say(source ? '正在检查本机 mihomo 并读取订阅……' : '正在读取节点……');
   const r = await act('subscription', source || { id: sub.id });
   if (sub !== previous) return false;
   if (!r?.ok) { if (r) say(r.steps.at(-1).detail, 'bad'); return false; }

@@ -184,6 +184,11 @@ function Close-TrialSession([string]$Token) {
     throw 'Xfce 仍在退出，请稍后重试。'
 }
 
+function Get-SpaceHint {
+    $problem = Get-SpaceProblem $tightSpace
+    if ($problem) { "`n`n$problem，也可能是这个原因。请先在 Windows 里清理，至少留出 5 GB。" }
+}
+
 # Windows can report a visible window that the user cannot see or use, for example after
 # sleep. A second click soon after the first one is how that shows.
 function Confirm-TrialReopen {
@@ -197,7 +202,7 @@ function Confirm-TrialReopen {
     if (!$token) { return $false }
     $answer = Show-TrialMessage ("Xfce 窗口已经打开，刚才也切换到了最前面。能正常使用就选「否」。`n`n" +
         "如果只看到任务栏图标，或者窗口空白、点不动，选「是」关闭这个桌面并重新打开。桌面内未保存的工作可能丢失。`n`n" +
-        "重新打开后还是这样，请在 Claude-WSL 界面点「全部停止」，再打开 Xfce。") 'Claude-WSL' 'YesNo' 'Question'
+        "重新打开后还是这样，请在 Claude-WSL 界面点「全部停止」，再打开 Xfce。" + (Get-SpaceHint)) 'Claude-WSL' 'YesNo' 'Question'
     return $answer -eq 'Yes' -and (Close-TrialSession $token)
 }
 
@@ -238,6 +243,7 @@ function Get-TrialFailure([int]$Code) {
         77 { return "Windows 里负责显示 Linux 窗口的组件（WSLg）中途退出了，Xfce 随之关闭。请重新打开 Xfce。`n`n如果反复出现，请在 PowerShell 里运行 wsl --update，然后重启电脑。" }
         78 { return 'Xfce 桌面没有装完整。请在 Claude-WSL 界面勾选「Xfce 桌面」，重新安装这个组件。' }
         79 { return '另一个桌面正在运行，例如远程桌面。请先保存工作并关闭它，再打开 Xfce。' }
+        80 { return Get-ReadOnlyMessage }
     }
 }
 
@@ -245,6 +251,7 @@ function Enter-TrialMutex([int]$Timeout) {
     try { return $desktopMutex.WaitOne($Timeout) }
     catch [Threading.AbandonedMutexException] { return $true }
 }
+. (Join-Path $PSScriptRoot 'Disk-Space.ps1')
 $failureTitle = '桌面启动失败'
 $trialStamp = Join-Path $PSScriptRoot 'trial-desktop-restored.txt'
 $desktopMutex = [Threading.Mutex]::new($false, 'Local\ClaudeWSL-TrialDesktop-Launcher')
@@ -268,6 +275,9 @@ try {
         $desktopMutexOwned = Enter-TrialMutex 15000
         if (-not $desktopMutexOwned) { throw '上一个桌面启动器仍在退出，请稍后重试。' }
     }
+    # A window that is already open was found above and stays usable.
+    $space = Get-SpaceProblem
+    if ($space) { throw (Get-SpaceMessage $space) }
     # Only the launcher that owns the session should replace the log pointer.
     $launchLog|Set-Content -LiteralPath (Join-Path $PSScriptRoot 'trial-desktop-last-log.txt') -Encoding utf8
     $launcher=Join-Path $PSScriptRoot 'Start-Claude-WSL.ps1'
@@ -311,7 +321,7 @@ try {
                         'The desktop runs in Linux, but Windows shows no window.' | Add-Content -LiteralPath $launchLog -Encoding utf8
                         if ($script:wslRestarted) {
                             $null = Show-TrialMessage '重启 Claude-WSL 后，Windows 仍然没有显示 Xfce 的窗口。请保存工作并重启电脑。如果还是这样，请在 Claude-WSL 界面点「生成诊断报告」。' 'Claude-WSL' 'OK' 'Warning'
-                        } elseif ((Show-TrialMessage ("Xfce 已经在 Linux 里启动，但 Windows 没有显示它的窗口。可能是负责显示的组件（WSLg）出了问题，电脑睡眠后较容易出现。`n`n" +
+                        } elseif ((Show-TrialMessage ("Xfce 已经在 Linux 里启动，但 Windows 没有显示它的窗口。可能是负责显示的组件（WSLg）出了问题，电脑睡眠后较容易出现。$(Get-SpaceHint)`n`n" +
                             "是否重启 Claude-WSL，再打开一次？里面所有程序都会关闭，包括终端、浏览器和 Claude Code，请先保存工作。选择「否」会保留现状。") 'Claude-WSL' 'YesNo' 'Warning') -eq 'Yes') {
                             $script:wslRestarted = $true
                             $script:startAgain = (Invoke-DesktopStage Stop) -eq 0
@@ -386,8 +396,11 @@ try {
     }
 } catch {
     $failureMessage=$_.Exception.Message
+    # The drive can also have filled up since the check.
+    $space = Get-SpaceProblem
+    if ($space -and !$failureMessage.Contains($space)) { $failureMessage = "$space，这很可能就是原因。`n`n$spaceSteps`n`n$failureMessage" }
     $failureMessage | Add-Content -LiteralPath $launchLog -Encoding utf8 -ErrorAction SilentlyContinue
-    $failureMessage | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'trial-desktop-error.txt') -Encoding utf8
+    $failureMessage | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'trial-desktop-error.txt') -Encoding utf8 -ErrorAction SilentlyContinue
     try {
         $null = Show-TrialMessage "$failureMessage`n`n详细记录：$launchLog" "Claude-WSL $failureTitle" 'OK' 'Error'
     } catch {

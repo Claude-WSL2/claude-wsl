@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-30",
+  "items": [
+    {
+      "icon": "files",
+      "title": "Linux 部署清单支持应用、接入和共享目录",
+      "summary": "安装程序、离线包和面板版本检查现在都能按清单读取这三类目录中的 Linux 文件。",
+      "detail": "维护者可按部署说明在 files.json 中填写 modules/apps、modules/access 或 shared 下的来源。只读取指定的普通文件，同目录的测试和说明不会随之传输。本次未移动现有文件，无需更新 Linux 环境。"
+    }
+  ]
+}

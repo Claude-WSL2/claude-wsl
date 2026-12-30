@@ -5,11 +5,11 @@ param(
     [string]$ExpectedIp,         # Public IPv4 that websites must see
     [string]$Components,         # Comma-separated, see work/rebuild/guest/components.json
     [string]$Proxy,              # HTTP proxy used only while downloading Ubuntu packages
-    [string]$Mihomo,             # mihomo.exe. Downloaded when omitted
+    [string]$Mihomo,             # Trusted local mihomo executable, if not already installed
     [string]$InstallDirectory = (Join-Path $env:LOCALAPPDATA 'Claude-WSL-Distro'),
     [switch]$Reinstall,          # Back up personal files, delete the old installation, install and restore
     [switch]$Yes,                # Ask nothing
-    [switch]$ProxyOnly,          # Only download mihomo
+    [switch]$ProxyOnly,          # Only check or install local mihomo
     [switch]$Adopt,              # Take over the settings of a copy in another folder
     [switch]$Uninstall,          # Back up personal files, then remove everything
     [switch]$NoBackup,           # With -Uninstall: no backup
@@ -23,6 +23,7 @@ $env:WSL_UTF8 = '1'
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
 . (Join-Path $PSScriptRoot 'Native-Process.ps1')
 . (Join-Path $PSScriptRoot 'Download.ps1')
+. (Join-Path $PSScriptRoot 'Disk-Space.ps1')
 $name = 'Claude-WSL'
 $firewallRule = 'Claude-WSL-Proxy'
 $root = Split-Path -Parent $PSScriptRoot
@@ -59,6 +60,8 @@ function Get-Checks {
     New-Check '处理器' ($env:PROCESSOR_ARCHITECTURE -eq 'AMD64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'AMD64') '需要 x64 Windows'
     $wslVersion = if (Test-Path -LiteralPath $wsl) { (& $wsl --version 2>$null | Select-Object -First 1) -replace '[^0-9.]', '' }
     New-Check 'WSL 2' $wslVersion $(if ($wslVersion) { $wslVersion } else { '还没有安装 Windows 的 Linux 支持' })
+    $space = Get-SpaceProblem $tightSpace
+    if ($space) { New-Check '磁盘空间' $false "$space。请先清理，至少留出 5 GB。如果窗口打不开，清理后再点「全部停止」，然后重新打开" }
     $config = Join-Path $env:USERPROFILE '.wslconfig'
     $mode = if (Test-Path -LiteralPath $config) {
         [regex]::Match((Get-Content -LiteralPath $config -Raw), '(?im)^\s*networkingMode\s*=\s*"?(\w+)').Groups[1].Value
@@ -67,7 +70,8 @@ function Get-Checks {
     $node = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     $nodeVersion = if ($node) { (& $node.Source --version) -replace '^v', '' }
     New-Check 'Node.js' ($nodeVersion -and [version]$nodeVersion -ge [version]'18.16') $(if ($nodeVersion) { "$nodeVersion（需要 18.16 以上）" } else { '安装 Node.js 18.16 以上版本并加入 PATH' })
-    New-Check 'mihomo' (Test-Path -LiteralPath $proxyExe) 'runtime/proxy/mihomo.exe' -Later
+    $hasMihomo = Test-Path -LiteralPath $proxyExe -PathType Leaf
+    New-Check 'mihomo' $hasMihomo $(if ($hasMihomo) { 'runtime/proxy/mihomo.exe' } else { '请从完整安装包补齐 runtime/proxy/mihomo.exe，或用 -Mihomo 指定可信本机文件' }) -Later
     New-Check '防火墙规则' (Test-FirewallRule) '允许 WSL 访问专用代理' -Later
     New-Check '发行版' ((Get-Distributions) -contains $name) $name -Later
     New-Check '代理配置' (Test-Path -LiteralPath (Join-Path $proxyDirectory 'exit.json')) '在界面里填写' -Later
@@ -109,6 +113,8 @@ function Copy-OldSettings {
     $source = Join-Path $old 'runtime/proxy'
     & node.exe (Join-Path $root 'runtime/prepare-proxy.cjs') --check-inputs $source
     if ($LASTEXITCODE -ne 0) { throw '旧版的代理设置不完整，没有沿用。请直接填写。' }
+    $media = if ($Mihomo) { $Mihomo } else { Join-Path $source 'mihomo.exe' }
+    Install-Proxy $media
     Write-Host "正在沿用 $old 的设置"
     $null = New-Item -ItemType Directory -Force -Path $proxyDirectory
     $settings = 'subscription.json', 'subscription-*.yaml', 'upstreams.json', 'node.json', 'approved-exit.pin'
@@ -116,7 +122,6 @@ function Copy-OldSettings {
         Remove-Item -Path (Join-Path $proxyDirectory $item) -Force -ErrorAction SilentlyContinue
         Get-ChildItem -LiteralPath $source -File -Filter $item | Copy-Item -Destination $proxyDirectory -Force
     }
-    if (!(Test-Path -LiteralPath $proxyExe)) { Copy-Item -LiteralPath (Join-Path $source 'mihomo.exe') -Destination $proxyExe }
     foreach ($item in 'components.json', 'guest-version') {
         $from = Join-Path $old "runtime/$item"
         if (Test-Path -LiteralPath $from) { Copy-Item -LiteralPath $from -Destination (Join-Path $root 'runtime') -Force }
@@ -150,18 +155,22 @@ function Save-UbuntuImage {
     }
     $target
 }
-function Get-Mihomo {
-    Write-Phase '下载 mihomo'
-    $release = Get-WebText 'https://api.github.com/repos/MetaCubeX/mihomo/releases/latest' | ConvertFrom-Json
-    $asset = $release.assets | Where-Object name -match '^mihomo-windows-amd64-compatible-v[0-9.]+\.zip$' | Select-Object -First 1
-    if (!$asset -or $asset.digest -notmatch '^sha256:([0-9a-f]{64})$') { throw '没有找到可校验的 mihomo 发布文件。请稍后再试。' }
-    $sha256 = $Matches[1]
-    $archive = Join-Path $downloads $asset.name
-    Save-Download $asset.browser_download_url $archive $sha256
-    $folder = Join-Path $downloads 'mihomo'
-    if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force }
-    Expand-Archive -LiteralPath $archive -DestinationPath $folder
-    (Get-ChildItem -LiteralPath $folder -Filter '*.exe' | Select-Object -First 1).FullName
+function Test-Mihomo([string]$Path) {
+    if (!$Path -or $Path -match '^[\\/]{2}|^[a-z]+://') { return $false }
+    $process = $null
+    try {
+        $file = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+        if ($env:OS -eq 'Windows_NT') {
+            if ($file -notmatch '^[A-Za-z]:\\.*\.exe$' -or [IO.DriveInfo]::new($file.Substring(0, 3)).DriveType -eq 'Network') { return $false }
+        }
+        if (!(Test-Path -LiteralPath $file -PathType Leaf)) { return $false }
+        $process = Start-NativeProcess $file @('-v')
+        $output = $process.StandardOutput.ReadToEndAsync()
+        $null = $process.StandardError.ReadToEndAsync()
+        if (!$process.WaitForExit(5000)) { $process.Kill(); return $false }
+        return $process.ExitCode -eq 0 -and $output.Wait(1000) -and $output.Result -match '^Mihomo\s'
+    } catch { return $false }
+    finally { if ($process) { $process.Dispose() } }
 }
 function Test-ExitAddress([string]$Value) {
     $address = $null
@@ -186,15 +195,16 @@ function Copy-GuestSources {
     if ($sender.ExitCode -ne 0) { throw "读取安装文件失败：$($senderError.Result)" }
     if ($receiver.ExitCode -ne 0) { throw "复制安装文件失败：$($receiverError.Result)" }
 }
-function Install-Proxy {
-    if (Test-Path -LiteralPath $proxyExe) { return }
-    if (!$Mihomo) { $script:Mihomo = Get-Mihomo }
-    # Read everything: stopping the pipeline early would end the program with a random exit code.
-    $version = @(& $Mihomo -v)[0]
-    if ($LASTEXITCODE -ne 0 -or $version -notmatch 'Mihomo') { throw '选择的文件不是 mihomo。' }
-    $null = New-Item -ItemType Directory -Force -Path $proxyDirectory
-    Copy-Item -LiteralPath $Mihomo -Destination $proxyExe
-    Write-Host "已安装 $version"
+function Install-Proxy([string]$Source = $Mihomo) {
+    if (Test-Mihomo $proxyExe) { return }
+    $hint = '请从可信的完整安装包复制 runtime\proxy\mihomo.exe 到本目录下的相同位置，或在项目根目录用 .\outputs\Setup.ps1 -ProxyOnly -Mihomo "本机可信文件路径\mihomo.exe" 补齐后重试。'
+    if (!(Test-Mihomo $Source)) { throw "缺少 mihomo 或版本检查失败，已停止。$hint" }
+    try {
+        $null = New-Item -ItemType Directory -Force -Path $proxyDirectory
+        if (Test-Path -LiteralPath $proxyExe -PathType Container) { throw '目标是目录。' }
+        Copy-Item -LiteralPath $Source -Destination $proxyExe -Force
+    } catch { throw "无法写入 mihomo，请检查文件占用和目录权限。$hint" }
+    Write-Host '已从本机安装 mihomo。'
 }
 # The rule names the program, so it must be replaced when the project moves.
 function Test-FirewallRule {
@@ -301,7 +311,6 @@ function Remove-Distribution([bool]$Complete, $Resume) {
         if (Test-ExitAddress $address) { $script:ExpectedIp = $address; Write-Host "沿用原来的出口 IP：$address" }
     }
     Read-ExpectedIp
-    Install-Proxy
     if (!$Image) { $script:Image = Get-UbuntuImage }
     $archive = if (!$Complete -and (Test-NoPersonalFiles)) { Write-Host '上次安装没有完成，里面还没有个人文件，不需要备份。' } else { Backup-Personal }
     Write-Host "`n接下来会永久删除旧的 $name，其中没有备份的文件（例如下载目录和数据库）会丢失。" -ForegroundColor Yellow
@@ -509,7 +518,6 @@ function Start-PackageProxy {
 function Install-Distribution {
     Read-ExpectedIp
     [IO.File]::WriteAllText($record, (@{unfinished=@($Components -split ',')} | ConvertTo-Json -Compress))
-    Install-Proxy  # First, because it also carries the other downloads.
     if (!((Get-Distributions) -contains $name)) {
         if (!$Image) { $script:Image = Get-UbuntuImage }
         # Removing a distribution can leave its empty directory behind, and an interrupted import its disk.
@@ -544,7 +552,6 @@ function Update-Distribution {
     if ($Components) {
         # The installed distribution reaches the package mirror only through its verified exit.
         # A first installation can have stopped before these two.
-        Install-Proxy
         Install-FirewallRule
         & (Join-Path $PSScriptRoot 'Start-Claude-WSL.ps1') -Mode Init
         if ($LASTEXITCODE -ne 0) { throw '固定出口不可用，无法下载新组件。请先在面板中修好代理。' }
@@ -566,7 +573,7 @@ try {
         catch [Threading.AbandonedMutexException] { $pasteOwned = $true }
         if (!$pasteOwned) { throw '正在粘贴文件或维护环境，请稍后重试。' }
     }
-    if ($ProxyOnly) { $null = New-Item -ItemType Directory -Force -Path $downloads; Install-Proxy; exit 0 }
+    if ($ProxyOnly) { Install-Proxy; exit 0 }
     if ($Adopt) { Copy-OldSettings; exit 0 }
     if ($RemoveOld) {
         $RemoveOld = [IO.Path]::GetFullPath($RemoveOld)
@@ -602,6 +609,7 @@ try {
         $Components = (Read-Host $prompt).Replace('，', ',').Replace(' ', '')
     }
     if (!$Components -and !$installed) { $Components = 'gui' }
+    Install-Proxy
     if ($remove) { Remove-Distribution $complete $resume }
     if ($installed) { Update-Distribution } else { Install-Distribution }
     # The panel shows the installed components without starting the distribution.
@@ -613,7 +621,6 @@ try {
         Restore-Personal (Get-Content -LiteralPath $pending -Raw | ConvertFrom-Json).archive
         Remove-Item -LiteralPath $pending
     }
-    Install-Proxy
     Install-FirewallRule
     if (!(Connect-Workspace)) {
         Write-Host "`n已安装，但还没有可用的代理。请在界面填写代理，点“保存并应用”，成功后点“重新安装应用”。" -ForegroundColor Yellow

@@ -6,47 +6,44 @@ $env:WSL_UTF8 = '1'
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
 $root = Split-Path -Parent $PSScriptRoot
 $wsl = Join-Path $env:SystemRoot 'System32/wsl.exe'
-. (Join-Path $PSScriptRoot 'Download.ps1')
 
-# A private copy of Node.js: no administrator rights and no change to PATH.
 function Install-Node {
-    Write-Host '第一次使用，正在准备界面需要的 Node.js（约 30 MB）……'
-    $base = 'https://nodejs.org/dist/latest-v22.x/'
-    $entry = [regex]::Match((Get-WebText ($base + 'SHASUMS256.txt')), '(?m)^([0-9a-f]{64})\s+(node-v22[0-9.]+-win-x64\.zip)\s*$')
-    if (!$entry.Success) { throw '没有找到 Node.js 下载。' }
-    $work = Join-Path ([IO.Path]::GetTempPath()) ('claude-wsl-node-' + [Guid]::NewGuid().ToString('N'))
-    $null = New-Item -ItemType Directory -Path $work
-    try {
-        $archive = Join-Path $work 'node.zip'
-        Save-Download ($base + $entry.Groups[2].Value) $archive $entry.Groups[1].Value
-        Expand-Archive -LiteralPath $archive -DestinationPath $work
-        $target = Join-Path $root 'runtime/node'
-        $null = New-Item -ItemType Directory -Force -Path $target
-        $folder = [IO.Path]::GetFileNameWithoutExtension($entry.Groups[2].Value)
-        foreach ($name in 'node.exe', 'LICENSE') { Copy-Item -LiteralPath (Join-Path $work "$folder/$name") -Destination $target -Force }
-    } finally { Remove-Item -LiteralPath $work -Recurse -Force }
+    throw '没有找到 Node.js。请重新解压已核验的完整包，或从可信介质安装 Node.js 22 x64 并加入 PATH。'
 }
-# Windows 11 and current Windows 10 have it. This installs it for the current user only.
-function Install-WebView {
-    $file = Join-Path ([IO.Path]::GetTempPath()) ('claude-wsl-webview2-' + [Guid]::NewGuid().ToString('N') + '.exe')
-    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+
+# Keep the verified file read-only until the installer exits, including during UAC.
+function Install-Media([string]$Name) {
+    $lock = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'bootstrap.json')) | ConvertFrom-Json
+    $item = $lock.$Name
+    if ($item.file -notmatch '^[a-z0-9_-][a-z0-9_.-]*\.(exe|msi)$') { throw '安装介质名称无效。' }
+    $dir = Join-Path $root 'runtime/bootstrap'
+    $file = Join-Path $dir $item.file
+    if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "缺少 $($item.file)，请从对应版本的完整包补齐本地安装介质。" }
+    foreach ($path in (Join-Path $root 'runtime'), $dir, $file) {
+        if ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw '安装介质不能使用链接。' }
+    }
+    $stream = [IO.File]::OpenRead($file)
     try {
-        Invoke-WebRequest -UseBasicParsing -TimeoutSec 120 -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $file
+        if ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $item.sha256) { throw "$Name 安装介质校验失败，请重新解压完整包。" }
         $signature = Get-AuthenticodeSignature -LiteralPath $file
-        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'WebView2 的签名不正确，没有安装。' }
-        $process = Start-Process -FilePath $file -ArgumentList '/silent', '/install' -Wait -PassThru
-        if ($process.ExitCode -ne 0) { throw "WebView2 没有装好（$($process.ExitCode)）。" }
-    } finally { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
-}
-function Install-Wsl {
-    # Windows asks for administrator rights. --no-distribution leaves the choice of Linux to setup.
-    $command = "& '$wsl' --install --no-distribution; & '$wsl' --update; exit `$LASTEXITCODE"
-    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
-    try {
-        $process = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe') -Verb RunAs -Wait -PassThru `
-            -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $encoded)
-    } catch { throw '没有获得管理员权限，WSL 没有安装。' }
-    if ($process.ExitCode -ne 0) { throw 'WSL 没有装好。请先运行 Windows 更新并重启电脑，再试一次。' }
+        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(^|, )O=Microsoft Corporation(,|$)') {
+            throw "$Name 无法验证微软签名，已停止安装。"
+        }
+        if ($Name -eq 'webview2') {
+            $process = Start-Process -FilePath $file -ArgumentList '/silent', '/install' -Wait -PassThru
+        } else {
+            # Enable only the WSL 2 prerequisite from the local component store.
+            $system = Join-Path $env:SystemRoot 'System32'
+            $feature = Start-Process -FilePath (Join-Path $system 'dism.exe') -Verb RunAs -Wait -PassThru `
+                -ArgumentList '/Online /Enable-Feature /FeatureName:VirtualMachinePlatform /All /LimitAccess /NoRestart'
+            if ($feature.ExitCode -notin 0,3010) { throw "无法启用虚拟机平台（$($feature.ExitCode)），请检查管理员授权和 Windows 本地组件。" }
+            $process = Start-Process -FilePath (Join-Path $system 'msiexec.exe') -Verb RunAs -Wait -PassThru `
+                -ArgumentList ('/i "' + $file + '" /passive /norestart')
+            if ($process.ExitCode -in 0,3010) { Write-Host 'WSL 安装完成，请重启电脑后重新打开 Claude-WSL。'; return }
+        }
+        if ($process.ExitCode -eq 3010) { throw '请重启电脑后重新打开 Claude-WSL。' }
+        if ($process.ExitCode -ne 0) { throw "$Name 没有装好（$($process.ExitCode)），请检查系统版本和安装权限。" }
+    } finally { $stream.Dispose() }
 }
 function Set-NatMode {
     $file = Join-Path $env:USERPROFILE '.wslconfig'
@@ -59,8 +56,8 @@ function Set-NatMode {
 try {
     switch ($Task) {
         'node' { Install-Node }
-        'webview2' { Install-WebView }
-        'wsl' { Install-Wsl }
+        'webview2' { Install-Media 'webview2' }
+        'wsl' { Install-Media 'wsl' }
         'nat' { Set-NatMode }
         'shortcut' { & (Join-Path $PSScriptRoot 'Shortcuts.ps1') apply -Changes 'add.desktop.panel' }
         'refresh-icon' { & (Join-Path $PSScriptRoot 'Shortcuts.ps1') refresh }
