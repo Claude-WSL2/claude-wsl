@@ -4,6 +4,7 @@ const http = require('node:http');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
+const { guestSources } = require('../work/rebuild/guest/sources.cjs');
 const config = require('./config.cjs');
 const launch = require('./launch.cjs');
 const subscription = require('../runtime/subscription.cjs');
@@ -51,13 +52,12 @@ function readNotes(root) {
   return { id, editions, keys };
 }
 // Identifies the Linux files, so that the page can tell when the distribution has older ones.
-function guestDigest(root) {
+function guestDigest(root, sources = guestSources(root)) {
   const hash = createHash('sha256');
-  for (const folder of ['work/linux', 'work/rebuild/guest'])
-    for (const name of fs.readdirSync(path.join(root, folder)).sort()) {
-      const file = path.join(root, folder, name);
-      if (fs.statSync(file).isFile()) hash.update(name + '\0').update(fs.readFileSync(file));
-    }
+  for (const file of sources.files) {
+    const bytes = fs.readFileSync(path.join(root, file));
+    hash.update(file + '\0' + bytes.length + '\0').update(bytes);
+  }
   return hash.digest('hex');
 }
 
@@ -236,20 +236,21 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
     try { if (folders.length) fs.writeFileSync(file, JSON.stringify(folders)); else fs.rmSync(file, { force: true }); } catch {}
     return folders;
   }
-  async function xfceStatus(distro) {
+  async function xfceStatus(distro, sources) {
     try {
       const windows = fs.readFileSync(path.join(root, 'outputs/Clipboard-Bridge.cs'), 'utf8').includes('CLAUDE_CLIPBOARD_MODE=attach-v1');
       if (distro !== 'running') return { windows, session: 'stopped' };
-      const rows = JSON.parse(fs.readFileSync(path.join(root, 'work/rebuild/guest/files.json'), 'utf8'))
+      const { rows: all, names } = sources || guestSources(root);
+      const rows = all
         .filter(r => r.path.startsWith('/usr/local/share/claude-trial/') ||
-          /^(claude-trial-(desktop|session|app)|claude_trial_launch\.py|claude_launch\.py|claude-restore-icons|claude-clipboard-bridge|claude-browser|claude-files|claude-desktop-isolated|claude-open-file)$/.test(r.source));
+          /^(claude-trial-(desktop|session|app)|claude_trial_launch\.py|claude_launch\.py|claude-restore-icons|claude-clipboard-bridge|claude-browser|claude-files|claude-desktop-isolated|claude-open-file)$/.test(path.posix.basename(r.source)));
       if (!rows.length) return { windows, session: 'unknown' };
       const report = await system.xfce(rows.map(r => r.path));
       const [state, ...hashes] = report.out.split(/\r?\n/);
       if (report.code || hashes.length !== rows.length ||
           !/^(closed|legacy|starting|(?:starting|ready|degraded) (?:waiting|connected|offline|legacy))$/.test(state))
         return { windows, session: 'unknown' };
-      const matches = rows.every((r, i) => hashes[i] === createHash('sha256').update(fs.readFileSync(path.join(root, 'work/linux', r.source))).digest('hex'));
+      const matches = rows.every((r, i) => hashes[i] === createHash('sha256').update(fs.readFileSync(path.join(root, names.get(r.source)))).digest('hex'));
       const [session, clipboard] = state.split(' ');
       return { windows, matches, session, clipboard };
     } catch { return { session: 'unknown' }; }
@@ -257,7 +258,15 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
   async function environment() {
     const [checks, distro] = await Promise.all([system.checks(root), system.distro()]);
     const { installed, unfinished, old = false } = await installation(distro);
-    const xfce = installed?.includes('desktop') ? await xfceStatus(distro) : null;
+    const compare = !['missing', 'unknown'].includes(distro) && !unfinished;
+    let sources, matches = false;
+    if (compare && fs.existsSync(guestFile)) {
+      try {
+        sources = guestSources(root);
+        matches = fs.readFileSync(guestFile, 'utf8') === guestDigest(root, sources);
+      } catch { /* Keep the panel usable. Installation will report the invalid source. */ }
+    }
+    const xfce = installed?.includes('desktop') ? await xfceStatus(distro, sources) : null;
     let list = [], read = true;
     try { list = JSON.parse(checks.out.slice(checks.out.indexOf('['))); } catch { read = false; list = [{ Name: '环境检查', Ok: false, Later: false, Detail: tail(checks) }]; }
     return {
@@ -268,7 +277,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       components: Object.entries(manifest()).map(([name, c]) => ({ name, label: c.label, about: c.about, requires: c.requires, offline: Boolean(c.offline) })),
       distro, installed, unfinished, old,
       xfce,
-      guestOutdated: !['missing', 'unknown'].includes(distro) && !unfinished && (xfce?.matches === false || !(fs.existsSync(guestFile) && fs.readFileSync(guestFile, 'utf8') === guestDigest(root))),
+      guestOutdated: compare && (xfce?.matches === false || !matches),
     };
   }
   async function saveProxy(input) {

@@ -51,6 +51,57 @@ class TestCI(unittest.TestCase):
         self.assertEqual(select([]), full)
         self.assertEqual(len(full["wsl"]), 8)
 
+    def test_modules(self):
+        panel = dict(light, windows=True, wsl=["new"])
+        launch = dict(full, wsl=["new", "uninstall", "maintain"])
+        note = "modules/announcements/panel/view.js"
+        self.assertEqual(select([note, "panel/updates.json"]), panel)
+        self.assertEqual(select([note, "work/tests/setup-resume.sh"]), dict(panel, resume=True))
+        for path in ("modules/launch/panel/launch.cjs", "modules/launch/linux/claude_launch.py",
+                     "modules/launch/windows/Launch.ps1", "modules/launch/outputs/Start-Claude-WSL.ps1"):
+            self.assertEqual(select([path]), launch, path)
+            self.assertEqual(select([path, note, "panel/server.cjs"]), launch)
+        for path in ("modules/launch/public.cjs", "modules/announcements/api.cjs", "modules/new/view.js",
+                     "modules/launch/unknown.py", "modules/other/README.md", "shared/README.md",
+                     "shared/panel/view.js", "future/tool.py", "panel/manifest.json",
+                     "work/rebuild/host/release-files.json", "outputs/program-files.list"):
+            self.assertEqual(select([note, path]), full, path)
+        for name in ("integration", "linux", "guest", "windows", "wsl", "resume"):
+            needs = jobs(launch)
+            needs[name]["result"] = "skipped"
+            self.assertIn(name, check(needs, "pull_request")[1])
+
+    def test_module_diff(self):
+        def pr(raw, labels=(), message="move"):
+            event = {"pull_request": {"head": {"sha": "a"*40}, "base": {"sha": "b"*40},
+                                      "labels": [{"name": label} for label in labels]}}
+            def git(*args):
+                return message if args[0] == "log" else raw
+            return plan(event, git)
+
+        add = ":000000 100644 000 abc A\0"
+        delete = ":100644 000000 abc 000 D\0"
+        note = "modules/announcements/updates.cjs\0"
+        launch = "modules/launch/Launch.ps1\0"
+        panel = select(["panel/server.cjs"])
+        for header in (add, delete, ":100644 100644 abc def M\0"):
+            self.assertEqual(pr(header + note), (panel, "panel", "paths"))
+        self.assertEqual(pr(delete + "outputs/Launch.ps1\0" + add + launch),
+                         (select([launch[:-1]]), "wsl", "paths"))
+        for path, risk in (("modules/network/check.py", "network"), ("shared/proxy.cjs", "network"),
+                           ("modules/launch/linux/claude-egress-guard", "network"),
+                           ("modules/install/setup.ps1", "install"), ("shared/files.json", "install"),
+                           ("modules/launch/manifest.json", "install"), ("panel/config.cjs", "network"),
+                           ("work/rebuild/host/release-files.json", "install"), ("shared/api.js", "wsl")):
+            old = delete + path + "\0"
+            self.assertEqual(pr(old + add + note), (full, risk, "paths"), path)
+            self.assertEqual(pr(delete + note + add + path + "\0"), (full, risk, "paths"), path)
+        for header in (":100644 100644 abc def X", ":100644 120000 abc def T", ":000000 120000 000 abc A"):
+            self.assertEqual(pr(header + "\0" + note)[0], full)
+        for label in ("ci:full", "risk:network", "risk:install"):
+            self.assertEqual(pr(add + note, [label]), (full, "panel", "label"))
+        self.assertEqual(pr(add + note, message="move\n[full]"), (full, "panel", "[full]"))
+
     def test_events(self):
         base, head = "a"*40, "b"*40
         pr = {"base": {"sha": base}, "head": {"sha": head}}
@@ -117,7 +168,8 @@ class TestCI(unittest.TestCase):
                     "commits": {"nodes": [{"commit": {"oid": "revision", "message": "ui"}}]}}
         prs = {first: entry(), head: entry()}
         self.assertEqual(plan(event, git, lambda: prs), (light, "low", "queue-quick"))
-        for path in ("outputs/Setup.ps1", "panel/server.cjs", ".github/workflows/test.yml", "other.md"):
+        for path in ("outputs/Setup.ps1", "panel/server.cjs", ".github/workflows/test.yml", "other.md",
+                     "modules/announcements/view.js", "modules/launch/Launch.ps1", "shared/README.md"):
             files[main + ".." + first] = path
             self.assertEqual(plan(event, git, lambda: prs)[0], full)
         files[main + ".." + first] = "LICENSE"

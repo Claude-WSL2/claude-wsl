@@ -109,6 +109,11 @@ jobs:
       - name: Every script parses in Windows PowerShell 5.1
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-Syntax.ps1
+      - name: Offline Windows bundle and remote launch dependencies
+        run: python -B work/tests/test-host-stage.py
+      - name: Remote binding and trusted upgrades without system changes
+        shell: cmd
+        run: powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File work\tests\Test-RemoteTrust.ps1
       - name: WSLg pointer scaling
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-WslgPointer.ps1
@@ -118,6 +123,9 @@ jobs:
       - name: Xfce window recovery and archive updates
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-XfceUpdate.ps1
+      - name: Offline upgrades from five historical releases
+        shell: cmd
+        run: python -Bu work/tests/test-update-history.py
       - name: Xfce launcher decisions and messages
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-XfceLaunch.ps1

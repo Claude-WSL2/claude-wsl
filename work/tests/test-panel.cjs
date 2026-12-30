@@ -26,6 +26,9 @@ async function fixture(t, overrides = {}, prepare = () => {}) {
   fs.mkdirSync(path.join(root, 'work/rebuild/guest'), { recursive: true });
   fs.copyFileSync(path.join(project, 'work/rebuild/guest/components.json'), path.join(root, 'work/rebuild/guest/components.json'));
   fs.mkdirSync(path.join(root, 'work/linux'));
+  for (const file of ['work/linux/x', 'work/linux/bootstrap.sh', 'work/linux/policy-rc.d', 'work/rebuild/guest/deploy.py'])
+    fs.writeFileSync(path.join(root, file), 'fixture');
+  fs.writeFileSync(path.join(root, 'work/rebuild/guest/files.json'), JSON.stringify([{ component: 'core', source: 'x', path: '/x' }]));
   if (overrides.version) fs.writeFileSync(path.join(root, 'version.txt'), overrides.version);
   prepare(root);
   return startPanel(t, root, overrides);
@@ -350,7 +353,7 @@ test('Xfce checks live files even after a successful install and never starts a 
   fs.writeFileSync(path.join(root, 'outputs/Clipboard-Bridge.cs'), 'CLAUDE_CLIPBOARD_MODE=attach-v1');
   fs.writeFileSync(path.join(root, 'work/linux/claude-trial-desktop'), 'launcher');
   fs.writeFileSync(path.join(root, 'work/rebuild/guest/files.json'), JSON.stringify([
-    { path: '/usr/local/bin/claude-trial-desktop', source: 'claude-trial-desktop' }
+    { component: 'desktop', path: '/usr/local/bin/claude-trial-desktop', source: 'claude-trial-desktop' }
   ]));
   await f.request('/api/install', { mode: 'update' }); await settled(f);
   const env = async () => (await f.request('/api/environment')).json();
@@ -1165,4 +1168,107 @@ test('a PR to main preserves announcement history', { skip: !notesBase }, () => 
   const changes = [];
   for (let i = 0; i < fields.length; i += 2) changes.push([fields[i], fields[i + 1]]);
   checkAnnouncements(changes);
+});
+
+const { sourceNames, guestSources } = require('../rebuild/guest/sources.cjs');
+test('guest source spelling, portability and collisions agree with the deployer', () => {
+  const release = guestSources(project);
+  const program = fs.readFileSync(path.join(project, 'outputs/program-files.list'), 'utf8').split('\n');
+  for (const name of release.files) assert.ok(program.includes(name), name);
+  const names = values => sourceNames(values.map(source => ({ source })));
+  for (const bad of [null, {}, [], [null], [{}]]) assert.throws(() => sourceNames(bad));
+  for (const bad of ['../x', 'CON.txt', 'modules/X/linux/a', 'modules/x/linux/a/b', 'modules/x/linux/lpt0'])
+    assert.throws(() => names([bad]));
+  assert.throws(() => names(['x', 'X']));
+  assert.equal(names(['x', 'x']).size, 1);
+  const cases = process.env.GUEST_SOURCE_CASES || path.join(__dirname, 'guest-source-cases.json');
+  if (process.env.GUEST_SOURCE_CASES || fs.existsSync(cases)) {
+    const samples = JSON.parse(fs.readFileSync(cases));
+    for (const [source, file] of samples.valid) assert.equal(names([source]).get(source), file);
+    for (const bad of samples.invalid) assert.throws(() => names([bad]));
+    for (const values of samples.acceptedTogether) assert.doesNotThrow(() => names(values));
+    for (const values of samples.conflicts) assert.throws(() => names(values));
+  }
+});
+
+test('guest transfer validates before staging and sends only the declared binary files', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), '安装 目录-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = name => path.join(root, name);
+  const manifest = 'work/rebuild/guest/files.json';
+  const mod = 'modules/demo/linux/x';
+  const expected = [manifest, 'work/rebuild/guest/components.json', 'work/rebuild/guest/deploy.py',
+    'work/linux/bootstrap.sh', 'work/linux/policy-rc.d', 'work/linux/x', mod];
+  for (const name of [...expected, 'runtime/proxy/private', 'modules/demo/README.md', mod + '.test',
+    'work/linux/private', 'work/rebuild/guest/debug.py']) {
+    fs.mkdirSync(path.dirname(file(name)), { recursive: true });
+    fs.writeFileSync(file(name), Buffer.from([0, 255, 13, 10, 128]));
+  }
+  fs.writeFileSync(file('work/rebuild/guest/components.json'), '{"core":{}}');
+  fs.copyFileSync(path.join(project, 'work/rebuild/guest/sources.cjs'), file('work/rebuild/guest/sources.cjs'));
+  const windows = process.platform === 'win32';
+  const env = { ...process.env };
+  if (!windows) {
+    fs.mkdirSync(file('System32'));
+    fs.symlinkSync('/usr/bin/tar', file('System32/tar.exe'));
+    fs.symlinkSync(process.execPath, file('System32/node.exe'));
+    env.SystemRoot = root;
+    env.PATH = file('System32') + ':' + env.PATH;
+  }
+  const archive = file('out.tar');
+  const run = () => spawnSync(windows ? 'powershell.exe' : 'pwsh',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'Test-GuestTransfer.ps1'), root, archive],
+    { env, encoding: 'utf8' });
+  const write = sources => fs.writeFileSync(file(manifest), JSON.stringify(sources.map((source, i) => ({ component: 'core', source, path: '/' + i }))));
+  fs.writeFileSync(file(manifest), '[{"component":"core","source":"../unsafe","source":"x","path":"/x"}]');
+  assert.throws(() => guestSources(root));
+  write(['x', mod, 'missing']);
+  assert.notEqual(run().status, 0);
+  assert.ok(!fs.existsSync(archive + '.started'));
+  write(['x', mod, mod]);
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  const list = spawnSync('tar', ['-tf', archive], { encoding: 'utf8' });
+  assert.deepEqual(list.stdout.trim().split(/\r?\n/).sort(), expected.sort());
+  assert.deepEqual(spawnSync('tar', ['-xOf', archive, mod]).stdout, fs.readFileSync(file(mod)));
+  write(['X']);
+  assert.throws(() => guestSources(root));
+  write([mod]);
+  fs.linkSync(file(mod), file('alias'));
+  assert.throws(() => guestSources(root));
+  fs.unlinkSync(file('alias'));
+  fs.renameSync(file('modules/demo'), file('real'));
+  fs.symlinkSync(file('real'), file('modules/demo'), windows ? 'junction' : 'dir');
+  assert.throws(() => guestSources(root));
+  fs.unlinkSync(file('modules/demo'));
+  fs.renameSync(file('real'), file('modules/demo'));
+  fs.unlinkSync(file('work/linux/policy-rc.d'));
+  assert.throws(() => guestSources(root));
+});
+
+test('module changes affect the Linux version and Xfce hashes, unrelated files do not', async t => {
+  const hash = require('node:crypto').createHash('sha256').update('launcher').digest('hex');
+  const f = await fixture(t, {
+    distro: async () => 'running', guestState: async () => ({ ...ok, out: 'complete\n["core","desktop"]' }),
+    setup: async () => ok, xfce: async () => ({ ...ok, out: 'ready connected\n' + hash })
+  });
+  const file = name => path.resolve(f.dir, '../..', name);
+  fs.mkdirSync(file('outputs'));
+  fs.writeFileSync(file('outputs/Clipboard-Bridge.cs'), '');
+  const source = 'modules/demo/linux/claude-trial-desktop';
+  fs.mkdirSync(path.dirname(file(source)), { recursive: true });
+  fs.writeFileSync(file(source), 'launcher');
+  fs.writeFileSync(file('work/rebuild/guest/files.json'), JSON.stringify([{ component: 'desktop', source, path: '/usr/local/bin/launcher' }]));
+  await f.request('/api/install', { mode: 'update' }); await settled(f);
+  const env = async () => (await f.request('/api/environment')).json();
+  for (const name of ['modules/demo/README.md', source + '.test', 'work/rebuild/guest/README.md', 'work/linux/x'])
+    fs.writeFileSync(file(name), 'unrelated');
+  assert.equal((await env()).guestOutdated, false);
+  assert.equal((await env()).xfce.matches, true);
+  fs.writeFileSync(file(source), 'changed');
+  assert.equal((await env()).xfce.matches, false);
+  fs.unlinkSync(file('outputs/Clipboard-Bridge.cs')); // Isolate the digest from the live comparison.
+  assert.equal((await env()).guestOutdated, true);
+  fs.unlinkSync(file(source));
+  assert.equal((await env()).guestOutdated, true);
 });
