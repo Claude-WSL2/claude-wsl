@@ -4,17 +4,12 @@ Claude-WSL.cmd
 LICENSE
 modules/input-method/linux/claude-input-method-settings
 modules/open-files/linux/claude-browser.sh
-modules/open-files/linux/claude-chrome
-modules/open-files/linux/claude-chrome.desktop
 modules/open-files/linux/claude-code-url-handler.desktop
 modules/open-files/linux/claude-files.desktop
 modules/open-files/linux/claude-files.sh
 modules/open-files/linux/claude-firefox.desktop
-modules/open-files/linux/claude-local-viewer.desktop
 modules/open-files/linux/claude_open_files.py
 modules/open-files/linux/firefox-prefs.js
-modules/open-files/linux/google-chrome.gpg
-modules/open-files/linux/google-chrome.sources
 modules/open-files/linux/mimeapps.list
 modules/open-files/linux/mpv.conf
 modules/open-files/linux/register-file-handlers
@@ -98,6 +93,8 @@ work/linux/chatgpt.sources
 work/linux/claude-android-bridge
 work/linux/claude-android-vpn
 work/linux/claude-browser
+work/linux/claude-chrome
+work/linux/claude-chrome.desktop
 work/linux/claude-clipboard-bridge
 work/linux/claude-clipboard-files
 work/linux/claude-clipboard-terminal
@@ -115,6 +112,7 @@ work/linux/claude-egress-line
 work/linux/claude-files
 work/linux/claude-input-method
 work/linux/claude-local-desktop.py
+work/linux/claude-local-viewer.desktop
 work/linux/claude-open-file
 work/linux/claude-port-bridge
 work/linux/claude-remote-control
@@ -148,6 +146,8 @@ work/linux/devservices-my.cnf
 work/linux/dnscrypt-proxy.toml
 work/linux/fcitx5-config
 work/linux/fcitx5-profile
+work/linux/google-chrome.gpg
+work/linux/google-chrome.sources
 work/linux/gradle.properties
 work/linux/icon-trial-claude.desktop
 work/linux/icon-trial-codex-cli.desktop

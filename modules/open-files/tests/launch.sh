@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-for file in work/linux/claude-{browser,files} modules/open-files/linux/{claude-*.sh,claude-chrome,xdg-open,register-file-handlers}; do
+for file in work/linux/claude-{browser,files,chrome} modules/open-files/linux/{claude-*.sh,xdg-open,register-file-handlers}; do
     sed -e 's|/run/claude-workspace/netns-id|./netns-id|g' \
         -e 's|readlink /proc/self/ns/net|echo isolated|' \
         -e 's|source /usr/local/libexec/|source ./|' \
