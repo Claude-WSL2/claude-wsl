@@ -8,6 +8,28 @@ $script = Join-Path $work 'Update-Project.ps1'
 $zip = Join-Path $work 'release.zip'
 $sha = 'a' * 40
 Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+function Get-InstalledSnapshot {
+    foreach ($item in Get-ChildItem -LiteralPath $copy -Force -Recurse -File | Sort-Object FullName) {
+        $item.FullName + ':' + (Get-FileHash -LiteralPath $item.FullName).Hash
+    }
+}
+function Invoke-Fixture([string[]]$Expected) {
+    $cmd = @('-NoProfile','-ExecutionPolicy','Bypass','-File',$script,'-Action','Apply','-Sha',$sha,'-Root',$copy)
+    $ErrorActionPreference = 'Continue'
+    $result = (& powershell.exe @cmd 2>&1 | Out-String -Width 4096)
+    $ErrorActionPreference = 'Stop'
+    if (!$Expected) {
+        if ($LASTEXITCODE) { throw "Update failed: $result" }
+        return
+    }
+    if ($LASTEXITCODE -ne 1) { throw "Expected rejection for $Expected : $result" }
+    foreach ($message in $Expected) {
+        if (!$result.Contains($message)) { throw "Missing $message in $result" }
+    }
+    if (Compare-Object $before (Get-InstalledSnapshot)) { throw "Installation changed for $Expected" }
+}
+
 try {
     # Exercise the actual discovery and sizing functions without moving any window.
     $launcher = [IO.File]::ReadAllText((Join-Path $root 'outputs/Start-Trial-Desktop.ps1'))
@@ -36,13 +58,24 @@ try {
     }
 
     [void][IO.Directory]::CreateDirectory($copy)
-    $list = Get-Content -LiteralPath (Join-Path $root 'outputs/program-files.list')
+    $list = Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root 'outputs/program-files.list')
     foreach ($file in $list) {
-        if ($file -notmatch '^(work/linux/|work/rebuild/guest/|outputs/(Launch\.ps1|Start-Trial-Desktop\.ps1|Start-Claude-WSL\.ps1|Clipboard-Files\.(cs|ps1)|Desktop-Drop\.cs|Native-Dialogs\.cs|Clipboard-Bridge\.cs|program-files\.list|Setup\.ps1)|Claude-WSL.cmd|panel/launch.cjs|panel/server.cjs)') { continue }
         $dest = Join-Path $package $file
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
         [IO.File]::Copy((Join-Path $root $file), $dest)
     }
+    $module = 'modules/example/entry.ps1'
+    $shared = 'shared/runtime/example.cjs'
+    $note = 'panel/updates/2026-01-01-000000-fixture.json'
+    foreach ($file in $module,$shared,$note) {
+        $dest = Join-Path $package $file
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
+        $body = if ($file -eq $note) { '{}' } else { 'throw "never execute package code"' }
+        [IO.File]::WriteAllText($dest, $body)
+    }
+    $manifest = Join-Path $package 'outputs/program-files.list'
+    $list += $module,$shared
+    [IO.File]::WriteAllLines($manifest, [string[]]$list, [Text.Encoding]::UTF8)
     [IO.File]::WriteAllText((Join-Path $package 'version.txt'), "$sha 2026-01-01")
     # Replace the download only. Keep the real archive extraction and update logic.
     $source = [IO.File]::ReadAllText((Join-Path $root 'outputs/Update-Project.ps1'))
@@ -50,33 +83,87 @@ try {
     if ($source -eq $stub -or $stub.Contains('Invoke-WebRequest')) { throw 'Download not mocked' }
     [IO.File]::WriteAllText($script, $stub, [Text.Encoding]::UTF8)
     $env:XFCE_UPDATE_FIXTURE = $zip
-    foreach ($pass in 1,2,3,4) {
-        if ($pass -eq 3) {
-            [IO.File]::WriteAllText((Join-Path $package 'outputs/Clipboard-Bridge.cs'), 'legacy')
-            [IO.File]::Delete((Join-Path $package 'outputs/Clipboard-Files.cs'))
-            [IO.File]::WriteAllText((Join-Path $package 'Claude-WSL.cmd'), 'must not be installed')
+    [IO.Compression.ZipFile]::CreateFromDirectory($package, $zip, 'Optimal', $true)
+    # Include explicit GitHub-style directory records alongside implicit directories.
+    $z = [IO.Compression.ZipFile]::Open($zip, 'Update')
+    try {
+        foreach ($dir in 'release/','release/modules/','release/modules/example/') {
+            $z.CreateEntry($dir).ExternalAttributes = 0x41ed0010
         }
-        if ($pass -eq 4) {
-            foreach ($file in 'outputs/Clipboard-Bridge.cs','outputs/Clipboard-Files.cs') {
-                [IO.File]::Copy((Join-Path $root $file), (Join-Path $package $file), $true)
-            }
-            [IO.File]::Delete((Join-Path $package 'work/linux/claude-clipboard-target'))
+    } finally { $z.Dispose() }
+    foreach ($pass in 1,2) {
+        Invoke-Fixture
+        foreach ($file in $module,$shared,$note) {
+            if (!(Test-Path -LiteralPath (Join-Path $copy $file) -PathType Leaf)) { throw "Missing $file" }
         }
-        [IO.File]::Delete($zip)
-        [IO.Compression.ZipFile]::CreateFromDirectory($package, $zip, 'Optimal', $true)
-        $cmd = @('-NoProfile','-ExecutionPolicy','Bypass','-File',$script,'-Action','Apply','-Sha',$sha,'-Root',$copy)
-        $ErrorActionPreference = 'Continue'
-        $result = (& powershell.exe @cmd 2>&1 | Out-String)
-        $ErrorActionPreference = 'Stop'
-        if (($pass -lt 3) -ne ($LASTEXITCODE -eq 0)) { throw "Update pass $pass failed: $result" }
-        if ($pass -eq 3 -and (!$result.Contains('Clipboard-Bridge.cs') -or !$result.Contains('Clipboard-Files.cs') -or !$result.Contains('aaaaaaa'))) { throw $result }
-        if ($pass -eq 4 -and !$result.Contains('claude-clipboard-target')) { throw $result }
         foreach ($file in 'Claude-WSL.cmd','outputs/Clipboard-Bridge.cs','outputs/Desktop-Drop.cs','outputs/Native-Dialogs.cs','work/linux/claude-native-dialogs','work/linux/claude-desktop-drop','work/linux/claude-trial-desktop','work/linux/claude-restore-icons') {
             $actual = [IO.File]::ReadAllBytes((Join-Path $copy $file))
             $expected = [IO.File]::ReadAllBytes((Join-Path $root $file))
             if (![Linq.Enumerable]::SequenceEqual($actual, $expected)) { throw "Unexpected change: $file" }
         }
     }
+    # Make every write observable, even if the old installation masks missing files.
+    foreach ($item in Get-ChildItem -LiteralPath $copy -Recurse -Force -File) {
+        [IO.File]::WriteAllText($item.FullName, 'old')
+    }
+    [IO.File]::WriteAllText((Join-Path $copy 'runtime/launch.json'), 'private')
+    $before = Get-InstalledSnapshot
+    $baseline = Join-Path $work 'baseline.zip'
+    [IO.File]::Move($zip, $baseline)
+    foreach ($case in @(
+        @{missing='outputs/Clipboard-Files.cs'; legacy=$true},
+        @{missing='work/linux/claude-clipboard-target'},
+        @{missing=$module}, @{missing=$shared},
+        @{omit=$module}, @{append=$shared},
+        @{extra='release/modules/extra.ps1'},
+        @{extra='release/runtime/launch.json'; append='runtime/launch.json'},
+        @{extra='release/panel/updates/private.json'},
+        @{extra='release/../outside.txt'},
+        @{extra='release/outputs/Setup.ps1'},
+        @{extra='release/panel/ads:stream'},
+        @{extra='other/root.txt'},
+        @{extra='release/Modules/example/entry.ps1'},
+        @{extra='release/shared/runtime/link'; mode=0xa1ff0000},
+        @{extra='release/shared/runtime/pipe'; mode=0x11ff0000},
+        @{extra='release/shared/runtime/reparse'; mode=0x400}
+    )) {
+        [IO.File]::Copy($baseline, $zip, $true)
+        $z = [IO.Compression.ZipFile]::Open($zip, 'Update')
+        try {
+            $entries = @{}
+            foreach ($entry in $z.Entries) { $entries[$entry.FullName.Replace('\','/')] = $entry }
+            if ($case.missing) {
+                $entries['release/' + $case.missing].Delete()
+                $expected = @($case.missing,'aaaaaaa')
+                if ($case.legacy) {
+                    $entries['release/outputs/Clipboard-Bridge.cs'].Delete()
+                    [void]$z.CreateEntry('release/outputs/Clipboard-Bridge.cs')
+                    $expected += 'Clipboard-Bridge.cs'
+                }
+            }
+            if ($case.append -or $case.omit) {
+                $entries['release/outputs/program-files.list'].Delete()
+                $lines = @($list | Where-Object { $_ -ne $case.omit })
+                if ($case.append) { $lines += $case.append }
+                $writer = [IO.StreamWriter]::new($z.CreateEntry('release/outputs/program-files.list').Open())
+                try { $writer.WriteLine($lines -join "`n") } finally { $writer.Dispose() }
+                $expected = @("$($case.append)$($case.omit)",'aaaaaaa')
+            }
+            if ($case.extra) {
+                $entry = $z.CreateEntry($case.extra)
+                if ($case.mode) { $entry.ExternalAttributes = $case.mode }
+                $expected = @($case.extra.Split('/')[-1])
+            }
+        } finally { $z.Dispose() }
+        Invoke-Fixture $expected
+    }
+    # Even a valid package must not write through an existing hard link.
+    [IO.File]::Copy($baseline, $zip, $true)
+    $linked = Join-Path $copy $shared
+    [IO.File]::Delete($linked)
+    $null = New-Item -ItemType HardLink -Path $linked -Target (Join-Path $copy 'runtime/launch.json')
+    $before = Get-InstalledSnapshot
+    Invoke-Fixture @('example.cjs')
     Write-Output 'Xfce window checks, two package updates and downgrade protection passed.'
 } finally {
     Remove-Item Env:XFCE_UPDATE_FIXTURE -ErrorAction SilentlyContinue
