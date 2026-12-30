@@ -2,6 +2,13 @@
 .gitignore
 Claude-WSL.cmd
 LICENSE
+modules/projects/linux/export.py
+modules/projects/linux/imports.py
+modules/projects/linux/list.py
+modules/projects/linux/receive.py
+modules/projects/panel/projects.cjs
+modules/projects/windows/Import-to-WSL.ps1
+modules/projects/windows/Manage-Projects.ps1
 outputs/Assist.ps1
 outputs/bootstrap.json
 outputs/Check-WSLg-Display.ps1
