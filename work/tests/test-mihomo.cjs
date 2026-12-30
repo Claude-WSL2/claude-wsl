@@ -17,6 +17,44 @@ const lineReader = socket => { // Exact byte counts; SOCKS replies and payloads 
   return { async take(n) { while (data.length < n) await new Promise(r => { wake = r; }); const out = data.subarray(0, n); data = data.subarray(n); return out; }, rest: () => data };
 };
 
+// Binding port zero only finds a candidate. Check the real listener after
+// mihomo starts, without probing any other process during the handoff.
+const production = new Set([17897, 17898]);
+// This process and its test children must ignore inherited proxy settings.
+for (const key of Object.keys(process.env)) {
+  if (/^(?:https?|all|no)_proxy$|^node_use_env_proxy$/i.test(key)) delete process.env[key];
+}
+http.globalAgent = new http.Agent();
+async function freePort() {
+  const server = net.createServer();
+  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  await new Promise(resolve => server.close(resolve));
+  assert.ok(!production.has(port));
+  return port;
+}
+
+function ownsListeners(child, ...wanted) {
+  assert.ok(child.pid && child.exitCode === null && child.signalCode === null, 'mihomo stopped');
+  assert.ok(wanted.every(port => Number.isInteger(port) && port > 0 && !production.has(port)));
+  if (process.platform === 'win32') {
+    const result = spawnSync(path.join(process.env.SystemRoot, 'System32/netstat.exe'), ['-ano', '-p', 'tcp'],
+      { encoding: 'utf8', windowsHide: true, timeout: 5000, maxBuffer: 8 << 20 });
+    assert.equal(result.status, 0, 'cannot verify mihomo PID');
+    const rows = result.stdout.split('\n').map(row => row.trim().split(/\s+/));
+    return wanted.every(port => rows.some(([proto, local, remote, , pid]) =>
+      proto === 'TCP' && local === '127.0.0.1:' + port && remote === '0.0.0.0:0' && Number(pid) === child.pid));
+  }
+  assert.equal(process.platform, 'linux');
+  const dir = '/proc/' + child.pid;
+  const sockets = new Set(fs.readdirSync(dir + '/fd').map(fd => {
+    try { return fs.readlinkSync(dir + '/fd/' + fd); } catch { return null; }
+  }));
+  const rows = fs.readFileSync(dir + '/net/tcp', 'utf8').split('\n').map(row => row.trim().split(/\s+/));
+  return wanted.every(port => rows.some(row => row[1] === '0100007F:' + port.toString(16).toUpperCase().padStart(4, '0')
+    && row[3] === '0A' && sockets.has('socket:[' + row[9] + ']')));
+}
+
 const seen = [];
 const ports = new Set();
 const sockets = new Set();
@@ -47,10 +85,11 @@ async function socksNode(name, available = () => true, delay = 0) {
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({ port: server.address().port, server })));
 }
 
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mihomo-test-'));
 async function main() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mihomo-test-'));
   const dir = path.join(root, 'runtime/proxy');
-  fs.cpSync(path.join(project, 'runtime'), path.join(root, 'runtime'), { recursive: true, filter: f => !f.includes(`runtime${path.sep}proxy`) });
+  for (const name of ['prepare-proxy.cjs', 'subscription.cjs', 'clash-groups.cjs', 'vendor'])
+    fs.cpSync(path.join(project, 'runtime', name), path.join(root, 'runtime', name), { recursive: true });
   fs.mkdirSync(dir, { recursive: true });
   const web = http.createServer((q, r) => { r.writeHead(204); r.end(); });
   const site = await new Promise(resolve => web.listen(0, '127.0.0.1', () => resolve(web.address().port)));
@@ -72,12 +111,6 @@ async function main() {
     `  - {name: Speed, type: url-test, url: "${url}", proxies: [VPS via provider]}`].join('\n'));
 
   for (const port of [site, blocked, jp.port, vps.port, exit.port]) ports.add(port);
-  // Even the disabled check in the short-lived subscription reader stays local.
-  const reader = path.join(root, 'runtime/subscription.cjs');
-  const localReader = fs.readFileSync(reader, 'utf8').replace(/const PROBE = '[^']+';/, `const PROBE = '${url}';`);
-  assert.ok(localReader.includes(`const PROBE = '${url}';`));
-  fs.writeFileSync(reader, localReader);
-  const subscription = require(reader);
   const dns = dgram.createSocket('udp4');
   await new Promise(resolve => dns.bind(0, '127.0.0.1', resolve));
   dns.on('message', (packet, peer) => {
@@ -86,6 +119,20 @@ async function main() {
     dns.send(packet, peer.port, peer.address);
   });
   const resolver = [`127.0.0.1:${dns.address().port}`];
+  const localDns = { enable: true, ipv6: false, 'use-system-hosts': false,
+    nameserver: resolver, 'default-nameserver': resolver, 'proxy-server-nameserver': resolver };
+  // Instrument only the temporary reader, including its short-lived controller.
+  const reader = path.join(root, 'runtime/subscription.cjs');
+  const localReader = fs.readFileSync(reader, 'utf8')
+    .replace(/const PROBE = '[^']+';/, `const PROBE = '${url}';`)
+    .replace('dns: { enable: false }', 'dns: ' + JSON.stringify(localDns))
+    .replace('const port = await freePort(), secret', 'const port = await module.exports.freePort(), secret')
+    .replace('const answer = await query(port, secret)', 'if (!module.exports.ownsListeners(child, port)) continue; const answer = await query(port, secret)');
+  for (const marker of [`const PROBE = '${url}';`, JSON.stringify(localDns), 'await module.exports.freePort()', 'module.exports.ownsListeners(child, port)'])
+    assert.ok(localReader.includes(marker));
+  fs.writeFileSync(reader, localReader);
+  const subscription = require(reader);
+  Object.assign(subscription, { freePort, ownsListeners });
   const found = await subscription.readContent(exe, content);
   assert.deepEqual(found.nodes.map(n => n.name), ['JP (A05) x0.01', 'VPS dead', 'VPS via JP', 'VPS via provider']);
   assert.deepEqual(found.groups, [
@@ -97,7 +144,7 @@ async function main() {
 
   const { stage } = require('../../panel/config.cjs');
   const loopback = Object.entries(os.networkInterfaces()).find(([, addrs]) => addrs.some(a => a.address === '127.0.0.1'))[0];
-  const request = () => new Promise(resolve => http.get({ host: '127.0.0.1', port: 17897, path: url, headers: { Host: `127.0.0.1:${site}` }, agent: false, timeout: 3000 }, r => { r.resume(); resolve(r.statusCode); })
+  const get = port => new Promise(resolve => http.get({ host: '127.0.0.1', port, path: url, headers: { Host: `127.0.0.1:${site}` }, agent: false, timeout: 3000 }, r => { r.resume(); resolve(r.statusCode); })
     .on('error', () => resolve(0)).on('timeout', function () { this.destroy(); }));
   const through = async (label, value, expected, source = content, verifySwitch) => {
     const available = source === content ? found : await subscription.readContent(exe, source);
@@ -107,25 +154,43 @@ async function main() {
     const config = JSON.parse(fs.readFileSync(path.join(dir, 'config.yaml')));
     assert.deepEqual(config['proxy-groups'].filter(g => g.type === 'url-test').map(g => g.name),
       value.latencyGroup ? [value.latencyGroup] : value.subscription.node === 'Speed' ? ['Speed'] : []);
-    config.dns = { enable: true, ipv6: false, 'use-system-hosts': false,
-      nameserver: resolver, 'default-nameserver': resolver, 'proxy-server-nameserver': resolver };
+    assert.equal(config.port, 17897);
+    assert.equal(config['bind-address'], '127.0.0.1');
+    assert.match(config['external-controller'], /^127\.0\.0\.1:\d+$/);
+    const controller = Number(config['external-controller'].split(':')[1]);
+    config.port = await freePort();
+    assert.ok(!production.has(controller) && controller !== config.port);
+    config.dns = localDns;
     for (const provider of Object.values(config['proxy-providers'])) {
-      const check = provider['health-check'];
-      if (check) Object.assign(check, { url, ...(verifySwitch ? { interval: 1 } : {}) });
+      const check = provider['health-check'] ??= { enable: false, interval: 0 };
+      check.url = url;
+      if (verifySwitch && check.enable) check.interval = 1;
     }
     for (const group of config['proxy-groups']) {
-      if (group.type !== 'select') Object.assign(group, { url, ...(verifySwitch ? { interval: 1 } : {}) });
+      group.url = url;
+      if (verifySwitch && group.type !== 'select') group.interval = 1;
     }
     fs.writeFileSync(path.join(dir, 'config.yaml'), JSON.stringify(config));
     const child = spawn(exe, ['-d', dir, '-f', path.join(dir, 'config.yaml')], { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true });
-    let log = '';
+    let log = '', failure;
+    child.once('error', error => { failure = error; });
+    const closed = new Promise(resolve => child.once('close', resolve));
+    const ready = () => {
+      if (failure) throw failure;
+      return ownsListeners(child, config.port, controller);
+    };
+    const request = () => {
+      assert.ok(ready(), 'lost mihomo listener');
+      return get(config.port);
+    };
     child.stdout.on('data', d => { log += d; });
     try {
       let status;
       for (let i = 0; i < 20 && status !== 204; i++) {
         await wait(400);
+        if (!ready()) continue;
         seen.length = 0;
-        status = await request();
+        status = await get(config.port);
         await wait(50);
       }
       assert.equal(status, 204, label + '\n' + log);
@@ -133,10 +198,16 @@ async function main() {
       if (verifySwitch) {
         const configSha256 = createHash('sha256').update(fs.readFileSync(path.join(dir, 'config.yaml'))).digest('hex').toUpperCase();
         fs.writeFileSync(path.join(dir, 'applied-config.json'), JSON.stringify({ processId: child.pid, configSha256 }));
-        await verifySwitch();
+        await verifySwitch(request, () => {
+          assert.ok(ready(), 'lost mihomo controller');
+          return subscription.activeRoute(dir);
+        });
       }
       console.log('ok   ' + label);
-    } finally { child.kill(); await new Promise(r => child.once('exit', r)); }
+    } finally {
+      if (child.pid && child.exitCode === null && child.signalCode === null) child.kill();
+      await closed;
+    }
   };
   const fixed = { type: 'socks5', server: '127.0.0.1', port: exit.port, username: '', password: '' };
   const vpsChain = [`jp>${vps.port}`, `vps>${site}`];
@@ -163,12 +234,12 @@ async function main() {
     'proxy-groups:', '  - {name: Main, type: select, proxies: [Auto, First]}',
     `  - {name: Auto, type: fallback, url: "${url}", proxies: [First, Second]}`].join('\n'));
   await through('the live route follows fallback and recovery without changing the selection',
-    { subscription: { node: 'Main' }, exit: fixed }, [`first>${exit.port}`], switching, async () => {
+    { subscription: { node: 'Main' }, exit: fixed }, [`first>${exit.port}`], switching, async (request, activeRoute) => {
       for (const [member, relay] of [['First', 'first'], ['Second', 'vps'], ['First', 'first']]) {
         online = member === 'First';
         let route;
         for (let i = 0; i < 80; i++) {
-          route = await subscription.activeRoute(dir);
+          route = await activeRoute();
           if (route?.path.at(-1) === member) break;
           await wait(100);
         }
@@ -181,9 +252,9 @@ async function main() {
   const slow = await socksNode('slow', () => true, 500);
   const both = Buffer.from(switching.toString().replace(node('First', first.port), node('First', slow.port)));
   await through('url-test prefers a faster second line while the first still works',
-    { subscription: { node: 'Main' }, latencyGroup: 'Auto', exit: fixed }, [`exit>${site}`], both, async () => {
+    { subscription: { node: 'Main' }, latencyGroup: 'Auto', exit: fixed }, [`exit>${site}`], both, async (request, activeRoute) => {
       for (let i = 0; i < 80; i++) {
-        if (seen.includes(`slow>${site}`) && (await subscription.activeRoute(dir))?.path.at(-1) === 'Second') break;
+        if (seen.includes(`slow>${site}`) && (await activeRoute())?.path.at(-1) === 'Second') break;
         await wait(100);
       }
       assert.ok(seen.includes(`slow>${site}`), 'the slower line was probed');
@@ -195,6 +266,5 @@ async function main() {
   slow.server.close();
   for (const s of sockets) s.destroy();
   for (const s of [web, silent, jp.server, vps.server, exit.server, first.server]) s.close();
-  fs.rmSync(root, { recursive: true, force: true });
 }
-main().then(() => process.exit(0), e => { console.error(e); process.exit(1); });
+main().finally(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 })).then(() => process.exit(0), e => { console.error(e); process.exit(1); });
