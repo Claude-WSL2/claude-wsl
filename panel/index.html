@@ -253,6 +253,7 @@ summary:hover{color:var(--accent)}
         <button type="button" id="close" class="stop">立即断网</button>
         <button type="button" id="stop">全部停止</button>
       </div>
+      <p id="missingProxy" hidden>缺少 mihomo。请从可信的完整安装包复制 runtime\proxy\mihomo.exe 到当前安装目录下的相同位置，刷新后重试。</p>
       <div class="actions gap" id="beginRow" hidden><button type="button" class="main" id="begin"></button></div>
     </div>
   </div>
@@ -918,6 +919,7 @@ function buttons(s = last) {
   $('install').hidden = !missing;
   $('beginRow').hidden = $('nextRow').hidden = !missing && !unfinished;
   $('begin').textContent = unfinished ? '核对设置并继续' : '开始设置';
+  $('missingProxy').hidden = s?.proxyBinary !== false;
   $('start').disabled = $('apply').disabled = locked || !s.proxyBinary;
   $('stop').disabled = locked || s.distro !== 'running';
   // A long download must not keep anybody from closing the network.
@@ -1196,7 +1198,7 @@ function exitKind() {
 // source: { url }, { verge: true }, { content, name }, or nothing for the saved one.
 async function readSubscription(source) {
   const previous = sub;
-  say(source ? '正在读取订阅，第一次需要先下载代理程序，请稍等……' : '正在读取节点……');
+  say(source ? '正在检查本机 mihomo 并读取订阅……' : '正在读取节点……');
   const r = await act('subscription', source || { id: sub.id });
   if (sub !== previous) return false;
   if (!r?.ok) { if (r) say(r.steps.at(-1).detail, 'bad'); return false; }

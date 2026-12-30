@@ -45,6 +45,17 @@ module.exports = function interactions(fixture) {
     assert.deepEqual([...new Set(missing)], []);
   });
 
+  pageTest('missing mihomo is shown only after an explicit negative status', async t => {
+    const { evaluate } = await openPage(t, await fixture(t));
+    assert.deepEqual(await evaluate(() => {
+      const state = proxyBinary => {
+        buttons(proxyBinary === null ? null : { distro: 'running', proxyBinary });
+        return [$('missingProxy').hidden, $('start').disabled, $('apply').disabled];
+      };
+      return [state(null), state(false), state(true)];
+    }), [[true, true, true], [false, true, true], [true, false, false]]);
+  });
+
   require('../../modules/announcements/tests/interactions.cjs')(fixture, logo);
 
   pageTest('the launch dialog retains drag preferences while file paste is disabled and resets locally', async t => {
