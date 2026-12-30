@@ -34,6 +34,7 @@ TRIAL_DIRS = (TRIAL_SHARE, TRIAL_SHARE / "applications", TRIAL_SHARE / "defaults
 GUARD = Path("/usr/local/sbin/claude-egress-guard")
 WSLCONF = Path("/etc/wsl.conf")
 HOME = Path("/home/claude")
+CLAUDE_SETTINGS = HOME / ".claude/settings.json"
 RDP = Path("/etc/claude-remote-desktop")
 SSH = HOME / ".local/share/cursor-ssh"
 # Written last. The first marks a complete installation; before it, an interrupted one still needs its network.
@@ -365,6 +366,28 @@ def read_installed():
     return json.loads(INSTALLED.read_text()) if INSTALLED.exists() else {}
 
 
+def with_refresh(current, release):
+    """Add the release's refreshInterval to its own status line in edited Claude Code settings.
+
+    Every other byte stays. Returns None when there is nothing to add or the file is not understood."""
+    try:
+        text, wanted = current.decode(), json.loads(release)["statusLine"]
+        settings = json.loads(text)
+        line = settings["statusLine"]
+        if line["command"] != wanted["command"] or "refreshInterval" in line:
+            return None
+        line["refreshInterval"] = wanted["refreshInterval"]
+    except (ValueError, KeyError, TypeError, RecursionError):
+        return None
+    command = re.escape(json.dumps(wanted["command"]))
+    for match in re.finditer(rf'(\s*)"command"\s*:\s*{command}', text):
+        # The same command can also stand elsewhere, for example in a hook.
+        result = f'{text[:match.end()]},{match[1]}"refreshInterval": {wanted["refreshInterval"]}{text[match.end():]}'
+        if json.loads(result) == settings:
+            return result.encode()
+    return None
+
+
 def prepare_desktop_icons(components, written):
     # SELECTED is committed early. Record first-time setup before that write
     # so an interrupted component addition can resume without reseeding upgrades.
@@ -417,6 +440,13 @@ def install(rows, pin, args):
         if personal(row) and path.is_file() and digest(path.read_bytes()) not in (
                 written.get(str(path)), digest(data), skeleton_digest(path)):
             kept.append(str(path))
+            # Offered once per release of this file, so that a removed setting stays removed.
+            if path == CLAUDE_SETTINGS and not path.is_symlink() and written.get(str(path)) != digest(data):
+                merged = with_refresh(path.read_bytes(), data)
+                if merged is not None:
+                    write(path, merged, row["owner"], row["group"], stat.S_IMODE(path.stat().st_mode))
+                    written[str(path)] = digest(data)
+                    print(f"Added the status line refresh to {path}")
             continue
         written[str(path)] = digest(data)
         # Commit the boot and network configuration only after the whole customization and key setup succeeded.
@@ -484,7 +514,7 @@ def verify(rows, pin, args):
             expected = data
             actual = path.read_bytes() if metadata_matches else None
             good = metadata_matches and actual == expected
-            if not good and metadata_matches and args.live and path == HOME / ".claude/settings.json":
+            if not good and metadata_matches and args.live and path == CLAUDE_SETTINGS:
                 # The CLI updates this preference as models and effort levels are selected.
                 current, baseline = json.loads(actual), json.loads(expected)
                 current.pop("modelSettings", None)
