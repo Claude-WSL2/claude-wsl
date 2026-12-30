@@ -999,7 +999,10 @@ test('Ubuntu images require the final exit even when package downloads can use t
 
 const announcementExempt = file => file.startsWith('work/tests/') || file.startsWith('.github/');
 const developerGuides = ['AGENTS.md', 'FEATURES.md'];
-const excludedFromRelease = file => announcementExempt(file) || developerGuides.includes(file);
+const moduleDevelopment = /^(?:modules\/(?:(?:apps|access)\/|(?!apps\/|access\/))|shared\/)[^/]+\/(?:README\.md$|tests\/)/;
+const excludedFromRelease = file => announcementExempt(file) || developerGuides.includes(file) || moduleDevelopment.test(file);
+const moduleRoots = ['modules/example', 'modules/apps/example', 'modules/access/example', 'shared/example'];
+const moduleDevFiles = moduleRoots.flatMap(root => [root + '/README.md', root + '/tests/unit/run.py']);
 
 test('shared guide links resolve in a Git checkout', () => {
   for (const file of developerGuides) {
@@ -1019,8 +1022,13 @@ test('the list of program files covers the release and excludes development tool
   assert.equal(status, 0, stderr);
   const listed = fs.readFileSync(path.join(project, 'outputs/program-files.list'), 'utf8').split('\n');
   assert.deepEqual(listed.filter(excludedFromRelease), []);
+  const examples = moduleRoots.flatMap(root => ['LICENSE', 'tests.cjs', 'src/README.md', 'src/tests/run.py']
+    .map(name => root + '/' + name));
+  examples.push('modules/apps/tests/run.cjs', 'modules/access/tests/LICENSE');
+  for (const file of examples) assert.equal(excludedFromRelease(file), false, file);
+  for (const file of moduleDevFiles) assert.equal(excludedFromRelease(file), true, file);
   const attrs = spawnSync('git', ['check-attr', '-z', '--stdin', 'export-ignore'],
-    { cwd: project, encoding: 'utf8', input: stdout });
+    { cwd: project, encoding: 'utf8', input: stdout + [...examples, ...moduleDevFiles].join('\0') + '\0' });
   assert.equal(attrs.status, 0, attrs.stderr);
   const fields = attrs.stdout.split('\0');
   for (let i = 0; i < fields.length - 1; i += 3) {
@@ -1538,7 +1546,7 @@ test('only development changes can omit the announcement', () => {
   const dev = [['A', 'work/tests/tool.py'], ['M', '.github/workflows/test.yml']];
   const note = ['A', 'panel/updates/2026-12-28-150000-example.json'];
   checkAnnouncements(dev);
-  for (const file of developerGuides) {
+  for (const file of [...developerGuides, ...moduleDevFiles]) {
     assert.throws(() => checkAnnouncements([['A', file]]));
     assert.throws(() => checkAnnouncements([...dev, ['M', file]]));
     checkAnnouncements([...dev, ['M', file], note]);
