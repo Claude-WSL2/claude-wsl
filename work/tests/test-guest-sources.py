@@ -27,6 +27,43 @@ LEGACY = 'work/linux/tool'
 DATA = {LEGACY: b'legacy\r\n', MODULE: b'\xff\x00module\n'}
 
 
+class ReleaseSources(unittest.TestCase):
+    """Compare the checked-out deployer with the program delivered by git archive."""
+
+    def test_release(self):
+        root = BUILD.parent.parent
+        expected = rebuild.guest_sources()
+        for name in ('work/linux/bootstrap.sh', 'work/linux/policy-rc.d'):
+            expected[name] = root / name
+        content = {name: path.read_bytes() for name, path in expected.items()}
+        names = deploy.source_names(deploy.load_rows())
+        for target, row, data in deploy.source_files():
+            self.assertEqual(data, content[names[row['source']]], str(target))
+
+        with tempfile.TemporaryDirectory(prefix='release test ') as tmp:
+            release = Path(tmp) / 'program'
+            archive = Path(tmp) / 'release.zip'
+            subprocess.run(['git', 'archive', '--format=zip', '-o', archive, 'HEAD'], cwd=root, check=True)
+            with zipfile.ZipFile(archive) as z:
+                for name, data in content.items():
+                    self.assertEqual(z.read(name), data, name)
+                z.extractall(release)
+            actual = subprocess.check_output(
+                ['node', 'work/rebuild/guest/sources.cjs', '.'], cwd=release, text=True).splitlines()
+            self.assertEqual(actual, sorted(content))
+            if os.name == 'nt':
+                # Replace only the WSL sink. Inspect the real Windows tar stream.
+                out = Path(tmp) / 'guest.tar'
+                subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy',
+                                'Bypass', '-File', HERE / 'Test-GuestTransfer.ps1', release, out],
+                               cwd=release, check=True, timeout=60)
+                with tarfile.open(out) as tar:
+                    self.assertCountEqual(tar.getnames(), content)
+                    for member in tar:
+                        self.assertTrue(member.isfile(), member.name)
+                        self.assertEqual(tar.extractfile(member).read(), content[member.name], member.name)
+
+
 class GuestSources(unittest.TestCase):
     def test_contract(self):
         cases = json.loads((HERE / 'guest-source-cases.json').read_text('utf-8'))

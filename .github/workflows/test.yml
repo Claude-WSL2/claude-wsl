@@ -48,6 +48,7 @@ jobs:
           fetch-depth: 2  # Include the base of the PR merge commit for the announcement check.
       - run: python3 -m py_compile .github/ci-health.py .github/actions/test-assets/assets.py
       - run: python3 work/tests/test-ci.py
+      - run: python3 -B work/tests/test-guest-sources.py
       - run: node --test work/tests/test-panel.cjs
         env:
           PANEL_NOTES_BASE: ${{ github.base_ref == 'main' && github.event.pull_request.base.sha || '' }}
@@ -104,6 +105,8 @@ jobs:
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v5
+      - name: Released Linux sources and Windows tar stream
+        run: python -B work/tests/test-guest-sources.py
       - name: Proxy lifecycle in Windows PowerShell 5.1
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-ProxyRestart.ps1
