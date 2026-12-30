@@ -1,0 +1,125 @@
+"""Exercise the real PS5.1 updater and its stdin guest code without WSL or network."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+from unittest.mock import patch
+
+
+def fake_wsl(args):
+    case, repo, sha = (os.environ[k] for k in ('CASE', 'REPO', 'SHA'))
+    trace = Path('trace')
+
+    def record(event):
+        with trace.open('a') as f:
+            f.write(event)
+
+    if args == ['--list', '--running', '--quiet']:
+        record('L')
+        name = 'Claude-WSL-old' if case == 'stopped' else 'Claude-WSL'
+        sys.stdout.buffer.write((name + '\r\n').encode('utf-16le'))
+        sys.exit(7 if case == 'list-error' else 0)
+
+    record('G')
+    assert args[:-2] == ['-d', 'Claude-WSL', '-u', 'root', '--exec', '/usr/bin/python3', '-IB', '-']
+    source = sys.stdin.buffer.read().decode('utf8')
+    assert source.startswith('import ') and '# 输入' in source
+    if case == 'timeout':
+        time.sleep(30)
+    gateway, pin = '192.0.2.1', '203.0.113.1'
+    probes = [dict(endpoint=url, ip=pin, ok=True)
+              for url in ('https://api.ipify.org', 'https://ipv4.icanhazip.com')]
+    if case == 'duplicate':
+        probes[1] = probes[0]
+    if case == 'mismatch':
+        probes.append(dict(endpoint='third', ip='203.0.113.2', ok=False))
+    files = {'/etc/claude-workspace/expected-egress-ip': pin, '/run/claude-workspace/gateway': gateway}
+    lease = 'elements = { ' + gateway + ' timeout 12s expires 9s320ms }'
+
+    def read(cmd, timeout):
+        if cmd == ('/usr/sbin/ip', '-j', 'route'):
+            return json.dumps([dict(dst='default', gateway=gateway)])
+        assert cmd == ('/usr/local/sbin/claude-egress-guard', 'status')
+        record('V')
+        return json.dumps(dict(open=case != 'closed', monitor_alive=case != 'dead', reason='verified',
+                               gateway=gateway, expected_ip=pin, probes=probes,
+                               verified_at=time.time() - (20 if case == 'stale' else 0),
+                               kernel_lease='' if case == 'expired' else lease))
+
+    def transfer(cmd, stderr, timeout):
+        record('T')
+        check = args[-1] == '20'
+        url = (f'https://api.github.com/repos/{repo}/commits/main' if check
+               else f'https://codeload.github.com/{repo}/zip/{sha}')
+        assert cmd[:16] == ['/usr/sbin/ip', 'netns', 'exec', 'claude-work', '/usr/sbin/runuser',
+                            '-u', 'claude', '--', '/usr/bin/env', '-i', '/usr/bin/curl', '-q',
+                            '--fail', '--silent', '--proto', '=https']
+        assert cmd[16:] == ['--proxy', 'http://127.0.0.1:3128', '--noproxy', '', '--max-time',
+                            '20' if check else '300', '--user-agent', 'claude-wsl-setup',
+                            '--write-out', '%{stderr}%{http_code}', '--url', url]
+        if case == 'changed':
+            files['/run/claude-workspace/gateway'] = '192.0.2.2'
+        data = dict(sha=sha, commit=dict(committer=dict(date='2026-01-01T12:00:00Z')))
+        sys.stdout.buffer.write(json.dumps(data).encode() if check else Path('release.zip').read_bytes())
+        return subprocess.CompletedProcess(cmd, 7 if case == 'proxy' else 0,
+                                           stderr=b'302' if case == 'redirect' else b'200')
+
+    sys.argv = ['-', *args[-2:]]
+    with patch.object(Path, 'read_text', lambda p: files[p.as_posix()]), \
+            patch.object(subprocess, 'check_output', read), patch.object(subprocess, 'run', transfer):
+        exec(source, {})
+    if case == 'exit':
+        sys.exit(42)
+
+
+def test(repo, sha, zip_path, installed):
+    root = Path(__file__).resolve().parents[2]
+    work = Path(zip_path).parent
+    script = work / 'updater.ps1'
+    source = (root / 'outputs/Update-Project.ps1').read_text(encoding='utf-8-sig')
+    source = source.replace(r"Join-Path $env:SystemRoot 'System32\wsl.exe'", '$env:FAKE_WSL')
+    assert 'wsl.exe' not in source and '$env:FAKE_WSL' in source
+    source = source.replace('Arguments = $Arguments', """Arguments = '-B "' + $env:DRIVER + '" fake ' + $Arguments""")
+    source = source.replace('from pathlib import Path', 'from pathlib import Path  # 输入')
+    assert 'DRIVER' in source and 'Invoke-WebRequest' not in source and 'Invoke-RestMethod' not in source
+    script.write_text(source, encoding='utf-8-sig')
+    trace = work / 'trace'
+
+    def run(case, events, apply=False):
+        trace.write_bytes(b'')
+        env = dict(os.environ, TEMP=str(work), TMP=str(work), CASE=case, REPO=repo, SHA=sha,
+                   DRIVER=str(Path(__file__).resolve()), FAKE_WSL='missing.exe' if case == 'missing' else sys.executable)
+        cmd = ['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(script),
+               '-Root', installed, '-Repository', repo, '-Sha', sha, '-Action', 'Apply' if apply else 'Check']
+        r = subprocess.run(cmd, cwd=work, env=env, capture_output=True, timeout=90 if apply else 15)
+        assert trace.read_text() == events, (case, trace.read_text(), r.stderr)
+        assert not list(work.glob('claude-wsl-update-*')), case
+        if case == 'ok':
+            assert r.returncode == 0, r.stderr
+            if not apply:
+                assert r.stdout.strip() == (sha + ' 2026-01-01').encode(), r.stdout
+        else:
+            assert r.returncode == 1 and '重试' in r.stderr.decode('utf8'), (case, r.stderr)
+            assert (Path(installed) / 'panel/server.cjs').read_bytes() == b'old'
+
+    run('missing', '')
+    for case in ('stopped', 'list-error'):
+        run(case, 'L')
+    for case in ('closed', 'dead', 'stale', 'expired', 'duplicate', 'mismatch'):
+        run(case, 'LGV')
+    for case in ('redirect', 'proxy', 'exit', 'changed'):
+        run(case, 'LGVTV', apply=case in ('exit', 'changed'))
+    run('ok', 'LGVTV')
+    script.write_text(source.replace('$Seconds * 1000', '1500'), encoding='utf-8-sig')
+    run('timeout', 'LG')
+    script.write_text(source, encoding='utf-8-sig')
+    run('ok', 'LGVTV', apply=True)
+
+
+if __name__ == '__main__':
+    if sys.argv[1] == 'fake':
+        fake_wsl(sys.argv[2:])
+    else:
+        test(*sys.argv[1:])

@@ -12,22 +12,113 @@ if ($PSVersionTable.PSEdition -eq 'Desktop') {
 if (!$Root) { $Root = Split-Path -Parent $PSScriptRoot }
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
-[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-$headers = @{'User-Agent'='claude-wsl-setup'}
+
+# Bound both discovery and transfer. Drain both pipes while the process runs.
+function Invoke-UpdateWsl([string]$Arguments, [IO.Stream]$Sink, [int]$Seconds, [string]$Source) {
+    $child = New-Object Diagnostics.Process
+    $child.StartInfo.FileName = $wsl
+    $child.StartInfo.Arguments = $Arguments
+    $child.StartInfo.UseShellExecute = $false
+    $child.StartInfo.EnvironmentVariables['WSL_UTF8'] = '1'
+    $child.StartInfo.CreateNoWindow = $true
+    $child.StartInfo.RedirectStandardInput = $true
+    $child.StartInfo.RedirectStandardOutput = $true
+    $child.StartInfo.RedirectStandardError = $true
+    try {
+        $null = $child.Start()
+        $null = $child.StandardError.ReadToEndAsync()
+        $copy = $child.StandardOutput.BaseStream.CopyToAsync($Sink)
+        # PowerShell 5.1 can inherit an OEM code page or a UTF-16 console.
+        $stdin = $child.StandardInput.BaseStream
+        if ($Source) {
+            $bytes = [Text.Encoding]::UTF8.GetBytes($Source)
+            if (!$stdin.WriteAsync($bytes, 0, $bytes.Length).Wait(3000)) { throw $retry }
+        }
+        $stdin.Close()
+        if (!$child.WaitForExit($Seconds * 1000) -or $child.ExitCode -ne 0 -or !$copy.Wait(2000)) { throw $retry }
+    } catch {
+        try { if (!$child.HasExited) { $child.Kill(); $null = $child.WaitForExit(1000) } } catch {}
+        throw $retry
+    } finally { $child.Dispose() }
+}
+
+function Receive-UpdateFile([string]$Url, [string]$Destination, [int]$Seconds) {
+    $wsl = Join-Path $env:SystemRoot 'System32\wsl.exe'
+    $retry = '请启动 Claude-WSL，确认固定 IP 验证通过后重试。'
+    # Listing running distributions does not boot a stopped guest.
+    if (!(Test-Path -LiteralPath $wsl)) { throw $retry }
+    $names = New-Object IO.MemoryStream
+    try {
+        Invoke-UpdateWsl '--list --running --quiet' $names 5
+        $running = [Text.Encoding]::UTF8.GetString($names.ToArray()).Replace([string][char]0, '')
+        if ($running -csplit '\r?\n' -cnotcontains 'Claude-WSL') { throw $retry }
+    } finally { $names.Dispose() }
+
+    # One guest process for both checks and the transfer. Never initialize a
+    # workspace, renew the lease, or consult Windows proxy settings here.
+    $guest = @'
+import ipaddress, json, re, subprocess, sys, time
+from pathlib import Path
+
+def read(*args):
+    return json.loads(subprocess.check_output(args, timeout=3))
+
+def verified():
+    routes = read('/usr/sbin/ip', '-j', 'route')
+    gateway = next(r['gateway'] for r in routes if r.get('dst') == 'default' and r.get('gateway'))
+    gateway = str(ipaddress.IPv4Address(gateway))
+    pin = str(ipaddress.IPv4Address(Path('/etc/claude-workspace/expected-egress-ip').read_text().strip()))
+    relay = Path('/run/claude-workspace/gateway').read_text().strip()
+    status = read('/usr/local/sbin/claude-egress-guard', 'status')
+    probes = status['probes']
+    sites = {'https://api.ipify.org', 'https://ipv4.icanhazip.com', 'https://checkip.amazonaws.com'}
+    good = {p['endpoint'] for p in probes if p.get('endpoint') in sites and p.get('ok') is True and p.get('ip') == pin}
+    lease = r'elements\s*=\s*\{\s*' + re.escape(gateway) + r'\s+timeout\s+12s\s+expires\s+[1-9]\d*(?:s(?:\d+ms)?|ms)\s*\}'
+    if not (status['open'] is True and status['monitor_alive'] is True and status['reason'] == 'verified'
+            and status['gateway'] == gateway == relay and status['expected_ip'] == pin
+            and 0 <= time.time() - status['verified_at'] < 12 and len(good) >= 2
+            and not any(p.get('ip') and p['ip'] != pin for p in probes)
+            and re.search(lease, status['kernel_lease'])):
+        raise SystemExit(1)
+    return gateway, pin
+
+before = verified()
+result = subprocess.run([
+    '/usr/sbin/ip', 'netns', 'exec', 'claude-work', '/usr/sbin/runuser', '-u', 'claude', '--',
+    '/usr/bin/env', '-i', '/usr/bin/curl', '-q', '--fail', '--silent', '--proto', '=https',
+    '--proxy', 'http://127.0.0.1:3128', '--noproxy', '', '--max-time', sys.argv[2],
+    '--user-agent', 'claude-wsl-setup', '--write-out', '%{stderr}%{http_code}', '--url', sys.argv[1]],
+    stderr=subprocess.PIPE, timeout=int(sys.argv[2]) + 2)
+# curl --fail accepts redirects. Never follow one or consume its response.
+if verified() != before or result.returncode or result.stderr != b'200':
+    raise SystemExit(1)
+'@
+
+    # Keep ZIP bytes out of PowerShell's text pipeline. Only consume the
+    # temporary file after the guest confirms the second guard check.
+    $file = [IO.File]::Create($Destination)
+    try {
+        Invoke-UpdateWsl "-d Claude-WSL -u root --exec /usr/bin/python3 -IB - $Url $Seconds" $file ($Seconds + 15) $guest
+    } finally { $file.Dispose() }
+}
 $work = $null
 try {
+    if ($Repository -cnotmatch '\A[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+\z') { throw '仓库名称不正确。' }
+    $work = Join-Path ([IO.Path]::GetTempPath()) ('claude-wsl-update-' + [Guid]::NewGuid().ToString('N'))
+    $null = New-Item -ItemType Directory -Path $work
     if ($Action -eq 'Check') {
-        $commit = Invoke-RestMethod -UseBasicParsing -TimeoutSec 20 -Headers $headers -Uri "https://api.github.com/repos/$Repository/commits/main"
+        $info = Join-Path $work 'commit.json'
+        Receive-UpdateFile "https://api.github.com/repos/$Repository/commits/main" $info 20
+        $commit = [IO.File]::ReadAllText($info) | ConvertFrom-Json
+        if ($commit.sha -cnotmatch '\A[0-9a-f]{40}\z') { throw '无法识别 GitHub 版本。' }
         # Windows PowerShell keeps the text, newer versions return a date.
         Write-Output ($commit.sha + ' ' + ([DateTime]$commit.commit.committer.date).ToUniversalTime().ToString('yyyy-MM-dd'))
         exit 0
     }
-    if ($Sha -cnotmatch '^[0-9a-f]{40}$') { throw '版本号不正确。' }
+    if ($Sha -cnotmatch '\A[0-9a-f]{40}\z') { throw '版本号不正确。' }
     if (Test-Path -LiteralPath (Join-Path $Root '.git')) { throw '这份程序是用 Git 克隆的，请运行 git pull 更新。' }
-    $work = Join-Path ([IO.Path]::GetTempPath()) ('claude-wsl-update-' + [Guid]::NewGuid().ToString('N'))
-    $null = New-Item -ItemType Directory -Path $work
     $archive = Join-Path $work 'new.zip'
-    try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 300 -Headers $headers -Uri "https://codeload.github.com/$Repository/zip/$Sha" -OutFile $archive }
+    try { Receive-UpdateFile "https://codeload.github.com/$Repository/zip/$Sha" $archive 300 }
     catch { throw "下载新版失败，程序没有改动：$($_.Exception.Message)" }
     Expand-Archive -LiteralPath $archive -DestinationPath (Join-Path $work 'new')
     $source = (Get-ChildItem -LiteralPath (Join-Path $work 'new') -Directory | Select-Object -First 1).FullName
