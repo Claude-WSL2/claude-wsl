@@ -35,6 +35,12 @@ python -B work/tests/background-desktop.py --chat --target linux
 3. 使用 `--live` 检查启动，再按需要选用 `--send` 或 `--chat`。本地测试服务只允许本轮标记和逐字节匹配的 64×64 PNG 出现在同一条用户消息时提交聊天。向网关只发送这两项及必要的模型参数，最多输出 32 个 token，不转发历史、工具定义或其他文件。图片随消息内嵌上传。工具核对真实 OK 回复并转换为客户端事件流，Windows 端还核对聊天页上的标记与回复，Linux 自动判定止于回复已交给客户端。
 4. 添加 `--json` 可输出结构化报告。退出码 `0` 表示所选检查通过，`1` 表示检查失败，`2` 表示环境不可用、结果无法确认或参数错误。`manual` 列出未覆盖项目。真实来源跨窗口拖放、多屏命中、宿主剪贴板互通、其他文件类型和独立文件上传 API 需另行验证。
 
+## 面板离线回归
+
+运行 `node --test work/tests/test-panel.cjs`。只测公告可加 `--test-name-pattern=announcement`，放在文件名之前。HTTP 和脚本编译检查只需 Node。完整交互测试自动查找 Chrome 或 Edge，也可通过环境变量 `PANEL_BROWSER` 指定可执行文件。本机未找到浏览器时会明确列出跳过的用例，CI 缺少浏览器时失败。
+
+聚合入口的 `fixture(t, overrides, prepare)` 准备临时目录，再由 `panel-api.cjs` 启动回环服务和假系统。可用 `prepare(root)` 在启动前写入公告、回执等测试数据。页面用例见 `panel-interactions.cjs`。用 `pageTest` 注册，调用 `openPage(t, f)` 加载服务返回的完整页面，通过 `evaluate` 操作 DOM，`wait` 等待可观察的状态。每个页面使用合成会话令牌，浏览器使用临时资料目录、私有调试管道和回环代理限制。仅放行指定的本地接口，订阅读取、更新执行等由用例提供假响应。不操作日常桌面或真实 WSL。
+
 ## 其他专项测试
 
 ```sh
