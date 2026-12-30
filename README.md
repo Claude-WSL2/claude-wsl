@@ -169,6 +169,12 @@ Claude Desktop 运行在独立的 WSL 2 发行版中。你指定固定出口，C
 
 ## 桌面与输入
 
+### 独立 Claude 窗口中英文切换
+
+更新 Linux 环境后，按 **Ctrl + Q** 完全退出旧版 Claude，再从控制面板或 Windows 快捷方式启动。点击输入框，按 **Ctrl + 空格** 切换拼音，输入 `nihao` 后按空格选中“你好”。再按一次 **Ctrl + 空格** 切回英文。
+
+启用 Windows 文件选择器时，Claude 在自己的会话中运行 Fcitx。修改拼音设置后，请完全退出 Claude 再启动，以读取新设置。
+
 ### Claude Desktop 免密启动
 
 更新 Linux 环境并完全退出旧版 Claude Desktop 后，从控制面板或 Xfce 打开 Claude 默认不再弹出 **Unlock Keyring**。无需保存密钥环密码。已有的 GNOME 密钥环和其他应用的设置保持不变。首次切换可能需要重新登录 Claude 账号。
