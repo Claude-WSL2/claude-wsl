@@ -89,6 +89,46 @@ try {
         Confirm-That ($actual -ceq $case[1]) "$($case[1])$(if ($actual -cne $case[1]) { "   got: $actual" })"
     }
 
+    $source = [IO.File]::ReadAllText($script)
+    Confirm-That ($source -notmatch 'curl\.exe|Net\.Dns|WebRequest|HttpClient|TcpClient|Invoke-WebRequest|Resolve-DnsName|Invoke-RestMethod|--terminate|/bin/true|Read-Host') 'no download, DNS, active proxy check or WSL lifecycle operations'
+    $null = [IO.Directory]::CreateDirectory($scratch)
+    $single = Join-Path $scratch 'offline.cmd'
+    Write-SingleFile $single
+    $bundle = [IO.File]::ReadAllText($single)
+    Confirm-That ($bundle.Replace("`r",'').EndsWith($source.Replace("`r",'')) -and $bundle.Contains('-Near $env:CLAUDE_WSL_NEAR')) 'standalone launcher embeds the same script'
+
+    $originalPrelude = $probePrelude
+    $probePrelude += @'
+
+function Get-ItemProperty {
+    @{ProxyEnable=1; ProxyServer='http=privatehost:1234;https=evil-localhost:2345;socks=localhost:3456;[::1]:4567;127.0.0.1:5678'; AutoConfigURL='http://privatepac/pac'}
+}
+function Get-NetTCPConnection {
+    @{LocalAddress='0.0.0.0';LocalPort=3456}
+    @{LocalAddress='::1';LocalPort=4567}
+    @{LocalAddress='192.168.1.1';LocalPort=5678}
+}
+'@
+    $proxyLines = (Invoke-Probe '代理测试' 10 $readSystemProxy) -join ' '
+    Confirm-That ($proxyLines -notmatch 'privatehost|privatepac|1234|2345' -and $proxyLines -match '3456 有程序监听：是.*4567 有程序监听：是.*5678 有程序监听：否') 'only literal loopback entries use local listeners'
+    $probePrelude = $originalPrelude
+
+    $one = @{endpoint='https://api.ipify.org'; ip='192.0.2.1'; ok=$true}
+    $two = @{endpoint='https://ipv4.icanhazip.com'; ip='192.0.2.1'; ok=$true}
+    $bad = @{endpoint='https://checkip.amazonaws.com'; ip='192.0.2.2'; ok=$false}
+    $record = @{open=$true; reason='verified'; checked_at=1; expected_ip='192.0.2.1'}
+    function Read-Record {
+        (Format-Guest "@@fields`nepoch=2`npin=192.0.2.1`n@@guard`n$($record | ConvertTo-Json -Compress)`n@@end").Guard -join ' '
+    }
+    Confirm-That ((Read-Record) -match '出口记录：未核验') 'open flag alone proves nothing'
+    $record.probes = @($one,$one)
+    Confirm-That ((Read-Record) -match '出口记录：未核验') 'duplicate probes do not count'
+    $record.probes = @($one,$two,$bad)
+    Confirm-That ((Read-Record) -match '出口记录：未核验') 'conflicting addresses fail closed'
+    $record.probes = @($one,$two)
+    Confirm-That ((Read-Record) -match '未核验当前出口.*上次双探针核验通过') 'matching probes are historical only'
+    Confirm-That (((Format-Guest "@@fields`n@@guard`n{").Guard -join ' ') -match '没有有效的守卫记录') 'interrupted guard read is inconclusive'
+
     # 2. A project folder with private files and a log that repeats them
     foreach ($file in 'Claude-WSL.cmd', 'outputs/Setup.ps1') { Save "$inside/$file" ([IO.File]::ReadAllText((Join-Path $project $file))) }
     Save "$proxy/exit.json" (@{type='socks5'; server='81.2.69.144'; port=1080; username='exit-user-77'; password='Exit-Pa55 "word'} | ConvertTo-Json)
@@ -106,16 +146,19 @@ time="2026-12-25T10:00:07Z" level=error msg="get https://sub.airport.example/api
     Save "$inside/outputs/trial-desktop-launch-20261226-1.log" "Starting Init`n网络已断开：预期是 81.2.69.160，网站看到的 IP 是 89.160.20.112。`nInit exit code 1"
 
     if ($onWindows) {
-        # 3. The real machine, in the engine that users have
+        # Keep real Windows probes, but never inspect the tester's running guest.
+        $isolated = $source.Replace("Join-Path `$system32 'wsl.exe'", "Join-Path `$env:TEMP 'missing-$([Guid]::NewGuid()).exe'")
+        if ($isolated -eq $source) { throw 'Cannot isolate WSL in Windows tests' }
+        $script = Join-Path $scratch 'Diagnose.ps1'
+        [IO.File]::WriteAllText($script, $isolated, (New-Object Text.UTF8Encoding($true)))
         $env:USERNAME = 'ZhangSan'
         & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script -Root $root -OutputDirectory $scratch -NoStart -NoOpen
         Confirm-That ($LASTEXITCODE -eq 0) 'Windows PowerShell 5.1 writes a report'
         $file = @(Get-ChildItem -LiteralPath $scratch -Filter '*.txt')
         Confirm-That ($file.Count -eq 1) 'one file'
         $report = [IO.File]::ReadAllText($file[0].FullName)
-        $report -split "`r`n" | Where-Object { $_ -match '读取失败|没有响应' } | ForEach-Object { Write-Output "     $_" }
         Confirm-That ($report.Contains('安装 Linux 环境：失败') -and $report.Contains('内部版本') -and $report.Contains('Init exit code 1')) 'the last error, the Windows version and the Xfce log are in it'
-        Write-Output $report
+        Confirm-That ($report.Contains('未检测连通性') -and $report.Contains('固定出口未核验')) 'no network claim without a guest'
         # This machine has no adapter of that name, so nothing says that it is private.
         $secrets = $secrets | Where-Object { $_ -ne '公司内网VPN' }
 
@@ -181,10 +224,9 @@ utf16() { iconv -f UTF-8 -t UTF-16LE; }
 case "$*" in
     --version) printf 'WSL 版本： 2.6.1.0\r\n内核版本： 6.6.87.2-1\r\nWSLg 版本： 1.0.66\r\n' | utf16 ;;
     --status) printf '默认分发: MyWorkDistro\r\n默认版本: 2\r\n' | utf16 ;;
-    '--list --running --quiet') [[ ! -e "$here/running" ]] || printf 'Claude-WSL\r\n' | utf16 ;;
-    *'/bin/true') [[ ! -e "$here/broken" ]] || { printf 'Catastrophic failure for ZhangSan\r\nError code: Wsl/Service/0x8000ffff\r\n' | utf16; exit 255; }; touch "$here/running" ;;
+    '--list --running --quiet') if [[ -e "$here/broken" ]]; then echo Claude-WSL; exit 1; fi; [[ ! -e "$here/running" ]] || printf 'Claude-WSL\r\n' | utf16 ;;
     *'/bin/bash -s') cat >"$here/guest-script"; [[ ! -e "$here/hang" ]] || { head -n 12 "$here/guest"; exec sleep 100; }; cat "$here/guest" ;;
-    --terminate*) rm -f "$here/running" ;;
+    *) exit 99 ;;
 esac
 '@
         Save 'System32/guest' (@"
@@ -237,8 +279,8 @@ Xephyr exited unexpectedly after ready: exit code 1
 '@)
         Save 'System32/curl.exe' @'
 #!/bin/bash
-url=${@: -1}
-case "$url" in *api.github*) printf '403 0.1' ;; *//github*) echo 'curl: (28) Connection timed out for ZhangSan' >&2; printf '000 8.0'; exit 28 ;; *) printf '200 0.2' ;; esac
+echo curl >>"$(dirname "$0")/calls"
+exit 99
 '@
         Save 'System32/slow' "#!/bin/bash`
 echo first`
@@ -250,9 +292,6 @@ exec sleep 100`
         Confirm-That ($answer.TimedOut -and $answer.Out -eq 'first') 'a hanging program is stopped and what it said is kept'
         $answer = Invoke-Native (Join-Path $scratch 'System32/absent') @() 1
         Confirm-That ($null -eq $answer.Code -and $answer.Err) 'a missing program is reported'
-        # The last run below asks the real sites.
-        $readNames = { foreach ($site in $Values.Sites) { "解析 ${site}：正常" } }
-        $readWebWithProxy = { @{WebWithProxy=3} }
         $env:SystemRoot = $scratch
         $env:USERNAME = 'ZhangSan'; $env:COMPUTERNAME = 'DESKTOP-ZS77'; $env:USERPROFILE = Join-Path $scratch 'Users/ZhangSan'; $env:LOCALAPPDATA = Join-Path $scratch 'local'
         $env:HTTPS_PROXY = 'http://exit-user-77:env-proxy-pw@81.2.69.144:3128'
@@ -267,31 +306,28 @@ exec sleep 100`
             [IO.File]::WriteAllText((Join-Path $scratch "report-$Label.txt"), $report)
             foreach ($secret in $secrets) { if ($report.IndexOf($secret, [StringComparison]::OrdinalIgnoreCase) -ge 0) { Confirm-That $false "${Label}: '$secret' is in the report" } }
             foreach ($text in $Expected) { Confirm-That $report.Contains($text) "${Label}: $text" }
+            Confirm-That ($report.Contains('未检测连通性') -and $report -notmatch '只通|先走系统代理' -and [IO.File]::ReadAllText($calls) -notmatch 'curl|terminate|remove|/bin/true') "$Label stays offline and read-only"
             $script:lastReport = $report
         }
         Write-Output "`nstopped, and not started"
-        Test-Run 'stopped' @('Windows 功能“虚拟机平台”没有打开', '没有启动它，所以缺少', '安装 Linux 环境：失败', 'WSL 2.6.1.0，内核 6.6.87.2-1', '超过 10 秒没有响应，已跳过', '安全软件：Windows Defender', '6 个下载站点只通 5 个', 'GitHub 拒绝了版本查询（HTTP 403）', '用户名已填：是', '系统代理是打开的，但对应端口没有程序在用', '<自定义网卡名，7 个字符>', '专用代理端口 17897')
+        Test-Run 'stopped' @('Windows 功能“虚拟机平台”没有打开', '发行版已停止，未启动', '安装 Linux 环境：失败', 'WSL 2.6.1.0，内核 6.6.87.2-1', '超过 10 秒没有响应，已跳过', '安全软件：Windows Defender', '固定出口未核验', '用户名已填：是', '系统代理已打开，但有回环端口没有程序监听', '<自定义网卡名，7 个字符>', '专用代理端口 17897')
         Confirm-That (([IO.File]::ReadAllText($calls)) -notmatch '-d Claude-WSL|terminate') 'a stopped distribution is left alone'
 
-        Write-Output "`nstopped, started with the user's agreement"
         $probePrelude = $probePrelude.Replace('Start-Sleep -Seconds 60', '')
-        Test-Run 'started' @('固定出口：socks5，服务器 <公网IP-1>', '预期出口 IP：<公网IP-2>', '看到 <公网IP-3>', 'mihomo：v1.19.10 正常', '其中只有一个站点没响应：7 轮', 'WSL 的时间和 Windows 差得太多', '检测站点看到的 IP 和预期不同', '缺少防火墙规则') -Agree
-        $sequence = ([IO.File]::ReadAllText($calls)).Trim() -split "`n" | Select-Object -Last 4
-        Confirm-That ("$sequence" -match '/bin/true.*/bin/bash -s.*claude-egress-guard remove.*--terminate Claude-WSL$') 'it is stopped again after its firewall rules are gone'
+        Test-Run 'legacy-start' @('发行版已停止，未启动') -Agree
+        Confirm-That ([IO.File]::ReadAllText($calls) -notmatch '-d Claude-WSL') 'legacy switch cannot start WSL'
+        Save 'System32/running' ''
+        Test-Run 'running' @('固定出口：socks5，服务器已填：是', '预期出口 IP：<公网IP-', '看到 <公网IP-', 'mihomo：v1.19.10 正常', '其中只有一个站点没响应：7 轮', 'WSL 的时间和 Windows 差得太多', '检测站点看到的 IP 和预期不同', '缺少防火墙规则',
+            '读取时发行版正在运行', '图形显示（WSLg）卡住了', '中途退出过 3 次', '处于较慢的 COPY MODE', 'weston terminated by signal 11', 'Xephyr exited unexpectedly',
+            'trial-desktop-launch-20261226-1.log', '预期是 <公网IP-', '出口记录：断开，原因 核验没有通过（egress_check_failed）')
         Confirm-That (([IO.File]::ReadAllBytes((Join-Path $system32 'guest-script'))) -notcontains 13) 'the Linux script has Unix line endings'
         & bash -n (Join-Path $system32 'guest-script')
         Confirm-That ($LASTEXITCODE -eq 0) 'the Linux script parses'
 
-        Write-Output "`nalready running"
-        Save 'System32/running' ''
-        Test-Run 'running' @('收集前正在运行：是', '图形显示（WSLg）卡住了', '中途退出过 3 次', '处于较慢的 COPY MODE', 'weston terminated by signal 11', 'Xephyr exited unexpectedly',
-            'trial-desktop-launch-20261226-1.log', '预期是 <公网IP-', '出口：断开，原因 核验没有通过（egress_check_failed）')
-        Confirm-That (([IO.File]::ReadAllText($calls)) -notmatch 'terminate|remove|/bin/true') 'a running distribution keeps running'
         Remove-Item -LiteralPath $runningFlag
-
-        Write-Output "`ndoes not start"
         Save 'System32/broken' ''
-        Test-Run 'broken' @('发行版启动失败', 'Wsl/Service/0x8000ffff', 'Catastrophic failure for <用户>') -Agree
+        Test-Run 'broken' @('运行状态未确认', '固定出口未核验') -Agree
+        Confirm-That ([IO.File]::ReadAllText($calls) -notmatch '-d Claude-WSL' -and !$lastReport.Contains('发行版已停止')) 'failed running list is not a stopped or running distro'
         Remove-Item -LiteralPath (Join-Path $system32 'broken')
 
         Write-Output "`nprivate files cannot be read"
