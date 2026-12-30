@@ -39,4 +39,4 @@
 | 项目与工具 | [项目管理](outputs/Manage-Projects.ps1)、[导入](outputs/Import-to-WSL.ps1)、[隔离 SSH](outputs/Prepare-Isolated-SSH.ps1) |
 | 桌面集成 | [快捷方式](outputs/Shortcuts.ps1)、[剪贴板](outputs/Clipboard-Bridge.ps1)、[Xfce](outputs/Start-Trial-Desktop.ps1) |
 | 磁盘空间提示 | [Windows 检查](outputs/Disk-Space.ps1)、[Linux 写入检查](work/linux/workspace-manager) 的 `check_disk`，失败码 80 |
-| 诊断与测试 | [诊断](outputs/Diagnose.ps1)、[测试指南](work/tests/README.md)、[按路径选择测试](work/tests/select-tests.py) |
+| 诊断与测试 | [只读诊断](modules/diagnostics/README.md)（[兼容入口](outputs/Diagnose.ps1)、[报告与脱敏](modules/diagnostics/windows/Diagnose.ps1)、[专项测试](modules/diagnostics/tests/Test-Diagnose.ps1)）、[测试指南](work/tests/README.md)、[按路径选择测试](work/tests/select-tests.py) |
