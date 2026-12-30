@@ -2,6 +2,8 @@
 .gitignore
 Claude-WSL.cmd
 LICENSE
+modules/forward/linux/claude-port-bridge
+modules/forward/windows/Forward-Port.cjs
 outputs/Assist.ps1
 outputs/bootstrap.json
 outputs/Check-WSLg-Display.ps1
@@ -101,7 +103,6 @@ work/linux/claude-input-method-settings
 work/linux/claude-local-desktop.py
 work/linux/claude-local-viewer.desktop
 work/linux/claude-open-file
-work/linux/claude-port-bridge
 work/linux/claude-remote-control
 work/linux/claude-remote-session
 work/linux/claude-restore-icons

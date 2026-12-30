@@ -45,7 +45,7 @@ class TestCI(unittest.TestCase):
 
     def test_core(self):
         for path in ("outputs/Setup.ps1", "outputs/Update-Project.ps1", "work/linux/network.nft",
-                     "work/linux/claude-egress-guard", "runtime/subscription.cjs", "work/rebuild/guest/files.json",
+                     "modules/forward/linux/claude-port-bridge", "work/linux/claude-egress-guard", "runtime/subscription.cjs", "work/rebuild/guest/files.json",
                      ".github/workflows/test.yml", "work/tests/select-tests.py", "work/tests/Test-Windows.ps1"):
             self.assertEqual(select(["README.md", path]), full, path)
         self.assertEqual(select([]), full)
