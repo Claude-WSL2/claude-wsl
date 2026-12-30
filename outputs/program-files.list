@@ -3,6 +3,11 @@
 Claude-WSL.cmd
 LICENSE
 modules/announcements/announcements.cjs
+modules/announcements/panel/button.html
+modules/announcements/panel/icons.html
+modules/announcements/panel/view.css
+modules/announcements/panel/view.html
+modules/announcements/panel/view.js
 modules/input-method/linux/claude-input-method-settings
 outputs/Assist.ps1
 outputs/bootstrap.json

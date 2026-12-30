@@ -197,66 +197,13 @@ summary:hover{color:var(--accent)}
 @media(max-width:760px){nav{gap:6px 16px}.tabs button{padding:6px 12px}section{padding:0 24px}.hero,.band,nav{padding-left:24px;padding-right:24px}.card,#message{margin-left:24px;margin-right:24px}.front{gap:20px}#verdict{font-size:34px}.split{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:620px){nav{justify-content:space-between;padding-inline:14px}.tabs{order:1;flex-basis:100%}.tabs button{padding-inline:8px}}
 @media(max-width:600px){.front{display:block}.penguin{display:none}.scene{opacity:.35}.front{min-height:0}.launch{grid-template-columns:1fr}label,label.wide{grid-column:1/-1}}
-/* Update bulletin */
-#bulletin{width:min(584px,100vw - 28px);max-width:none;max-height:calc(100dvh - 32px);padding:0;border:4px solid #172c3b;box-shadow:0 8px 0 #122b4055,0 24px 70px #142b433d;overflow:hidden;container-type:inline-size}
-#bulletin::backdrop{background:rgba(14,33,51,.52);backdrop-filter:blur(5px)}
-.banner{position:relative;isolation:isolate;color:#162e40;background:#bce6fa;height:33.333cqw}
-.postcard{width:100%;height:100%;position:absolute;inset:0;z-index:-1}
-.headline{position:absolute;top:10.6%;left:6.25%;line-height:1}
-.brand{display:flex;align-items:center;gap:1.25cqw;font:bold 3.2cqw/1 "Segoe UI",sans-serif;letter-spacing:.02em}
-.brand svg{width:4.5cqw;height:4.5cqw}
-#issueTitle{outline:none;font:900 7.3cqw/1.24 "Microsoft YaHei UI","Microsoft YaHei",sans-serif;letter-spacing:.055em;margin:1.15cqw 0 1.3cqw;text-shadow:0 .36cqw #fff9;-webkit-text-stroke:.18cqw}
-.headline time{display:block;font:bold 2.8cqw/1.1 Consolas,monospace;color:#31536b;letter-spacing:.08em}
-#dismissIssue{position:absolute;top:8px;right:8px;min-height:32px;width:32px;padding:0;display:grid;place-items:center;background:transparent;color:inherit}
-#dismissIssue:hover{background:#ffffff80}
-#bulletin[open]{display:flex;flex-direction:column}
-#issueBody{overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
-#issueBody:focus-visible{outline-offset:-2px}
-.items{padding:5px 34px}
-#archive{border-top:1px dashed var(--line);padding-block:14px}
-#archive summary{color:var(--accent);font-size:14px;line-height:1.6}
-#archive details:last-child{margin-bottom:0}
-.items article{display:flex;align-items:flex-start;gap:22px;padding:17px 0}
-.items article+article{border-top:1px dashed var(--line)}
-.items svg{flex:none;stroke:none;width:40px;height:40px;margin-top:3px}
-.items h3{font-size:17px;font-weight:700;line-height:24px}
-.items h3 span{display:inline-block;vertical-align:2px;margin-left:4px;background:#dcf2fc;color:#215f82;padding:0 6px;font-size:12px;line-height:20px}
-#bulletin p{margin:4px 0 0;font-size:15px;text-wrap:pretty;color:var(--dim)}
-#bulletin p.noteDetail{margin-top:8px;color:var(--ink)}
-#bulletin:not(.expanded) .noteDetail,#bulletin:not(.expanded) #archive{display:none}
-.issueFoot{flex:none;padding:16px 34px;display:flex;align-items:center;justify-content:space-between;background:var(--bg);border-top:1px solid var(--line)}
-#gotIt{min-width:124px;min-height:42px;font-size:15px;box-shadow:inset 0 -3px #d99835}
-#moreNotes{background:transparent;color:var(--accent);padding:0;display:flex;align-items:center;gap:8px}
-#moreNotes[aria-expanded=true] svg{transform:rotate(180deg)}
-#moreNotes:hover span{text-decoration:underline;text-underline-offset:4px}
-#moreNotes:focus-visible{outline-offset:0;clip-path:none}
-@media(prefers-color-scheme:dark){#bulletin{border-color:#0f1a21}.items h3 span{background:#284e63;color:#cbeafd}}
-@container(max-width:460px){.items{padding:2px 18px}.items article{gap:12px;padding:13px 0}.items svg{width:32px;height:32px}.items h3{font-size:16px}.issueFoot{padding:12px 18px}#gotIt{min-width:88px}#bulletin p{font-size:14px}#dismissIssue{width:28px;min-height:28px;top:0;right:0}.brand{font-size:max(12px,3.2cqw)}.headline time{font-size:max(11px,2.8cqw)}}
-@media(max-height:640px){.items article{padding-block:10px}.issueFoot{padding-block:10px}}
-@media(max-height:540px) and (min-width:510px){
-  .banner{height:19cqw;background:linear-gradient(#94d5f4,#d5f2ff 64%,#eafaff 75%,#98d9ed 75% 77%,#60afd2 77%)}
-  .postcard{width:57%;left:auto;mask-image:linear-gradient(to right,transparent,#000 12%)}
-  .headline{top:5%}.brand{font-size:2.6cqw}.brand svg{width:3cqw;height:3cqw}
-  #issueTitle{font-size:5cqw;line-height:1.08;margin:.45cqw 0}.headline time{font-size:2.4cqw}
-  #dismissIssue{top:1px;right:1px}
-  .items article,.issueFoot{padding-block:7px}
-}
-@media(prefers-reduced-motion:no-preference){
-  #bulletin[open] .courier{animation:hop .66s steps(4) .1s}
-  #bulletin[open] .twink{animation:shine 3.6s steps(3) infinite}
-  @keyframes hop{0%,50%,100%{transform:translateY(0)}25%{transform:translateY(-1.75px)}75%{transform:translateY(-1px)}}
-  @keyframes shine{0%,24%,100%{opacity:1}12%{opacity:.3}}
-}
+/*panel:announcements.css*/
 </style>
 </head>
 <body>
 <!--panel:moved.html-->
 <svg hidden><symbol id="i-code" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM7 9l3 3-3 3M12 15h5"/></symbol><symbol id="i-desktop" viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4z"/></symbol><symbol id="i-browser" viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></symbol><symbol id="i-files" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol><symbol id="i-trial" viewBox="0 0 24 24"><path d="M3 4h18v12H3zM9 20h6M12 16v4"/></symbol>
-  <symbol id="i-note-news" viewBox="0 0 20 20" shape-rendering="crispEdges"><path fill="#203042" d="M1 7h6V6h2V5h2V4h2V3h2v13h-2v-1h-2v-1H9v-1H7v-1H6v1h1v2h1v3H4v-2H3v-2H2v-2H1zM16 8h2v3h-2z"/><path fill="#d96140" d="M7 8h2V7h2V6h2V5h1v9h-1v-1h-2v-1H9v-1H7z"/><path fill="#ffac78" d="M7 8h2V7h2V6h2v2h-2v1H7z"/><path fill="#fff" d="M2 8h4v3H2zM4 13h1v2H4zM5 15h1v2H5z"/><path fill="#ce542e" d="M16 5h1V4h2v1h-1v1h-2zM16 13h2v1h1v1h-2v-1h-1z"/></symbol>
-  <symbol id="i-note-files" viewBox="0 0 20 20" shape-rendering="crispEdges"><path fill="#49352b" d="M1 4h1V3h6v1h2v1h8v1h1v10h-1v1H2v-1H1z"/><path fill="#e58a3e" d="M2 4h6v1h1v1h9v10H2z"/><path fill="#fff9ec" d="M4 7h12v6H4z"/><path fill="#73452b" d="M2 9h6V8h2V7h8v9H2z"/><path fill="#ffc352" d="M2 10h7V9h2V8h7v8H2z"/><path fill="#fff2a5" d="M2 10h7v1H2zM9 9h2v1H9zM11 8h7v1h-7z"/><path fill="#ec933c" d="M2 15h16v1H2z"/><path fill="#fff5ca" d="M4 12h1v2H4z"/></symbol>
-  <symbol id="i-note-desktop" viewBox="0 0 20 20" shape-rendering="crispEdges"><path fill="#203042" d="M1 3h1V2h16v1h1v11h-1v1h-6v1h3v2H5v-2h3v-1H2v-1H1z"/><path fill="#9cb8d1" d="M2 3h16v11H2zM9 15h2v1H9zM6 16h8v1H6z"/><path fill="#253a5a" d="M3 4h14v9H3z"/><path fill="#64b9df" d="M4 5h12v7H4z"/><path fill="#3576a7" d="M4 10h2V9h2V8h2v2h3V9h1V8h2v4H4z"/><path fill="#ffde78" d="M12 6h2v2h-2z"/><path fill="white" d="M4 5h5v1H5v3H4zM7 9h1V8h2v1h1v1H9V9z"/></symbol>
-  <symbol id="i-note-weather" viewBox="0 0 20 20" shape-rendering="crispEdges"><path fill="#754020" d="M6 2h5v1h2v2h1v6h-2v2H5v-1H3v-2H2V5h1V3h3z"/><path fill="#ffc247" d="M6 3h5v1h1v1h1v5h-2v2H5v-1H4V9H3V5h1V4h2z"/><path fill="#fff29a" d="M5 5h1V4h4v1H7v1H6v2H5z"/><path fill="#29435a" d="M1 13h1v-1h2v-2h3V8h2V7h5v1h2v3h2v1h1v4h-1v1H2v-1H1z"/><path fill="#fff" d="M2 13h3v-2h3V9h2V8h4v1h1v3h2v1h1v3H2z"/><path fill="#adddf4" d="M2 15h6v-1h2v-1h1v2h3v-1h2v-2h1v1h1v3H2z"/></symbol>
-  <symbol id="i-note-network" viewBox="0 0 20 20" shape-rendering="crispEdges"><path fill="#203042" d="M6 1h8v6h-3v2h5v3h3v7h-8v-7h3v-1H6v1h3v7H1v-7h3V9h5V7H6z"/><path fill="#7fd4ac" d="M7 2h6v4H7z"/><path fill="#74bfee" d="M2 13h6v5H2zM12 13h6v5h-6z"/><path fill="#e6faff" d="M8 3h4v1H8zM3 14h4v1H3zM13 14h4v1h-4z"/><path fill="#4085b8" d="M2 17h6v1H2zM12 17h6v1h-6z"/></symbol>
+<!--panel:announcements-icons.html-->
 </svg>
 <nav id="nav">
   <h1>Claude-WSL</h1>
@@ -266,7 +213,7 @@ summary:hover{color:var(--accent)}
     <button type="button" value="parts">安装内容</button>
     <button type="button" value="care">维护</button>
   </div>
-  <footer><span id="version"></span><button type="button" class="link" id="openIssue" aria-haspopup="dialog">更新公告</button><button type="button" class="link" id="check">检查更新</button></footer>
+  <footer><span id="version"></span><!--panel:announcements-button.html--><button type="button" class="link" id="check">检查更新</button></footer>
 </nav>
 <main id="main" data-page="home">
 
@@ -463,68 +410,7 @@ summary:hover{color:var(--accent)}
   </div>
 </dialog>
 
-<dialog id="bulletin" aria-labelledby="issueTitle">
-<div id="issueBody" tabindex="0" role="region" aria-labelledby="issueTitle">
-<header class="banner">
-<svg class="postcard" aria-hidden="true" viewBox="0 0 144 48" shape-rendering="crispEdges" preserveAspectRatio="none">
-<defs>
- <linearGradient id="winter" x2="0" y2="1"><stop stop-color="#94d5f4"/><stop offset=".64" stop-color="#d5f2ff"/><stop offset="1" stop-color="#ffedcb"/></linearGradient>
- <g id="glint"><path fill="#fff" d="M-1-4h2v2h1v1h2v2H2v1H1v2h-2V2h-1V1h-2v-2h2v-1h1z"/><path fill="#ffb32a" d="M0-3h1v2h1v1h1v1H1v2H0V1h-2V0h1v-1h1z"/></g>
- <g id="cloudlet"><path fill="#fff" d="M0 0v-1h2v-1h3v-2h2v-1h6v1h2v2h4v1h3v1z"/><path fill="#eefaff" d="M1 0v-1h7v-1h2v-1h2v1h1v1h4v1z"/></g>
-</defs>
-<path fill="url(#winter)" d="M0 0h144v48H0z"/>
-<g opacity=".8"><use href="#cloudlet" x="-13" y="5"/><use href="#cloudlet" x="46" y="10"/><use href="#cloudlet" x="119" y="17"/><path fill="#fff" d="M41 9h3v1h-3zM61 11h13v1H61zM125 18h22v1h-22zM-2 22h8v1h-8zM60 17h6v1h-6z"/></g>
-<path fill="#fff6c7" d="M76 13h8v1h2v2h1v2h1v7h-1v2h-2v2H75v-1h-2v-2h-1v-8h1v-2h1v-2h2z"/>
-<path fill="#ffd074" d="M76 14h8v1h1v2h1v1h1v7h-1v1h-1v2H75v-1h-1v-2h-1v-7h1v-2h2z"/>
-<path fill="#ffdf95" d="M73 21h14v3H73zM76 19h10v1H76z"/>
-<use href="#cloudlet" x="53" y="24"/><path fill="#fff" d="M68 23h12v1H68zM75 21h8v1h-8z"/>
-<path fill="#b0d8ec" d="M0 29h3v2h2v1h4v1h6v2h13v-2h9v-1h4v-2h4v-1h4v-2h4v-2h4v1h3v2h3v1h4v2h5v-1h4v-1h4v-2h4v-2h3v-2h6v3h4v1h24v-1h4v-2h6v1h4v2h5v-2h4v12H0z"/>
-<path fill="#eefaff" d="M39 32h2v-2h4v-1h4v-2h4v-2h4v1h3v2h3v1h-5v-1h-2v1h-3v1h-5v1h-3v1zM76 30v-1h4v-2h4v-2h3v-2h6v3h4v1h-6v-1h-4v2h-3v1h-2v1z"/>
-<path fill="#7fb5d4" d="M0 30h3v2h3v1h6v2h28v-1h6v-1h4v-2h4v-1h4v-2h3v-2h5v2h3v2h3v2h4v1h5v-1h6v-2h4v-1h4v2h23v-1h5v-1h4v-2h3v-2h3v-2h3v-2h5v2h3v14H0z"/>
-<path fill="#fff" d="M47 33h3v-2h4v-1h4v-2h3v-2h5v2h3v2h3v2h-4v-1h-2v-1h-2v-1h-2v2h-4v1h-6v1zM123 30v-1h4v-2h3v-2h3v-2h3v-2h5v2h3v4h-2v-2h-3v-1h-2v2h-3v2h-3v1h-3v1zM0 29h3v2h3v2H4v-1H0z"/>
-<path fill="#c2e7f5" d="M0 34h5v1h42v-1h10v-1h4v-1h4v1h5v1h17v-1h9v1h26v-1h11v-2h4v-2h4v-1h3v9H0z"/>
-<path fill="#60afd2" d="M0 36h144v12H0z"/>
-<path fill="#98d9ed" d="M0 36h144v1H0zM0 38h18v1H0zM21 37h13v1H21zM13 41h19v1H13zM39 39h21v1H39zM30 44h16v1H30zM50 42h19v1H50zM60 46h14v1H60zM140 38h4v1h-4z"/>
-<path fill="#4097bf" d="M4 43h12v1H4zM22 46h13v1H22zM49 45h7v1h-7zM62 40h8v1h-8zM73 46h70v2H73z"/>
-<path fill="#ffebba" d="M70 36h19v1H70zM75 38h7v1h-7zM72 40h6v1h-6zM70 43h4v1h-4z"/>
-<path fill="#eafaff" d="M1 40h7v1H1zM9 40h2v1H9zM26 38h12v1H26zM28 43h3v1h-3zM34 41h9v1h-9zM48 38h6v1h-6zM56 44h6v1h-6zM63 38h4v1h-4zM1 46h4v-1h2v-1h12v1h4v1h2v1H1z"/>
-<path fill="#74b6d7" d="M75 41h6v-2h56v1h5v5h-4v2h-17v1H89v-1H79v-2h-4z"/>
-<path fill="#b1e2f5" d="M76 41h65v3h-5v1h-8v-1h-4v2h-9v1h-10v-2h-4v1H87v-1h-4v-1h-7z"/>
-<path fill="#fff" d="M75 40h5v-2h6v-1h10v-1h29v1h8v1h5v1h4v2h-4v1h-7v1h-16v1H94v-1H83v-1h-8z"/>
-<path fill="#d4eef8" d="M89 39h6v-1h25v1h7v1h-4v1H93v-1h-4zM130 39h4v1h-4zM82 40h4v1h-4z"/>
-<g class="courier">
-<svg x="90" y="2" width="40" height="40" viewBox="0 0 256 256"><g shape-rendering="crispEdges"><rect x="64" y="0" width="128" height="16" fill="#FFFFFF"></rect><rect x="48" y="16" width="32" height="16" fill="#FFFFFF"></rect><rect x="80" y="16" width="96" height="16" fill="#1F1E1D"></rect><rect x="176" y="16" width="32" height="16" fill="#FFFFFF"></rect><rect x="32" y="32" width="32" height="16" fill="#FFFFFF"></rect><rect x="64" y="32" width="128" height="16" fill="#1F1E1D"></rect><rect x="192" y="32" width="32" height="16" fill="#FFFFFF"></rect><rect x="32" y="48" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="48" width="32" height="16" fill="#1F1E1D"></rect><rect x="80" y="48" width="16" height="16" fill="#FAF9F5"></rect><rect x="96" y="48" width="64" height="16" fill="#1F1E1D"></rect><rect x="160" y="48" width="16" height="16" fill="#FAF9F5"></rect><rect x="176" y="48" width="32" height="16" fill="#1F1E1D"></rect><rect x="208" y="48" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="64" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="64" width="64" height="16" fill="#1F1E1D"></rect><rect x="112" y="64" width="32" height="16" fill="#F2B84B"></rect><rect x="144" y="64" width="64" height="16" fill="#1F1E1D"></rect><rect x="208" y="64" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="80" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="80" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="80" width="48" height="16" fill="#D97757"></rect><rect x="112" y="80" width="32" height="16" fill="#F2B84B"></rect><rect x="144" y="80" width="48" height="16" fill="#D97757"></rect><rect x="192" y="80" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="80" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="96" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="96" width="16" height="16" fill="#D97757"></rect><rect x="80" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="96" y="96" width="64" height="16" fill="#D97757"></rect><rect x="160" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="176" y="96" width="16" height="16" fill="#D97757"></rect><rect x="192" y="96" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="96" width="16" height="16" fill="#FFFFFF"></rect><rect x="16" y="112" width="32" height="16" fill="#FFFFFF"></rect><rect x="48" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="112" width="16" height="16" fill="#D97757"></rect><rect x="80" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="96" y="112" width="64" height="16" fill="#D97757"></rect><rect x="160" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="176" y="112" width="16" height="16" fill="#D97757"></rect><rect x="192" y="112" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="112" width="32" height="16" fill="#FFFFFF"></rect><rect x="0" y="128" width="32" height="16" fill="#FFFFFF"></rect><rect x="32" y="128" width="32" height="16" fill="#1F1E1D"></rect><rect x="64" y="128" width="128" height="16" fill="#D97757"></rect><rect x="192" y="128" width="32" height="16" fill="#1F1E1D"></rect><rect x="224" y="128" width="32" height="16" fill="#FFFFFF"></rect><rect x="0" y="144" width="16" height="16" fill="#FFFFFF"></rect><rect x="16" y="144" width="64" height="16" fill="#1F1E1D"></rect><rect x="80" y="144" width="96" height="16" fill="#FAF9F5"></rect><rect x="176" y="144" width="64" height="16" fill="#1F1E1D"></rect><rect x="240" y="144" width="16" height="16" fill="#FFFFFF"></rect><rect x="0" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="16" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="32" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="160" width="128" height="16" fill="#FAF9F5"></rect><rect x="192" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="224" y="160" width="16" height="16" fill="#1F1E1D"></rect><rect x="240" y="160" width="16" height="16" fill="#FFFFFF"></rect><rect x="0" y="176" width="48" height="16" fill="#FFFFFF"></rect><rect x="48" y="176" width="16" height="16" fill="#1F1E1D"></rect><rect x="64" y="176" width="128" height="16" fill="#FAF9F5"></rect><rect x="192" y="176" width="16" height="16" fill="#1F1E1D"></rect><rect x="208" y="176" width="48" height="16" fill="#FFFFFF"></rect><rect x="32" y="192" width="16" height="16" fill="#FFFFFF"></rect><rect x="48" y="192" width="32" height="16" fill="#1F1E1D"></rect><rect x="80" y="192" width="96" height="16" fill="#FAF9F5"></rect><rect x="176" y="192" width="32" height="16" fill="#1F1E1D"></rect><rect x="208" y="192" width="16" height="16" fill="#FFFFFF"></rect><rect x="32" y="208" width="48" height="16" fill="#FFFFFF"></rect><rect x="80" y="208" width="32" height="16" fill="#D97757"></rect><rect x="112" y="208" width="32" height="16" fill="#1F1E1D"></rect><rect x="144" y="208" width="32" height="16" fill="#D97757"></rect><rect x="176" y="208" width="48" height="16" fill="#FFFFFF"></rect><rect x="64" y="224" width="128" height="16" fill="#FFFFFF"></rect></g></svg>
-<g transform="translate(115 26)">
-<path fill="#fff" d="M-1-1h15v11H-1z"/>
-<path fill="#392d2a" d="M0 0h13v9H0z"/>
-<path fill="#ffda83" d="M1 1h11v7H1z"/>
-<path fill="#fff6cf" d="M1 1h11v1h-2v1H8v1H5V3H3V2H1z"/>
-<path fill="#ba6a31" d="M1 2h2v1H1zM3 3h2v1H3zM5 4h3v1H5zM8 3h2v1H8zM10 2h2v1h-2zM1 7h2V6h1v1H3v1H1zM9 6h1v1h2v1h-2V7H9z"/>
-<path fill="#d95538" d="M5 4h3v2H5zM6 6h1v1H6z"/>
-</g></g>
-<g class="twink"><use href="#glint" x="88" y="10"/><use href="#glint" x="131" y="21"/></g>
-<path fill="#fff" d="M82 6h1v1h1v1h-1v1h-1V8h-1V7h1zM86 20h1v1h1v1h-1v1h-1v-1h-1v-1h1zM127 9h1v1h1v1h-1v1h-1v-1h-1v-1h1z"/>
-</svg>
-<div class="headline">
-<div class="brand"><svg aria-hidden="true"><use href="#i-note-news"/></svg> Claude-WSL</div>
-<h2 id="issueTitle" tabindex="-1" autofocus>更新公告</h2>
-<time id="issueDate"></time>
-</div>
-<button id="dismissIssue" aria-label="关闭更新公告"><svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="m2 2 12 12M14 2 2 14" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></button>
-</header>
-<div class="items">
-  <div id="issueNotes"></div>
-  <div id="archive">
-    <h3>往期公告</h3>
-    <div id="pastNotes"></div>
-  </div>
-</div>
-</div>
-<footer class="issueFoot">
-<button id="moreNotes" aria-controls="issueNotes archive" aria-expanded="false"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m2 5 6 6 6-6"/></svg><span>查看更新详情</span></button>
-<button id="gotIt" class="main" type="button">知道了</button>
-</footer>
-</dialog>
+<!--panel:announcements.html-->
 
 <dialog id="ask" aria-labelledby="askTitle">
   <h2 id="askTitle">删除并重新安装</h2>
@@ -1544,64 +1430,7 @@ async function setup(mode, extra = {}) {
 }
 $('install').onclick = () => setup('install');
 $('update').onclick = () => { if (env.unfinished || confirm('更新会关闭 Claude-WSL 里正在运行的程序，请先保存工作。继续？')) setup('update'); };
-// ---- bundled update notes, independent of the online check
-function noteRow(item) {
-  const row = document.createElement('article'), text = document.createElement('div');
-  const title = document.createElement('h3'), summary = document.createElement('p'), detail = document.createElement('p');
-  title.textContent = item.title;
-  if (item.trial) {
-    const label = document.createElement('span');
-    label.textContent = '试用';
-    title.append(label);
-  }
-  summary.textContent = item.summary;
-  detail.className = 'noteDetail';
-  detail.textContent = item.detail;
-  text.append(title, summary, detail);
-  row.append(icon('note-' + item.icon), text);
-  return row;
-}
-function pastIssue(edition) {
-  const section = document.createElement('details'), summary = document.createElement('summary');
-  summary.textContent = edition.date.replaceAll('-', '.') + '　' + edition.items[0].title;
-  section.append(summary);
-  section.ontoggle = () => {
-    if (section.open && section.childElementCount === 1) section.append(...edition.items.map(noteRow));
-  };
-  return section;
-}
-function expandIssue(expanded) {
-  $('bulletin').classList.toggle('expanded', expanded);
-  $('moreNotes').setAttribute('aria-expanded', String(expanded));
-  $('moreNotes').querySelector('span').textContent = expanded ? '收起详情' : '查看更新详情';
-  $('issueBody').scrollTop = 0;
-}
-async function openIssue(automatic = false) {
-  try {
-    const notes = await api('updates');
-    if (!notes) throw new Error('无法读取更新公告，请检查程序文件是否完整。');
-    if (automatic && (!notes.unread || busy || last?.job?.running || env?.unfinished || document.hidden ||
-        $('main').hidden || $('main').dataset.page !== 'home' || document.querySelector('dialog[open]'))) return;
-    const dialog = $('bulletin');
-    if (dialog.open) return;
-    // A PR written earlier can land after a newer one. Show its announcement on first open.
-    const past = notes.editions.slice();
-    const [current] = past.splice(automatic ? notes.firstUnread : 0, 1);
-    $('issueDate').dateTime = current.date;
-    $('issueDate').textContent = current.date.replaceAll('-', '.');
-    $('issueNotes').replaceChildren(...current.items.map(noteRow));
-    $('archive').hidden = !past.length;
-    $('pastNotes').replaceChildren(...past.map(pastIssue));
-    expandIssue(false);
-    dialog.onclose = () => {
-      if (notes.unread) api('updates-read', { id: notes.id }).catch(() => say('未能保存已读状态，下次打开面板时可能再次显示公告。', 'wait'));
-    };
-    dialog.showModal();
-  } catch (e) { if (!automatic) say(e.message, 'bad'); }
-}
-$('openIssue').onclick = () => openIssue();
-$('moreNotes').onclick = () => expandIssue(!$('bulletin').classList.contains('expanded'));
-$('dismissIssue').onclick = $('gotIt').onclick = () => $('bulletin').close();
+/*panel:announcements.js*/
 
 // ---- new versions of this program, then of the Linux files
 let update = null, running;
