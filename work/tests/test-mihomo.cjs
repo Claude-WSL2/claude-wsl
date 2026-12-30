@@ -8,7 +8,7 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const project = path.join(__dirname, '../..');
-const subscription = require('../../runtime/subscription.cjs');
+const dgram = require('node:dgram');
 const exe = path.resolve(process.argv[2]);
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const lineReader = socket => { // Exact byte counts; SOCKS replies and payloads can arrive together.
@@ -18,6 +18,7 @@ const lineReader = socket => { // Exact byte counts; SOCKS replies and payloads 
 };
 
 const seen = [];
+const ports = new Set();
 const sockets = new Set();
 // A SOCKS5 node that records who used it for which port.
 async function socksNode(name, available = () => true, delay = 0) {
@@ -32,6 +33,7 @@ async function socksNode(name, available = () => true, delay = 0) {
     const head = await input.take(4);
     const host = head[3] === 1 ? (await input.take(4)).join('.') : (await input.take((await input.take(1))[0])).toString();
     const port = (await input.take(2)).readUInt16BE();
+    if (host !== '127.0.0.1' || !ports.has(port)) return client.destroy();
     seen.push(`${name}>${port}`);
     const target = net.connect(port, host).on('error', () => client.destroy());
     sockets.add(target);
@@ -58,17 +60,32 @@ async function main() {
   const silent = net.createServer(s => sockets.add(s.on('error', () => {})));
   const blocked = await new Promise(resolve => silent.listen(0, '127.0.0.1', () => resolve(silent.address().port)));
   const node = (name, port, extra = '') => `  - {name: "${name}", type: socks5, server: 127.0.0.1, port: ${port}${extra}}`;
-  const content = Buffer.from(['proxies:', node('剩余流量：1 GB', 9), node('JP (A05) x0.01', jp.port), node('VPS dead', blocked, ', dialer-proxy: "JP (A05) x0.01"'),
+  const content = Buffer.from(['proxies:', node('剩余流量：1 GB', blocked), node('JP (A05) x0.01', jp.port), node('VPS dead', blocked, ', dialer-proxy: "JP (A05) x0.01"'),
     node('VPS via JP', vps.port, ', dialer-proxy: "JP (A05) x0.01"'), '  - {name: Local, type: direct}',
     node('VPS via provider', vps.port, ', dialer-proxy: Entry'),
     'proxy-providers:', '  Relays:', '    type: inline', '    payload:',
-    '    ' + node('Bypass', 9), '    ' + node('Relay', jp.port),
+    '    ' + node('Bypass', blocked), '    ' + node('Relay', jp.port),
     'proxy-groups:',
     '  - {name: Entry, type: select, hidden: true, use: [Relays], filter: "^Relay$"}',
     '  - {name: RackNerd VPN, type: select, proxies: [DIRECT, RackNerd Auto, VPS via JP]}',
     `  - {name: RackNerd Auto, type: fallback, url: "${url}", interval: 300, timeout: 1500, proxies: [Local, VPS dead, VPS via JP]}`,
     `  - {name: Speed, type: url-test, url: "${url}", proxies: [VPS via provider]}`].join('\n'));
 
+  for (const port of [site, blocked, jp.port, vps.port, exit.port]) ports.add(port);
+  // Even the disabled check in the short-lived subscription reader stays local.
+  const reader = path.join(root, 'runtime/subscription.cjs');
+  const localReader = fs.readFileSync(reader, 'utf8').replace(/const PROBE = '[^']+';/, `const PROBE = '${url}';`);
+  assert.ok(localReader.includes(`const PROBE = '${url}';`));
+  fs.writeFileSync(reader, localReader);
+  const subscription = require(reader);
+  const dns = dgram.createSocket('udp4');
+  await new Promise(resolve => dns.bind(0, '127.0.0.1', resolve));
+  dns.on('message', (packet, peer) => {
+    if (packet.length < 12) return;
+    packet.writeUInt16BE(0x8183, 2); // NXDOMAIN
+    dns.send(packet, peer.port, peer.address);
+  });
+  const resolver = [`127.0.0.1:${dns.address().port}`];
   const found = await subscription.readContent(exe, content);
   assert.deepEqual(found.nodes.map(n => n.name), ['JP (A05) x0.01', 'VPS dead', 'VPS via JP', 'VPS via provider']);
   assert.deepEqual(found.groups, [
@@ -90,13 +107,16 @@ async function main() {
     const config = JSON.parse(fs.readFileSync(path.join(dir, 'config.yaml')));
     assert.deepEqual(config['proxy-groups'].filter(g => g.type === 'url-test').map(g => g.name),
       value.latencyGroup ? [value.latencyGroup] : value.subscription.node === 'Speed' ? ['Speed'] : []);
-    if (verifySwitch) {
-      // Run health checks faster and entirely on loopback.
-      config.dns = { enable: false };
-      Object.assign(config['proxy-providers'].subscription['health-check'], { url, interval: 1 });
-      config['proxy-groups'].find(g => ['fallback', 'url-test'].includes(g.type)).interval = 1;
-      fs.writeFileSync(path.join(dir, 'config.yaml'), JSON.stringify(config));
+    config.dns = { enable: true, ipv6: false, 'use-system-hosts': false,
+      nameserver: resolver, 'default-nameserver': resolver, 'proxy-server-nameserver': resolver };
+    for (const provider of Object.values(config['proxy-providers'])) {
+      const check = provider['health-check'];
+      if (check) Object.assign(check, { url, ...(verifySwitch ? { interval: 1 } : {}) });
     }
+    for (const group of config['proxy-groups']) {
+      if (group.type !== 'select') Object.assign(group, { url, ...(verifySwitch ? { interval: 1 } : {}) });
+    }
+    fs.writeFileSync(path.join(dir, 'config.yaml'), JSON.stringify(config));
     const child = spawn(exe, ['-d', dir, '-f', path.join(dir, 'config.yaml')], { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true });
     let log = '';
     child.stdout.on('data', d => { log += d; });
@@ -132,7 +152,7 @@ async function main() {
   await through('a blank choice uses the first visible group and its nested fallback', { subscription: { node: '' }, exit: fixed }, fullChain);
   await through('the subscription can still define a speed group', { subscription: { node: 'Speed' }, exit: fixed }, fullChain);
   await through('a plain list uses its first eligible node', { subscription: { node: '' }, exit: fixed },
-    [`jp>${exit.port}`, `exit>${site}`], Buffer.from(['proxies:', node('剩余流量', 9), node('First', jp.port), node('Second', vps.port)].join('\n')));
+    [`jp>${exit.port}`, `exit>${site}`], Buffer.from(['proxies:', node('剩余流量', blocked), node('First', jp.port), node('Second', vps.port)].join('\n')));
   const links = Buffer.from(`socks://127.0.0.1:${jp.port}#First\nsocks://127.0.0.1:${vps.port}#Second`);
   await through('legacy base64 lists use a selector in subscription order', { subscription: { node: '' }, exit: fixed },
     [`jp>${exit.port}`, `exit>${site}`], Buffer.from(links.toString('base64')));
@@ -171,6 +191,7 @@ async function main() {
       assert.equal(await request(), 204);
       assert.ok(seen.includes(`vps>${exit.port}`) && seen.includes(`exit>${site}`), seen.join(','));
     });
+  dns.close();
   slow.server.close();
   for (const s of sockets) s.destroy();
   for (const s of [web, silent, jp.server, vps.server, exit.server, first.server]) s.close();
