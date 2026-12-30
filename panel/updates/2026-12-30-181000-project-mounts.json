@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-30",
+  "items": [
+    {
+      "icon": "files",
+      "title": "实时挂载 Windows 项目",
+      "summary": "在项目管理中共享本机 NTFS 文件夹，默认只读，可选读写和启动恢复。",
+      "detail": "挂载后重新打开应用，在 ~/projects 查看原件。只读仍可读取隐藏文件和密钥。关闭应用后点取消挂载可撤销授权。请更新 Linux 环境以启用 Claude Code 列表和 Desktop 已挂载根目录映射。"
+    }
+  ]
+}

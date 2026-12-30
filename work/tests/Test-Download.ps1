@@ -2,6 +2,7 @@
 # Windows PowerShell 5.1, or PowerShell 7 on Linux with the stand-ins below.
 param([string]$Mihomo,             # Also test the short-lived download proxy
     [switch]$ImageOnly,
+    [switch]$PinnedOnly,
     [switch]$ChangeSystemProxy)    # On a DISPOSABLE Windows: check the real proxy setting
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -20,7 +21,10 @@ if ($env:OS -ne 'Windows_NT') {
     $env:PATH += ":$bin"
     # PowerShell on Linux expands the * of --noproxy to file names. Windows does not.
     Set-Location (New-Item -ItemType Directory -Path (Join-Path $scratch 'empty'))
-    function Get-NetTCPConnection { }
+    function Get-NetTCPConnection {
+        param($LocalAddress, $LocalPort, $State, $OwningProcess)
+        if ($OwningProcess -and [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -contains $LocalPort) { $true }
+    }
     function Start-Process { param($FilePath, $ArgumentList, [switch]$PassThru, $WindowStyle, $RedirectStandardOutput, $RedirectStandardError)
         $null = $PSBoundParameters.Remove('WindowStyle')
         Microsoft.PowerShell.Management\Start-Process @PSBoundParameters }
@@ -138,6 +142,33 @@ try {
         }
     }
     if ($ImageOnly) { return }
+    # Exercise a cold package listener failure without changing any host settings.
+    & {
+        [IO.File]::WriteAllText((Join-Path $scratch 'runtime/proxy/mihomo.exe'), '')
+        function Get-SystemProxy { throw 'No system proxy lookup allowed' }
+        function Get-NetTCPConnection { }
+        function Start-Process { [pscustomobject]@{HasExited=$true} }
+        $dir = Join-Path $scratch 'runtime/proxy'
+        try {
+            foreach ($file in 'upstreams.json', 'approved-exit.pin', 'exit.json') {
+                $value = switch ($file) {
+                    'upstreams.json' { '[]' }
+                    'approved-exit.pin' { '192.0.2.1' }
+                    'exit.json' { '{"type":"http","server":"192.0.2.1","port":8080}' }
+                }
+                [IO.File]::WriteAllText((Join-Path $dir $file), $value)
+            }
+            $failed = try { Start-DownloadProxy 192.0.2.2 17897 192.0.2.3; $false } catch { $true }
+            Confirm-That ($failed -and $downloadProcess.HasExited -and !$downloadProxy -and (Test-Path (Join-Path $dir 'download.yaml'))) 'failed package listener never becomes a route'
+        } finally {
+            Stop-DownloadProxy
+            foreach ($file in 'upstreams.json', 'approved-exit.pin', 'exit.json') {
+                Remove-Item -LiteralPath (Join-Path $dir $file)
+            }
+        }
+        Confirm-That (!$downloadProcess -and !(Test-Path (Join-Path $dir 'download.yaml'))) 'failed package listener leaves no proxy configuration'
+    }
+    if ($PinnedOnly) { return }
     Save-Download "$direct/file" $target $sha256
     Confirm-That ((Get-FileHash -LiteralPath $target).Hash -eq $sha256 -and (Read-Log) -notmatch 'proxy') 'without a proxy the download is direct'
 
@@ -173,22 +204,32 @@ try {
 
     if ($Mihomo) {
         Copy-Item -LiteralPath $Mihomo -Destination (Join-Path $scratch 'runtime/proxy/mihomo.exe')
-        $systemProxy = ''
-        Start-DownloadProxy -Test 'http://files.test/text'
-        Confirm-That (!$downloadProxy) 'no download proxy without a proxy to use'
         $systemProxy = "http://127.0.0.1:$proxyPort"
-        Start-DownloadProxy -Test 'http://files.test/text'
-        Confirm-That $downloadProxy "the download proxy runs at $downloadProxy"
-        $null = Read-Log
-        $process = $downloadProcess
-        $systemProxy = ''
-        Save-Download 'http://files.test/file' $target $sha256
-        Confirm-That ((Read-Log) -match 'proxy CONNECT files.test:80') 'it carries downloads through the system proxy'
-        Stop-DownloadProxy
-        Confirm-That ($process.HasExited -and !$downloadProxy -and !(Test-Path (Join-Path $scratch 'runtime/proxy/download.yaml'))) 'it leaves nothing behind'
+        $failed = try { Start-DownloadProxy 127.0.0.1 17897 127.0.0.1; $false } catch { $true }
+        Confirm-That ($failed -and !$downloadProxy) 'system proxy alone is refused'
+        $dir = Join-Path $scratch 'runtime/proxy'
+        [IO.File]::WriteAllText((Join-Path $dir 'upstreams.json'), '[]')
+        [IO.File]::WriteAllText((Join-Path $dir 'approved-exit.pin'), '127.0.0.1')
+        [IO.File]::WriteAllText((Join-Path $dir 'exit.json'), ('{"type":"http","server":"127.0.0.1","port":' + $proxyPort + '}'))
         $systemProxy = 'http://127.0.0.1:9'
-        Start-DownloadProxy -Test 'http://files.test/text'
-        Confirm-That (!$downloadProxy) 'a dead proxy is not used'
+        try {
+            Start-DownloadProxy 127.0.0.1 17897 127.0.0.1
+            Confirm-That $downloadProxy 'the pinned package listener runs'
+            $process = $downloadProcess
+            $null = Read-Log
+            $null = & (Join-Path $env:SystemRoot 'System32/curl.exe') -q --proxy $downloadProxy --max-time 8 --fail http://files.test/text
+            Confirm-That ($LASTEXITCODE -eq 0 -and (Read-Log) -match 'proxy CONNECT files.test:80') 'only the pinned proxy carries downloads'
+        } finally { Stop-DownloadProxy }
+        Confirm-That ($process.HasExited -and !$downloadProxy -and !(Test-Path (Join-Path $dir 'download.yaml'))) 'it leaves nothing behind'
+        [IO.File]::WriteAllText((Join-Path $dir 'exit.json'), '{"type":"http","server":"127.0.0.1","port":9}')
+        $systemProxy = "http://127.0.0.1:$proxyPort"
+        try {
+            Start-DownloadProxy 127.0.0.1 17897 127.0.0.1
+            Confirm-That $downloadProxy 'a listener can exist with a dead exit'
+            $null = Read-Log
+            $null = & (Join-Path $env:SystemRoot 'System32/curl.exe') -q --silent --proxy $downloadProxy --max-time 8 --fail http://files.test/text
+            Confirm-That ($LASTEXITCODE -ne 0 -and !(Read-Log)) 'a dead exit cannot switch to the system proxy'
+        } finally { Stop-DownloadProxy }
     }
     Write-Host 'All download tests passed.'
 } finally {
