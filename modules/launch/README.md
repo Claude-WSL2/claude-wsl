@@ -1,6 +1,6 @@
 # 启动偏好与 WSLg 指针
 
-面板通过 `/api/launch` 调用 [兼容入口](../../panel/launch.cjs)。它接收安装根目录并定位 `runtime/launch.json`，CLI 仍接收一个逗号分隔的临时选项字符串。[偏好模块](panel/launch.cjs) 接收文件路径，只读写白名单字段。临时选项优先于环境，环境优先于保存值。关闭文件粘贴只让拖放暂时失效，保留用户保存的拖放选择。
+[设置按钮](panel/launch-button.html)、[对话框](panel/launch.html) 和[交互脚本](panel/launch.js) 由[资源清单](../../panel/assets.cjs) 在原位置组装，沿用公共控件样式和脚本作用域。面板通过 `/api/launch` 调用 [兼容入口](../../panel/launch.cjs)。它接收安装根目录并定位 `runtime/launch.json`，CLI 仍接收一个逗号分隔的临时选项字符串。[偏好模块](panel/launch.cjs) 接收文件路径，只读写白名单字段。临时选项优先于环境，环境优先于保存值。关闭文件粘贴只让拖放暂时失效，保留用户保存的拖放选择。
 
 [Launch.ps1](../../outputs/Launch.ps1) 按命令决定是否调用偏好 CLI，构造工作区参数并限制原生选择器包装。远程 SSH 的 `Run /usr/local/bin/cursor-isolated-sshd` 不加载偏好和指针代码。维持此边界，变更远程实际加载的文件时同步核对绑定清单。
 

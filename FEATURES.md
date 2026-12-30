@@ -12,7 +12,7 @@
 
 ## 启动
 
-[启动设置](panel/index.html) 的 `fillLaunch` 和 `launchSave` 经[服务](panel/server.cjs) GET/POST `/api/launch` 读写。[兼容入口](panel/launch.cjs) 定位配置文件，[偏好模块](modules/launch/panel/launch.cjs) 的 `save` 只保存校验过的字段到本安装的 `runtime/launch.json`。`read` 从保存值（缺失或损坏用默认值）依次应用环境变量和临时选项，返回 `effective`。[Get-LaunchPlan](outputs/Launch.ps1) 按命令选择适用项。完全退出应用再启动验证。
+[设置按钮](modules/launch/panel/launch-button.html) 打开[启动设置](modules/launch/panel/launch.html)。[交互脚本](modules/launch/panel/launch.js) 的 `fillLaunch` 和 `launchSave` 经[服务](panel/server.cjs) GET/POST `/api/launch` 读写。[兼容入口](panel/launch.cjs) 定位配置文件，[偏好模块](modules/launch/panel/launch.cjs) 的 `save` 只保存校验过的字段到本安装的 `runtime/launch.json`。`read` 从保存值（缺失或损坏用默认值）依次应用环境变量和临时选项，返回 `effective`。[Get-LaunchPlan](outputs/Launch.ps1) 按命令选择适用项。完全退出应用再启动验证。
 
 `pointerSize` 为 1–9999 或 auto。手动值可由 Windows 的 `XCURSOR_SIZE` 覆盖，自动值由 [Get-LaunchPointerSize](modules/launch/windows/Wslg-Pointer.ps1) 根据 Windows 和 WSLg 缩放换算。[启动器](outputs/Start-Claude-WSL.ps1) 通过 WSLENV 传递 `CLAUDE_WSLG_POINTER/u` 并恢复环境。[workspace-manager](work/linux/workspace-manager) 优先取已有 `XCURSOR_SIZE`，清空环境、降权后由 [workspace-launch](work/linux/workspace-launch) 调用 [uses_wslg_pointer](modules/launch/linux/wslg-pointer) 识别图形命令及原生对话框的 `/usr/bin/env CLAUDE_NATIVE_DIALOGS=1` 包装，再导出合法尺寸。普通 shell 和 Xfce 不沿用该设置。
 

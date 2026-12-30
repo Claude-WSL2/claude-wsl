@@ -4,7 +4,10 @@ Claude-WSL.cmd
 LICENSE
 modules/input-method/linux/claude-input-method-settings
 modules/launch/linux/wslg-pointer
+modules/launch/panel/launch-button.html
 modules/launch/panel/launch.cjs
+modules/launch/panel/launch.html
+modules/launch/panel/launch.js
 modules/launch/windows/Wslg-Pointer.ps1
 outputs/Assist.ps1
 outputs/bootstrap.json
