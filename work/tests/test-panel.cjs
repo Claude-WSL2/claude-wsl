@@ -1267,10 +1267,16 @@ test('guest transfer validates before staging and sends only the declared binary
   write(['x', mod, mod, ...grouped]);
   const result = run();
   assert.equal(result.status, 0, result.stderr);
-  const list = spawnSync('tar', ['-tf', archive], { encoding: 'utf8' });
+  // Use the installer's tar. Git Bash's tar treats a Windows drive prefix as a remote archive.
+  const tar = windows ? path.join(env.SystemRoot, 'System32', 'tar.exe') : '/usr/bin/tar';
+  const list = spawnSync(tar, ['-tf', archive], { encoding: 'utf8' });
+  assert.equal(list.status, 0, list.stderr);
   assert.deepEqual(list.stdout.trim().split(/\r?\n/).sort(), expected.sort());
-  for (const name of [mod, ...grouped])
-    assert.deepEqual(spawnSync('tar', ['-xOf', archive, name]).stdout, fs.readFileSync(file(name)));
+  for (const name of [mod, ...grouped]) {
+    const item = spawnSync(tar, ['-xOf', archive, name]);
+    assert.equal(item.status, 0, item.stderr?.toString());
+    assert.deepEqual(item.stdout, fs.readFileSync(file(name)));
+  }
   write(['X']);
   assert.throws(() => guestSources(root));
   write([mod]);
