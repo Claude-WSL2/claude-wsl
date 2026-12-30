@@ -1592,12 +1592,14 @@ test('guest transfer validates before staging and sends only the declared binary
   const file = name => path.join(root, name);
   const manifest = 'work/rebuild/guest/files.json';
   const mod = 'modules/demo/linux/x';
+  const grouped = ['modules/apps/demo/linux/x', 'modules/access/demo/linux/x', 'shared/demo/linux/x'];
   const expected = [manifest, 'work/rebuild/guest/components.json', 'work/rebuild/guest/deploy.py',
-    'work/linux/bootstrap.sh', 'work/linux/policy-rc.d', 'work/linux/x', mod];
+    'work/linux/bootstrap.sh', 'work/linux/policy-rc.d', 'work/linux/x', mod, ...grouped];
   for (const name of [...expected, 'runtime/proxy/private', 'modules/demo/README.md', mod + '.test',
+    'modules/apps/demo/tests/unit.py', 'modules/access/demo/README.md', 'shared/demo/linux/unlisted',
     'work/linux/private', 'work/rebuild/guest/debug.py']) {
     fs.mkdirSync(path.dirname(file(name)), { recursive: true });
-    fs.writeFileSync(file(name), Buffer.from([0, 255, 13, 10, 128]));
+    fs.writeFileSync(file(name), Buffer.from([0, 255, 13, 10, 128, expected.indexOf(name)]));
   }
   fs.writeFileSync(file('work/rebuild/guest/components.json'), '{"core":{}}');
   fs.copyFileSync(path.join(project, 'work/rebuild/guest/sources.cjs'), file('work/rebuild/guest/sources.cjs'));
@@ -1617,15 +1619,16 @@ test('guest transfer validates before staging and sends only the declared binary
   const write = sources => fs.writeFileSync(file(manifest), JSON.stringify(sources.map((source, i) => ({ component: 'core', source, path: '/' + i }))));
   fs.writeFileSync(file(manifest), '[{"component":"core","source":"../unsafe","source":"x","path":"/x"}]');
   assert.throws(() => guestSources(root));
-  write(['x', mod, 'missing']);
+  write(['x', mod, ...grouped, 'shared/demo/linux/missing']);
   assert.notEqual(run().status, 0);
   assert.ok(!fs.existsSync(archive + '.started'));
-  write(['x', mod, mod]);
+  write(['x', mod, mod, ...grouped]);
   const result = run();
   assert.equal(result.status, 0, result.stderr);
   const list = spawnSync('tar', ['-tf', archive], { encoding: 'utf8' });
   assert.deepEqual(list.stdout.trim().split(/\r?\n/).sort(), expected.sort());
-  assert.deepEqual(spawnSync('tar', ['-xOf', archive, mod]).stdout, fs.readFileSync(file(mod)));
+  for (const name of [mod, ...grouped])
+    assert.deepEqual(spawnSync('tar', ['-xOf', archive, name]).stdout, fs.readFileSync(file(name)));
   write(['X']);
   assert.throws(() => guestSources(root));
   write([mod]);
@@ -1637,6 +1640,12 @@ test('guest transfer validates before staging and sends only the declared binary
   assert.throws(() => guestSources(root));
   fs.unlinkSync(file('modules/demo'));
   fs.renameSync(file('real'), file('modules/demo'));
+  write(grouped);
+  fs.renameSync(file('shared/demo'), file('real'));
+  fs.symlinkSync(file('real'), file('shared/demo'), windows ? 'junction' : 'dir');
+  assert.throws(() => guestSources(root));
+  fs.unlinkSync(file('shared/demo'));
+  fs.renameSync(file('real'), file('shared/demo'));
   fs.unlinkSync(file('work/linux/policy-rc.d'));
   assert.throws(() => guestSources(root));
 });
@@ -1653,13 +1662,27 @@ test('module changes affect the Linux version and Xfce hashes, unrelated files d
   const source = 'modules/demo/linux/claude-trial-desktop';
   fs.mkdirSync(path.dirname(file(source)), { recursive: true });
   fs.writeFileSync(file(source), 'launcher');
-  fs.writeFileSync(file('work/rebuild/guest/files.json'), JSON.stringify([{ component: 'desktop', source, path: '/usr/local/bin/launcher' }]));
+  const grouped = ['modules/apps/demo/linux/x', 'modules/access/demo/linux/x', 'shared/demo/linux/x'];
+  for (const name of grouped) {
+    fs.mkdirSync(path.dirname(file(name)), { recursive: true });
+    fs.writeFileSync(file(name), 'original');
+  }
+  fs.writeFileSync(file('work/rebuild/guest/files.json'), JSON.stringify([
+    { component: 'desktop', source, path: '/usr/local/bin/launcher' },
+    ...grouped.map((source, i) => ({ component: 'desktop', source, path: '/opt/tool' + i }))
+  ]));
   await f.request('/api/install', { mode: 'update' }); await settled(f);
   const env = async () => (await f.request('/api/environment')).json();
   for (const name of ['modules/demo/README.md', source + '.test', 'work/rebuild/guest/README.md', 'work/linux/x'])
     fs.writeFileSync(file(name), 'unrelated');
   assert.equal((await env()).guestOutdated, false);
   assert.equal((await env()).xfce.matches, true);
+  for (const name of grouped) {
+    fs.writeFileSync(file(name), 'changed');
+    assert.equal((await env()).guestOutdated, true, name);
+    fs.writeFileSync(file(name), 'original');
+    assert.equal((await env()).guestOutdated, false, name);
+  }
   fs.writeFileSync(file(source), 'changed');
   assert.equal((await env()).xfce.matches, false);
   fs.unlinkSync(file('outputs/Clipboard-Bridge.cs')); // Isolate the digest from the live comparison.
