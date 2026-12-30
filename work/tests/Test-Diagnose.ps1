@@ -292,6 +292,8 @@ dpkg_problems=0
 nft_table=yes
 xfce_missing=
 wslg=yes
+disk_readonly=yes
+disk_free_mb=950000
 x11_socket=no
 x11_source=yes
 x11_answer=silent
@@ -364,11 +366,17 @@ exec sleep 100`
         Confirm-That ([IO.File]::ReadAllText($calls) -notmatch '-d Claude-WSL') 'legacy switch cannot start WSL'
         Save 'System32/running' ''
         Test-Run 'running' @('固定出口：socks5，服务器已填：是', '预期出口 IP：<公网IP-', '看到 <公网IP-', 'mihomo：v1.19.10 正常', '其中只有一个站点没响应：7 轮', 'WSL 的时间和 Windows 差得太多', '检测站点看到的 IP 和预期不同', '缺少防火墙规则',
-            '读取时发行版正在运行', '图形显示（WSLg）卡住了', '中途退出过 3 次', '处于较慢的 COPY MODE', 'weston terminated by signal 11', 'Xephyr exited unexpectedly',
+            '读取时发行版正在运行', '图形显示（WSLg）卡住了', 'Linux 的磁盘已变成只读', '磁盘已变成只读：是', '中途退出过 3 次', '处于较慢的 COPY MODE', 'weston terminated by signal 11', 'Xephyr exited unexpectedly',
             'trial-desktop-launch-20261226-1.log', '预期是 <公网IP-', '出口记录：断开，原因 核验没有通过（egress_check_failed）')
         Confirm-That (([IO.File]::ReadAllBytes((Join-Path $system32 'guest-script'))) -notcontains 13) 'the Linux script has Unix line endings'
         & bash -n (Join-Path $system32 'guest-script')
         Confirm-That ($LASTEXITCODE -eq 0) 'the Linux script parses'
+        $check = ($guestScript.Replace("`r", '') -split "`n" | Where-Object { $_ -match '^disk_readonly\(\)' }) -join "`n"
+        foreach ($mount in @('rw,relatime,errors=remount-ro', 'no'), @('ro,relatime,errors=remount-ro', 'yes'), @('rw,relatime,emergency_ro', 'yes')) {
+            Save 'System32/mounts' "rootfs / rootfs ro 0 0`n/dev/sdc / ext4 $($mount[0]) 0 0`n/dev/sdc /mnt/x ext4 ro 0 0`n"
+            $answer = & bash -c "$check`ndisk_readonly '$(Join-Path $system32 'mounts')' && echo yes || echo no"
+            Confirm-That ($answer -eq $mount[1]) "a disk mounted with $($mount[0]): read-only $($mount[1])"
+        }
 
         Remove-Item -LiteralPath $runningFlag
         Save 'System32/broken' ''

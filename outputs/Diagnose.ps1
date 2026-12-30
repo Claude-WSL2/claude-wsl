@@ -348,6 +348,12 @@ $readDistribution = {
             $disk = Get-Item -LiteralPath (Join-Path ($ours.BasePath -replace '^\\\\\?\\', '') 'ext4.vhdx')
             "$([Math]::Round($disk.Length / 1GB, 2)) GB，最后写入 $($disk.LastWriteTime.ToString('yyyy-MM-dd HH:mm'))"
         }
+        # Often the system drive, but the distribution can be moved.
+        Item '虚拟磁盘所在盘的剩余空间' {
+            $script:room = [Math]::Round((New-Object IO.DriveInfo([IO.Path]::GetPathRoot(($ours.BasePath -replace '^\\\\\?\\', '')))).AvailableFreeSpace / 1GB, 1)
+            "$script:room GB"
+        }
+        if ($null -ne $script:room) { @{LinuxDriveGB=$script:room} }
     } else {
         'Claude-WSL 发行版：没有登记'
         $folder = Join-Path $env:LOCALAPPDATA 'Claude-WSL-Distro'
@@ -663,6 +669,8 @@ main() {
 export LC_ALL=C PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 say() { printf '%s=%s\n' "$1" "$2"; }
 has() { local key=$1; shift; if "$@" >/dev/null 2>&1; then say "$key" yes; else say "$key" no; fi; }
+# Linux makes the disk read-only once the Windows drive behind it is full. Look, never write.
+disk_readonly() { awk '$2 == "/" {o = $4} END {print o}' "${1:-/proc/mounts}" | tr , '\n' | grep -qxE 'ro|emergency_ro|shutdown'; }
 limit() { timeout -k 1 "$@"; }
 echo @@fields
 say epoch "$(date +%s)"
@@ -670,6 +678,7 @@ say os "$(. /etc/os-release 2>/dev/null; printf %s "$PRETTY_NAME")"
 say kernel "$(uname -r)"
 say uptime "$(cut -d. -f1 /proc/uptime)"
 say disk_free_mb "$(df -Pm / | awk 'NR==2 {print $4}')"
+has disk_readonly disk_readonly
 say memory_free_mb "$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)"
 has stage test -d /var/lib/claude-workstation-rebuild/source/work/linux
 has python test -x /usr/bin/python3
@@ -785,7 +794,7 @@ function Format-Guest([string]$Text) {
     $lines = New-Object Collections.Generic.List[string]
     if (!$sections.ContainsKey('end')) { $lines.Add('下面的内容不完整：发行版没有在时限内答完。') }
     $lines.Add("系统：$(([string]$f.os).Replace('.', $dot))，内核 $(([string]$f.kernel).Replace('.', $dot))，已运行 $($f.uptime) 秒")
-    $lines.Add("剩余空间 $($f.disk_free_mb) MB，可用内存 $($f.memory_free_mb) MB")
+    $lines.Add("磁盘已变成只读：$(switch ($f.disk_readonly) { 'yes' { '是' } 'no' { '否' } default { '没读到' } })，Linux 显示的剩余空间 $($f.disk_free_mb) MB（虚拟磁盘的上限，不是 Windows 盘的实际空间），可用内存 $($f.memory_free_mb) MB")
     if ($f.epoch -match '^\d+$') {
         $drift = [int]([double]$f.epoch - ([DateTime]::UtcNow - [DateTime]'1970-01-01').TotalSeconds)
         $facts['ClockDrift'] = $drift
@@ -868,7 +877,12 @@ function Get-Findings {
     if ($facts['Feature_VirtualMachinePlatform'] -eq $false -and !$facts['DistroRunning']) { 'Windows 功能“虚拟机平台”没有打开，WSL 2 无法启动。' }
     elseif ($facts['Hypervisor'] -eq $false) { '虚拟机平台没有启动，WSL 2 可能无法运行。请看 BIOS 虚拟化是否打开。' }
     if ($facts['RebootPending']) { 'Windows 在等待重启。' }
-    if ($null -ne $facts['FreeGB'] -and $facts['FreeGB'] -lt 10) { "系统盘只剩 $($facts['FreeGB']) GB。" }
+    $room = @(@{Name='系统盘'; GB=$facts['FreeGB']}, @{Name='虚拟磁盘所在的盘'; GB=$facts['LinuxDriveGB']} | Where-Object { $null -ne $_.GB })
+    foreach ($drive in $room) {
+        if ($drive.GB -lt 2) { "$($drive.Name)只剩 $($drive.GB) GB。空间用完后，Linux 窗口会打不开，或者只在任务栏里看得到，新保存的内容也可能丢失。请至少留出 5 GB，再点「全部停止」，然后重新打开。" }
+        elseif ($drive.GB -lt 10 -and $drive.Name -eq '系统盘') { "系统盘只剩 $($drive.GB) GB。" }
+    }
+    if ($g -and $g.disk_readonly -eq 'yes') { 'Linux 的磁盘已变成只读，所以窗口打不开。通常是因为它所在的 Windows 盘写满过。只腾出空间不够，还要点“全部停止”再重新打开。' }
     if ($facts['NetworkingMode'] -and $facts['NetworkingMode'] -ne 'nat') { "WSL 网络模式是 $($facts['NetworkingMode'])，这个项目需要 NAT。" }
     if ($facts['WslSilent']) { 'wsl.exe 没有在时限内响应，WSL 本身可能卡住了。' }
     if ($facts['DisplayElsewhere']) { '显示 Linux 窗口的程序跑在另一个登录会话里，当前桌面看不到它的窗口。常见原因是 Docker Desktop 等后台服务先启动了 WSL。' }
