@@ -14,7 +14,7 @@ $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
 
 # Bound both discovery and transfer. Drain both pipes while the process runs.
-function Invoke-UpdateWsl([string]$Arguments, [IO.Stream]$Sink, [int]$Seconds, [string]$Source) {
+function Invoke-UpdateWsl([string]$Arguments, [IO.Stream]$Sink, [int]$Seconds, [string[]]$Source) {
     $child = New-Object Diagnostics.Process
     $child.StartInfo.FileName = $wsl
     $child.StartInfo.Arguments = $Arguments
@@ -36,8 +36,8 @@ function Invoke-UpdateWsl([string]$Arguments, [IO.Stream]$Sink, [int]$Seconds, [
         $copy = $child.StandardOutput.BaseStream.CopyToAsync($Sink)
         # PowerShell 5.1 can inherit an OEM code page or a UTF-16 console.
         $stdin = $child.StandardInput.BaseStream
-        if ($Source) {
-            $bytes = [Text.Encoding]::UTF8.GetBytes($Source)
+        foreach ($part in $Source) {
+            $bytes = [Text.Encoding]::UTF8.GetBytes($part)
             if (!$stdin.WriteAsync($bytes, 0, $bytes.Length).Wait(3000)) { throw $retry }
         }
         $stdin.Close()
@@ -51,6 +51,12 @@ function Invoke-UpdateWsl([string]$Arguments, [IO.Stream]$Sink, [int]$Seconds, [
 function Receive-UpdateFile([string]$Url, [string]$Destination, [int]$Seconds) {
     $wsl = Join-Path $env:SystemRoot 'System32\wsl.exe'
     $retry = '请启动 Claude-WSL，确认固定 IP 验证通过后重试。'
+    # Use the installed helper next to this script, never the archive or -Root.
+    try {
+        $guard = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'verified-egress.py'), [Text.UTF8Encoding]::new($false, $true))
+        if ([string]::IsNullOrWhiteSpace($guard)) { throw $retry }
+    } catch { throw '缺少或无法读取 verified-egress.py，请恢复完整程序后重试。' }
+    $length = [Text.Encoding]::UTF8.GetByteCount($guard)
     # Listing running distributions does not boot a stopped guest.
     if (!(Test-Path -LiteralPath $wsl)) { throw $retry }
     $names = New-Object IO.MemoryStream
@@ -63,43 +69,6 @@ function Receive-UpdateFile([string]$Url, [string]$Destination, [int]$Seconds) {
     # One guest process for both checks and the transfer. Never initialize a
     # workspace, renew the lease, or consult Windows proxy settings here.
     $guest = @'
-import ipaddress, json, re, subprocess, sys, time
-from pathlib import Path
-
-def read(*args):
-    return json.loads(subprocess.check_output(args, timeout=3))
-
-def valid_lease(text, gateway):
-    # nft omits the per-element timeout when it matches the set default.
-    match = re.fullmatch(
-        r'\s*table inet claude_egress\s*\{\s*set application_lease\s*\{\s*'
-        r'type ipv4_addr\s+(?:flags timeout\s+)?(?:(timeout 12s)\s+)?'
-        r'elements\s*=\s*\{\s*' + re.escape(gateway) +
-        r'(?: (timeout 12s))? expires (?:(\d{1,2})s)?(?:(\d{1,3})ms)?\s*\}\s*\}\s*\}\s*',
-        text, re.ASCII)
-    if not match or not (match[1] or match[2]):
-        return False
-    seconds, millis = (int(part or 0) for part in match.group(3, 4))
-    return 0 < seconds * 1000 + millis <= 12000
-
-def verified():
-    routes = read('/usr/sbin/ip', '-j', 'route')
-    gateway = next(r['gateway'] for r in routes if r.get('dst') == 'default' and r.get('gateway'))
-    gateway = str(ipaddress.IPv4Address(gateway))
-    pin = str(ipaddress.IPv4Address(Path('/etc/claude-workspace/expected-egress-ip').read_text().strip()))
-    relay = Path('/run/claude-workspace/gateway').read_text().strip()
-    status = read('/usr/local/sbin/claude-egress-guard', 'status')
-    probes = status['probes']
-    sites = {'https://api.ipify.org', 'https://ipv4.icanhazip.com', 'https://checkip.amazonaws.com'}
-    good = {p['endpoint'] for p in probes if p.get('endpoint') in sites and p.get('ok') is True and p.get('ip') == pin}
-    if not (status['open'] is True and status['monitor_alive'] is True and status['reason'] == 'verified'
-            and status['gateway'] == gateway == relay and status['expected_ip'] == pin
-            and 0 <= time.time() - status['verified_at'] < 12 and len(good) >= 2
-            and not any(p.get('ip') and p['ip'] != pin for p in probes)
-            and valid_lease(status['kernel_lease'], gateway)):
-        raise SystemExit(1)
-    return gateway, pin
-
 before = verified()
 result = subprocess.run([
     '/usr/sbin/ip', 'netns', 'exec', 'claude-work', '/usr/sbin/runuser', '-u', 'claude', '--',
@@ -116,7 +85,9 @@ if verified() != before or result.returncode or result.stderr != b'200':
     # temporary file after the guest confirms the second guard check.
     $file = [IO.File]::Create($Destination)
     try {
-        Invoke-UpdateWsl "-d Claude-WSL -u root --exec /usr/bin/python3 -IB - $Url $Seconds" $file ($Seconds + 15) $guest
+        # Separate UTF-8 frames. Only local source is executable, never URL data.
+        $loader = 'import sys; exec(sys.stdin.buffer.read(int(sys.argv.pop(1)))); exec(sys.stdin.buffer.read())'
+        Invoke-UpdateWsl "-d Claude-WSL -u root --exec /usr/bin/python3 -IB -c `"$loader`" $length $Url $Seconds" $file ($Seconds + 15) @($guard, $guest)
     } finally { $file.Dispose() }
 }
 $work = $null

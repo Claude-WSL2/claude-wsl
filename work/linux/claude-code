@@ -12,7 +12,7 @@ if (($#)) && [[ "$1" != -* ]]; then
     cd "./$1"
     shift
 elif ((!$#)) && [[ -t 0 && -t 1 ]]; then
-    mapfile -t projects < <(find . -mindepth 1 -maxdepth 1 -type d ! -name '.*' -printf '%T@ %f\n' | sort -rn | cut -d' ' -f2-)
+    mapfile -t projects < <(find . -mindepth 1 -maxdepth 1 \( -type d -o \( -lname '/run/claude-projects/*' -xtype d \) \) ! -name '.*' -printf '%T@ %f\n' | sort -rn | cut -d' ' -f2-)
     if ((${#projects[@]})); then
         printf '选择项目（最近修改的在前）：\n'
         for i in "${!projects[@]}"; do printf '  %d  %s\n' "$((i + 1))" "${projects[i]}"; done
