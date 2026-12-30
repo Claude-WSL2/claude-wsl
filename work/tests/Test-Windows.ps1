@@ -57,6 +57,8 @@ if ($Case -eq 'new') {
     Step 'offline startup and missing media'
     & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-Bootstrap.ps1')
     Confirm-That ($LASTEXITCODE -eq 0) 'local bootstrap checks passed'
+    & python.exe -B (Join-Path $PSScriptRoot 'test-bootstrap.py') --runner
+    Confirm-That ($LASTEXITCODE -eq 0) 'private Node 22 starts the local panel'
 }
 
 Step 'check'

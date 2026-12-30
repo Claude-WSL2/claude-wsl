@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -58,20 +59,65 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(list(folder.iterdir()), [old])
 
 
-def smoke(path):
-    b.run(path)
-    with tempfile.TemporaryDirectory() as d, zipfile.ZipFile(path) as z:
-        for entry in z.infolist():
-            if not entry.filename.startswith(('runtime/bootstrap/', 'runtime/proxy/')):
-                z.extract(entry, d)
+def runner_node():
+    # Hosted images may default to a different major. Never provision over the network.
+    candidates = []
+    if cache := os.environ.get('RUNNER_TOOL_CACHE'):
+        candidates.extend((Path(cache) / 'node').glob('22.*/x64/node.exe'))
+    if installed := shutil.which('node.exe'):
+        candidates.append(Path(installed))
+    for candidate in candidates:
+        if subprocess.check_output([candidate, '-p', 'process.versions.node.split(".")[0]+process.arch']).strip() == b'22x64':
+            return candidate
+    raise RuntimeError('Expected a trusted local Node 22 x64 in the runner cache or PATH')
+
+
+def smoke(path=None):
+    if path:
+        b.run(path)
+    with tempfile.TemporaryDirectory(prefix='bootstrap test ') as d:
         root = Path(d)
         node = root / 'runtime/node/node.exe'
-        env = {'SystemRoot': os.environ['SystemRoot'], 'PATH': '', 'TEMP': d, 'TMP': d,
+        if path:
+            with zipfile.ZipFile(path) as z:
+                for entry in z.infolist():
+                    if not entry.filename.startswith(('runtime/bootstrap/', 'runtime/proxy/')):
+                        z.extract(entry, d)
+        else:
+            for name, data in b.committed().items():
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+            node.parent.mkdir()
+            shutil.copyfile(runner_node(), node)
+
+        # Substitute only the GUI boundary in this disposable tree. The real CMD
+        # must expose the private executable before any system Node on PATH.
+        probe = root / 'outputs/Window.ps1'
+        probe.write_text("""param([switch]$Detach)
+if (!$Detach) { exit 2 }
+$ErrorActionPreference = 'Stop'
+$selected = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
+[IO.File]::WriteAllText((Join-Path $PSScriptRoot 'selected'), $selected)
+""", encoding='ascii')
+        system = Path(os.environ['SystemRoot']) / 'System32'
+        env = {'SystemRoot': os.environ['SystemRoot'], 'PATH': str(system), 'TEMP': d, 'TMP': d,
                'USERPROFILE': d, 'CLAUDE_WSL_WINDOW': str(os.getpid())}
-        version = subprocess.check_output([node, '-v'], env=env, cwd=d).decode().strip()
-        if version != 'v' + json.loads((root / b.LOCK).read_bytes())['node']['version']:
+        for search in (str(system), os.environ['PATH']):
+            subprocess.run([system / 'cmd.exe', '/d', '/c', 'Claude-WSL.cmd', 'panel'],
+                           cwd=d, env={**env, 'PATH': search}, stdin=subprocess.DEVNULL,
+                           timeout=20, check=True)
+            result = root / 'outputs/selected'
+            selected = Path(result.read_text('utf-8-sig'))
+            result.unlink()
+            if selected != node:
+                raise RuntimeError('Launcher did not select the private Node')
+        env['PATH'] = ''
+        version = subprocess.check_output([selected, '-v'], env=env, cwd=d).decode().strip()
+        locked = json.loads((root / b.LOCK).read_bytes())['node']['version']
+        if not version.startswith('v22.') or (path and version != 'v' + locked):
             raise RuntimeError('Unexpected Node version')
-        with subprocess.Popen([node, 'panel/server.cjs'], cwd=d, env=env, stdout=subprocess.PIPE) as panel:
+        with subprocess.Popen([selected, 'panel/server.cjs'], cwd=d, env=env, stdout=subprocess.PIPE) as panel:
             try:
                 address = queue.Queue()
                 threading.Thread(target=lambda: address.put(panel.stdout.readline()), daemon=True).start()
@@ -92,7 +138,9 @@ def smoke(path):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 2 and sys.argv[1].endswith('.zip'):
+    if sys.argv[1:] == ['--runner']:
+        smoke()
+    elif len(sys.argv) == 2 and sys.argv[1].endswith('.zip'):
         smoke(Path(sys.argv[1]))
     else:
         unittest.main()

@@ -31,16 +31,6 @@ try {
     try { Install-Node } catch { $blocked = $_.Exception.Message -like '*Node.js*' }
     if (!$blocked -or $calls.Count) { throw 'Missing Node must stop without downloading' }
 
-    # Use only a temporary copy of the test runner's executable. No PATH Node.
-    $node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
-    $private = New-Item -ItemType Directory -Path (Join-Path $root 'runtime/node')
-    Copy-Item -LiteralPath $node -Destination $private
-    $original = $env:PATH
-    try {
-        $env:PATH = "$private"
-        if ((& node.exe --version) -ne (& $node --version) -or $LASTEXITCODE) { throw 'Private Node failed' }
-    } finally { $env:PATH = $original }
-
     $lock = [IO.File]::ReadAllText((Join-Path $source 'bootstrap.json')) | ConvertFrom-Json
     foreach ($name in 'wsl','webview2') {
         $path = Join-Path $media $lock.$name.file

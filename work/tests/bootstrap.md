@@ -10,9 +10,11 @@ powershell.exe -NoProfile -File work/tests/Test-Bootstrap.ps1
 python -B work/tests/test-bootstrap.py D:\dist\candidate.zip
 ```
 
-第二条只需同一提交和相邻的 .zip.sha256。最后一条在校验后执行包内 Node，请只对可信候选运行。它清空子进程 PATH，在临时目录启动面板服务，仅请求回环首页，不打开窗口。PowerShell 测试模拟签名和安装进程，不安装系统组件。
+第二条只需同一提交和相邻的 .zip.sha256。最后一条在校验后执行包内 Node，请只对可信候选运行。它在临时副本中以探针替代窗口，运行真实 Claude-WSL.cmd panel，检查有无系统 Node 时都选用私有 Node。随后清空子进程 PATH，以选中的程序启动面板服务，仅请求回环首页，不打开窗口。PowerShell 测试模拟签名和安装进程，不安装系统组件。
 
 程序来自 HEAD 的 git archive、程序清单和独立公告，version.txt 保留提交与日期。只从锁定的 ZIP 取固定成员，原样保存微软介质。runtime/bootstrap/sources.json 记录该包构建时的依赖来源，sha256.json 记录除自身以外的全部文件。校验按提交和锁重新生成预期值，不能用包内自报的摘要替代。ZIP 使用固定时间与无压缩存储。相邻摘要用于传输检查，分发时另经可信渠道公布 SHA-256。
+
+Windows 新装 CI 另用 `python -B work/tests/test-bootstrap.py --runner` 从托管运行器工具缓存或 PATH 选择已安装的 x64 Node 22，在临时目录模拟完整包。缺少该版本即失败，不下载。实包验证还要求精确版本与锁定摘要匹配。
 
 ## 放行前
 
