@@ -361,7 +361,7 @@ summary:hover{color:var(--accent)}
 <form id="form" novalidate>
 <header data-on="proxy" class="band"><div class="head"><div><h2>代理设置</h2><p id="route"></p></div><div id="proxyActions" hidden><button class="main" id="apply">保存并应用</button></div></div></header>
 <section data-on="proxy"><div class="split">
-  <div><h3>代理订阅</h3><p class="dim">和 Clash Verge 里用的是同一种订阅链接，在机场网站上复制。</p></div>
+  <div><h3>代理订阅</h3><p class="dim">读取或更新公网 HTTPS 链接时，隔离工作区须已运行并通过固定出口核验。首次设置请先在本机导入配置文件或手动填写线路。</p></div>
   <div>
   <div id="subEdit">
     <div class="row gap"><label>订阅链接<input id="subUrl" autocomplete="off" spellcheck="false" placeholder="https://"></label><button type="button" id="subLoad">读取订阅</button></div>
@@ -936,7 +936,7 @@ function showStatus(s) {
   if (running === undefined && ['running', 'stopped'].includes(s.distro) && !$('main').hidden) openIssue(true);
   running = s.version ?? null;
   const g = s.guard, rows = [];
-  if (s.distro === 'missing') verdict('还没有安装', 'wait', '先填好订阅和固定 IP，再选择安装内容。');
+  if (s.distro === 'missing') verdict('还没有安装', 'wait', '先在本机导入配置文件或手动填写线路，设置固定 IP 后选择安装内容。');
   else if (s.distro === 'unknown') verdict('暂时无法读取 WSL 状态', 'wait', '电脑刚唤醒时可能要等一会儿，这里会自动重试，不用重新安装。一直这样就重启电脑。');
   else if (s.distro === 'busy') verdict('正在' + s.job.title, 'wait', '请保持这个窗口打开。');
   else if (env?.unfinished) verdict('上次安装没有完成', 'wait', '核对设置后点“继续安装”，会从中断的地方接着装。');
@@ -1372,6 +1372,7 @@ const LAUNCH = [
 // Title, hint, then the buttons: action, text, and a full name for screen readers.
 const MOVE = [
   ['导入项目', '把 Windows 里的项目复制到 ~/projects', ['import-project', '选择', '导入项目']],
+  ['挂载项目', '直接访问 Windows 原目录，默认只读', ['mount-project', '挂载', '挂载项目'], ['unmount-project', '取消挂载', '查看或取消挂载']],
   ['导入文件或文件夹', '保存到 ~/Downloads/Imports', ['import-files', '文件', '导入文件'], ['import-folder', '文件夹', '导入文件夹']],
   ['粘贴截图或文件', '把剪贴板内容交给 Claude Code', ['paste', '粘贴', '粘贴截图或文件']],
   ['导出项目', '打包成 ZIP，存到 Windows 的“下载”', ['export', '导出', '导出项目']],
@@ -1436,7 +1437,7 @@ async function launch(name) {
   }
   if (!(await act('open', { name }))?.ok) return;
   if (name === 'desktop') return say('正在核验固定出口并打开或恢复 Claude Desktop。', 'ok');
-  say(name === 'paste' || name === 'export' ? '请看弹出的窗口。' : name.startsWith('import') ? '请在弹出的窗口中选择。导入后的位置会显示在黑色窗口里，看完按任意键关闭。' : '正在打开，第一次可能需要半分钟。', 'ok');
+  say(['paste', 'export', 'mount-project', 'unmount-project'].includes(name) ? '请看弹出的窗口。' : name.startsWith('import') ? '请在弹出的窗口中选择。导入后的位置会显示在黑色窗口里，看完按任意键关闭。' : '正在打开，第一次可能需要半分钟。', 'ok');
 }
 async function loadEnvironment() {
   try { env = await api('environment'); } catch (e) { return say(e.message, 'bad'); }

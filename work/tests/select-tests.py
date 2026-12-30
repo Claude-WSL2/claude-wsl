@@ -6,7 +6,7 @@ ALL = ["new", "update", "replace", "components", "maintain", "reinstall", "unins
 NOTE = r"panel/updates/[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}-[a-z0-9]+(?:-[a-z0-9]+)*\.json"
 # Text and the page of the panel, which the linux job covers.
 LIGHT = r"\.md$|LICENSE$|^\.gitignore$|^panel/(index\.html|updates\.json)$|^" + NOTE + r"\Z"
-NETWORK = r"^runtime/|^panel/config\.cjs$|^outputs/(Download|Forward-Port|.*Isolated-SSH)|^work/linux/.*(proxy|network|egress|nft)"
+NETWORK = r"^modules/forward/|^runtime/|^panel/config\.cjs$|^outputs/(Download|Forward-Port|.*Isolated-SSH)|^work/linux/.*(proxy|network|egress|nft)"
 INSTALL = r"^outputs/(Setup|Update-Project|program-files)|^work/rebuild/guest/|^work/linux/(bootstrap|install-|update-)"
 NETWORK += (r"|(?i:^(modules|shared|work/rebuild)/.*"
             r"(network|proxy|egress|nft|isolated-ssh|forward-port|download|runtime/|panel/config\.cjs))")

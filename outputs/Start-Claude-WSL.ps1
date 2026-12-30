@@ -187,6 +187,9 @@ try {
 } finally {
     $taskLock.Dispose()
 }
+if (!$taskRemote -and $Mode -in 'Run','Shell','Claude','Browser') {
+    & (Join-Path $taskRoot 'modules/projects/windows/Mount-Project.ps1') -Action Restore
+}
 if ($taskWarmUp) {
     # mihomo needs a few seconds to find a working node after it starts.
     for ($attempt = 0; $attempt -lt 5; $attempt++) {

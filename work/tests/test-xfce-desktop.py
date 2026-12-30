@@ -376,6 +376,9 @@ def native_dialogs(root, dialogs):
     import hashlib
     import io
     batch = '20261228-123456-' + 'b' * 32
+    selection = io.BytesIO(b'project 0\n.\n!\n')
+    assert dialogs.receive(selection, root, lambda: True, [('source', root)]) == [root]
+    assert selection.read() == b'!\n'
     wire = f'file-paste-1 {batch} copy 2\n'.encode()
     blobs = (b'', bytes(range(256)) * 513)
     for n, data in enumerate(blobs):

@@ -77,9 +77,30 @@ class Upload(io.RawIOBase):
             self.ended = record(self.source) in (b'.', b'!')
 
 
-def receive(source, home, active):
+def mounted_projects():
+    # Only advertise mounts visible in this application's private namespace.
+    for line in Path('/proc/self/mountinfo').read_text().splitlines():
+        fields = line.split()
+        if re.fullmatch('/run/claude-projects/[a-f0-9]{32}', fields[4]):
+            index = fields.index('-')
+            if fields[index + 1] == '9p':
+                source = re.sub(r'\\([0-7]{3})', lambda m: chr(int(m[1], 8)), fields[index + 2])
+                yield source, Path(fields[4])
+
+
+def receive(source, home, active, projects=()):
     upload = Upload(source)
     try:
+        if projects:
+            first = record(source)
+            if first.startswith(b'project '):
+                index = int(first[8:])
+                require(0 <= index < len(projects) and active())
+                return [projects[index][1]]
+            if first in (b'.', b'!'):
+                upload.ended = True
+                raise Cancelled()
+            upload.pending = base64.b64decode(first, validate=True)
         with io.BufferedReader(upload) as stream:
             version, batch, action, count = files['line'](stream, first=True).split()
             require(version == files['VERSION'] and action == 'copy')
@@ -165,8 +186,11 @@ class Portal:
         code, paths = 1, []
         try:
             if method == 'OpenFile':
-                prompt('open', multiple=bool(options.get('multiple')), directory=bool(options.get('directory')))
-                paths = receive(sys.stdin.buffer, Path.home(), self.active)
+                directory = bool(options.get('directory'))
+                projects = list(mounted_projects()) if directory else []
+                prompt('open', multiple=bool(options.get('multiple')), directory=directory,
+                       projects=[source for source, _ in projects])
+                paths = receive(sys.stdin.buffer, Path.home(), self.active, projects)
             else:
                 self.save(options.get('current_name', 'download'))
             code = 0

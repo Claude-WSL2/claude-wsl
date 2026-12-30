@@ -1,6 +1,7 @@
 """Load the actual chooser and its sibling from the offline background bundle."""
 import base64
 from configparser import ConfigParser
+import io
 import json
 import os
 from pathlib import Path
@@ -55,6 +56,22 @@ def check_launch():
         execute.assert_not_called()
 
 
+def check_project_selection(dialogs, root):
+    mount = '/run/claude-projects/' + 'a' * 32
+    info = f'1 0 0:1 / {mount} ro - 9p project\\040folder ro\n'
+    with patch.object(Path, 'read_text', return_value=info + info.replace('9p', 'tmpfs')):
+        projects = list(dialogs.mounted_projects())
+    assert projects == [('project folder', Path(mount))]
+    wire = io.BytesIO(b'project 0\n.\nproject 1\n.\n!\n')
+    assert dialogs.receive(wire, root, lambda: True, projects) == [Path(mount)]
+    try:
+        dialogs.receive(wire, root, lambda: True, projects)
+    except ValueError:
+        assert wire.read() == b'!\n'
+    else:
+        raise AssertionError('Accepted unknown project')
+
+
 def check_private(root):
     bundle = runpy.run_path(str(ROOT / 'work/tests/background-desktop.py'))['bundle']
     for name, data in json.loads(bundle(b'')).items():
@@ -84,6 +101,10 @@ def check_private(root):
                 'subprocess.Popen', return_value=daemon) as popen:
             with dialogs.input_method(portal) as selected:
                 assert selected == expected
+                if selected == 'fcitx':
+                    check_project_selection(dialogs, root)
+                    if sys.platform == 'linux':
+                        suite['native_dialogs'](root, dialogs)
                 portal.dbus.assert_called_with('GetConnectionUnixProcessID', '(s)', ('org.fcitx.Fcitx5',))
                 assert popen.call_args.args[0] == ['/usr/bin/fcitx5', '--disable=wayland,cloudpinyin,xim']
                 env = popen.call_args.kwargs['env']

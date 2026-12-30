@@ -1,4 +1,5 @@
 """Exercise the real PS5.1 updater and its stdin guest code without WSL or network."""
+import io
 import json
 import os
 from pathlib import Path
@@ -23,9 +24,13 @@ def fake_wsl(args):
         sys.exit(7 if case == 'list-error' else 0)
 
     record('G')
-    assert args[:-2] == ['-d', 'Claude-WSL', '-u', 'root', '--exec', '/usr/bin/python3', '-IB', '-']
-    source = sys.stdin.buffer.read().decode('utf8')
-    assert source.startswith('import ') and '# 输入' in source
+    assert args[:-4] == ['-d', 'Claude-WSL', '-u', 'root', '--exec', '/usr/bin/python3', '-IB', '-c']
+    loader = args[-4]
+    source = sys.stdin.buffer.read()
+    guard = source[:int(args[-3])].decode('utf8')
+    assert guard.startswith('import ') and '# 输入' in guard
+    assert guard == Path('verified-egress.py').read_bytes().decode('utf8')
+    assert b'def verified(' not in source[int(args[-3]):]
     if case == 'timeout':
         time.sleep(30)
     gateway, pin = '192.0.2.1', '203.0.113.1'
@@ -75,11 +80,12 @@ def fake_wsl(args):
         return subprocess.CompletedProcess(cmd, 7 if case == 'proxy' else 0,
                                            stderr=b'302' if case == 'redirect' else b'200')
 
-    sys.argv = ['-', *args[-2:]]
+    sys.argv = ['-c', *args[-3:]]
+    sys.stdin = io.TextIOWrapper(io.BytesIO(source), encoding='utf8')
     with patch.object(Path, 'read_text', lambda p: files[p.as_posix()]), \
             patch.object(subprocess, 'check_output', read), patch.object(subprocess, 'run', transfer):
         namespace = {}
-        exec(source, namespace)
+        exec(loader, namespace)
         valid = namespace['valid_lease']
         assert valid(explicit.replace('timeout 12s', '', 1), gateway)
         assert not valid(lease.replace('timeout 12s', ''), gateway)
@@ -107,7 +113,9 @@ def test(repo, sha, zip_path, installed):
     source = source.replace(r"Join-Path $env:SystemRoot 'System32\wsl.exe'", '$env:FAKE_WSL')
     assert 'wsl.exe' not in source and '$env:FAKE_WSL' in source
     source = source.replace('Arguments = $Arguments', """Arguments = '-B "' + $env:DRIVER + '" fake ' + $Arguments""")
-    source = source.replace('from pathlib import Path', 'from pathlib import Path  # 输入')
+    guard = work / 'verified-egress.py'
+    shared = (root / 'outputs/verified-egress.py').read_text(encoding='utf8')
+    assert 'def verified(' not in source and 'def valid_lease(' not in source
     source = source.replace('function Invoke-UpdateWsl', '''[Console]::InputEncoding = [Text.Encoding]::Unicode
 function Invoke-UpdateWsl''', 1)
     source = source.replace('$stdin = $child', '''if ([Console]::InputEncoding.CodePage -ne 1200) { throw 'encoding' }
@@ -133,6 +141,15 @@ function Invoke-UpdateWsl''', 1)
             assert r.returncode == 1 and '重试' in r.stderr.decode('utf8'), (case, r.stderr)
             assert (Path(installed) / 'panel/server.cjs').read_bytes() == b'old'
 
+    # The updater must not consult -Root, even if it contains a stale helper.
+    decoy = Path(installed) / 'outputs/verified-egress.py'
+    decoy.parent.mkdir(exist_ok=True)
+    decoy.write_text("raise RuntimeError('wrong copy')", encoding='utf8')
+    run('no-helper', '')
+    run('no-helper', '', apply=True)
+    guard.write_bytes(b'')
+    run('empty-helper', '')
+    guard.write_text(shared + '\n# 输入\n', encoding='utf8')
     run('missing', '')
     for case in ('stopped', 'list-error'):
         run(case, 'L')
@@ -145,6 +162,7 @@ function Invoke-UpdateWsl''', 1)
     run('timeout', 'LG')
     script.write_text(source, encoding='utf-8-sig')
     run('ok', 'LGVTV', apply=True)
+    assert decoy.read_text(encoding='utf8') == shared
 
 
 if __name__ == '__main__':
