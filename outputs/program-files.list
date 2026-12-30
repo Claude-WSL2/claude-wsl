@@ -4,6 +4,7 @@ Claude-WSL.cmd
 LICENSE
 modules/forward/linux/claude-port-bridge
 modules/forward/windows/Forward-Port.cjs
+modules/input-method/linux/claude-input-method-settings
 outputs/Assist.ps1
 outputs/bootstrap.json
 outputs/Check-WSLg-Display.ps1
@@ -41,6 +42,7 @@ outputs/Start-WSL-Maintenance.ps1
 outputs/Update-Project.ps1
 outputs/Window.cs
 outputs/Window.ps1
+panel/assets.cjs
 panel/config.cjs
 panel/icons/browser.ico
 panel/icons/code.ico
@@ -52,6 +54,9 @@ panel/index.html
 panel/launch.cjs
 panel/logo.ico
 panel/logo.svg
+panel/moved.css
+panel/moved.html
+panel/moved.js
 panel/server.cjs
 panel/system.cjs
 panel/updates.json
@@ -99,7 +104,6 @@ work/linux/claude-files
 work/linux/claude-files.desktop
 work/linux/claude-firefox.desktop
 work/linux/claude-input-method
-work/linux/claude-input-method-settings
 work/linux/claude-local-desktop.py
 work/linux/claude-local-viewer.desktop
 work/linux/claude-open-file

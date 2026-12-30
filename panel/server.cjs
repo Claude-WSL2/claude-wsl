@@ -7,6 +7,7 @@ const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
 const { guestSources } = require('../work/rebuild/guest/sources.cjs');
 const config = require('./config.cjs');
 const launch = require('./launch.cjs');
+const page = require('./assets.cjs');
 const subscription = require('../runtime/subscription.cjs');
 
 // Windows PowerShell adds the place in the script to an error, which only hides the message.
@@ -603,7 +604,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
           'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
           'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
         });
-        return res.end(fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replaceAll('__NONCE__', nonce));
+        return res.end(page.replaceAll('__NONCE__', nonce));
       }
       if (!req.url.startsWith('/api/')) return send(404, { error: '不存在。' });
       if (!authorized(req)) return send(401, { error: '会话已失效，请重新打开 Claude-WSL。' });
