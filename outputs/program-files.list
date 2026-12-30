@@ -2,6 +2,7 @@
 .gitignore
 Claude-WSL.cmd
 LICENSE
+modules/input-method/linux/claude-input-method-settings
 outputs/Assist.ps1
 outputs/bootstrap.json
 outputs/Check-WSLg-Display.ps1
@@ -97,7 +98,6 @@ work/linux/claude-files
 work/linux/claude-files.desktop
 work/linux/claude-firefox.desktop
 work/linux/claude-input-method
-work/linux/claude-input-method-settings
 work/linux/claude-local-desktop.py
 work/linux/claude-local-viewer.desktop
 work/linux/claude-open-file
