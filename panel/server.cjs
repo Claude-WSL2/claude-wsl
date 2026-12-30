@@ -428,8 +428,11 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       if (url) { try { source.url = subscription.parseLink(url); } catch (e) { throw new config.InputError(e.message); } }
       let found, loaded = { id: saved && subscription.sourceId(saved), version: saved?.file };
       const result = await runJob('读取订阅', async step => {
-        if (!system.hasProxyBinary(root)) await step('下载代理程序', () => system.fetchProxyProgram(root));
-        const content = url ? await step('下载订阅', () => subscription.download(source.url, system.downloadWithSystemProxy))
+        if (!system.hasProxyBinary(root)) {
+          if (url) throw new Error('尚未准备好代理程序，请先在本机导入配置文件或手动填写线路，完成安装并核验固定出口。');
+          await step('下载代理程序', () => system.fetchProxyProgram(root));
+        }
+        const content = url ? await step('下载订阅', () => subscription.download(source.url))
           : file ? subscription.readFile(file) : given ? Buffer.from(given) : fs.readFileSync(path.join(dir, saved.file));
         found = await step('读取节点和策略组', () => subscription.readContent(system.proxyProgram(root), content));
         if (!source) return;
@@ -464,7 +467,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       let found; // The page still lists the old nodes. It needs the new ones even if the start below fails.
       const result = await runJob('更新订阅', async step => {
         const { dir } = config.paths(root);
-        await step('下载并检查节点', async () => { if (!(found = await subscription.refresh(dir, system.proxyProgram(root), system.downloadWithSystemProxy))) throw new Error('这份配置是手动导入的，请重新导入。'); });
+        await step('下载并检查节点', async () => { if (!(found = await subscription.refresh(dir, system.proxyProgram(root)))) throw new Error('这份配置是手动导入的，请重新导入。'); });
         if (await settledDistro() === 'running') await start(step);
       });
       return { ...result, ...found };

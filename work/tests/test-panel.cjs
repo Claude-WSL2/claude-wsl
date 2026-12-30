@@ -313,6 +313,16 @@ test('every window saves the subscription that it shows', { skip: process.platfo
   assert.equal((await save(before.id)).json().ok, true);
 });
 
+test('subscription setup never downloads a missing proxy for a link or logs the token', async t => {
+  let requests = 0;
+  const f = await fixture(t, { hasProxyBinary: () => false, fetchProxyProgram: () => requests++ });
+  const r = await f.request('/api/subscription', { url: 'https://sub.example/private-marker' });
+  assert.equal(r.json().ok, false);
+  assert.match(r.text, /在本机导入/);
+  assert.doesNotMatch(r.text + JSON.stringify(f.jobs), /private-marker/);
+  assert.equal(requests, 0);
+});
+
 test('status trusts the kernel lease and does not boot a stopped distribution', async t => {
   const f = await fixture(t);
   assert.equal((await f.request('/api/status')).json().protected, true);
