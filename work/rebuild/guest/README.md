@@ -4,7 +4,17 @@
 
 ## 来源规则
 
-`files.json` 的 `source` 可以是 `work/linux` 下的裸文件名，也可以是相对仓库根的 `modules/<功能名>/linux/<文件名>`。功能名由小写英文字母和数字组成的非空段以单个连字符连接。文件名只允许英文字母、数字、点、下划线、加号和连字符。每段均禁止末尾点和 Windows 保留设备名。只读取清单指定的普通文件，禁止链接、硬链接、重解析点和大小写冲突。同一来源可以安装到多个目标。当前清单仍全部使用裸文件名。
+`files.json` 的 `source` 只接受以下五种写法。裸文件名从 `work/linux/` 读取，其他写法均相对仓库根目录。
+
+- `<文件名>`
+- `modules/<功能名>/linux/<文件名>`
+- `modules/apps/<功能名>/linux/<文件名>`
+- `modules/access/<功能名>/linux/<文件名>`
+- `shared/<功能名>/linux/<文件名>`
+
+分组仅限 `apps` 和 `access`，不能再嵌套。功能名由小写英文字母和数字组成的非空段以单个连字符连接。文件名只允许英文字母、数字、点、下划线、加号和连字符。每段均禁止末尾点和 Windows 保留设备名。只读取清单指定的普通文件，禁止链接、硬链接、重解析点和大小写冲突。同一来源可以安装到多个目标。不同目录下的同名文件按完整路径区分。当前清单仍全部使用裸文件名。
+
+新增来源时，把对应的仓库相对路径列入 `outputs/program-files.list`。Windows 传输和面板摘要使用同一份来源列表，另含部署脚本、两份清单、`bootstrap.sh` 和 `policy-rc.d`。离线包按 `files.json` 收集 Linux 来源，不递归收录模块说明、测试或相邻文件。
 
 在 Windows 或 Linux 运行 `python -B work/rebuild/guest/deploy.py check-sources`。开发检出可运行 `python -B work/tests/test-guest-sources.py`。共用样本 `work/tests/guest-source-cases.json` 的 `valid` 是 [来源值, 仓库相对路径] 对，`invalid` 是逐个拒绝的来源值，`acceptedTogether` 和 `conflicts` 分别列出可共存和必须拒绝的来源组合。样本只在测试中使用。
 

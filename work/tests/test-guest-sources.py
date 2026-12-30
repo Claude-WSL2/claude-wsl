@@ -22,6 +22,9 @@ import package
 import rebuild
 from guest import deploy
 
+APP = 'modules/apps/demo-2/linux/tool'
+ACCESS = 'modules/access/demo-2/linux/tool'
+SHARED = 'shared/demo-2/linux/tool'
 MODULE = 'modules/demo-2/linux/tool'
 LEGACY = 'work/linux/tool'
 DATA = {LEGACY: b'legacy\r\n', MODULE: b'\xff\x00module\n'}
@@ -91,14 +94,20 @@ class GuestSources(unittest.TestCase):
             dest = build / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(BUILD / name, dest)
-        for name, data in DATA.items():
+        self.data = {**DATA, APP: b'app', ACCESS: b'access', SHARED: b'shared'}
+        for name, data in self.data.items():
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-        (root / MODULE).with_name('unlisted').touch()
+        for name in (MODULE, APP, ACCESS, SHARED):
+            folder = (root / name).parent
+            (folder / 'unlisted').touch()
+            (folder.parent / 'README.md').touch()
+            (folder.parent / 'tests').mkdir()
+            (folder.parent / 'tests/test.py').touch()
         self.rows = [dict(component='core', source=name, path=f'/opt/tool{i}',
                           owner='root', group='root', mode='755')
-                     for i, name in enumerate(['tool', MODULE, MODULE])]
+                     for i, name in enumerate(['tool', MODULE, MODULE, APP, ACCESS, SHARED, SHARED])]
         (root / package.MANIFEST).write_text(json.dumps(self.rows))
         seed = root / 'work/ubuntu-24.04.wsl'
         seed.write_bytes(b'synthetic')
@@ -120,7 +129,7 @@ class GuestSources(unittest.TestCase):
         self.archive = root / 'offline.zip'
 
     def test_same_bytes(self):
-        expected = [DATA[LEGACY], DATA[MODULE], DATA[MODULE]]
+        expected = [self.data[name] for name in (LEGACY, MODULE, MODULE, APP, ACCESS, SHARED, SHARED)]
         self.assertEqual([(r, b) for _, r, b in deploy.source_files(['core'])],
                          list(zip(self.rows, expected)))
         script = self.root / 'work/rebuild/guest/Verify-Live.py'
@@ -142,22 +151,25 @@ class GuestSources(unittest.TestCase):
         def guest(name, cmd, *args, **kwargs):
             if cmd == 'tar':
                 with tarfile.open(fileobj=kwargs['stdin']) as tar:
-                    for arc in DATA:
+                    self.assertCountEqual(tar.getnames(), [*self.data, package.MANIFEST,
+                                          'work/rebuild/guest/deploy.py', 'work/rebuild/guest/components.json'])
+                    for arc in self.data:
                         captured[arc] = tar.extractfile(arc).read()
             elif cmd == 'sha256sum':
-                for arc in DATA:
+                for arc in self.data:
                     line = f'{rebuild.hashfile(self.root / arc)}  {rebuild.STAGE}/{arc}\n'
                     self.assertIn(line.encode(), kwargs['input'])
 
         with patch.object(rebuild, 'guest', guest):
             rebuild.stage_guest('fixture')
             rebuild.verify_guest_sources('fixture')
-        self.assertEqual(captured, DATA)
+        self.assertEqual(captured, self.data)
         package.pack(self.archive)
         dest = self.root / 'unpacked'
         with zipfile.ZipFile(self.archive) as z:
-            self.assertEqual({arc: z.read(arc) for arc in DATA}, DATA)
-            self.assertNotIn('modules/demo-2/linux/unlisted', z.namelist())
+            sources = [n for n in z.namelist() if n.startswith(('work/linux/', 'modules/', 'shared/'))]
+            self.assertCountEqual(sources, self.data)
+            self.assertEqual({arc: z.read(arc) for arc in sources}, self.data)
             z.extractall(dest)
         package.check_dir(dest)
         with patch.object(deploy, 'ROOT', dest):
@@ -176,6 +188,13 @@ class GuestSources(unittest.TestCase):
         with zipfile.ZipFile(self.archive) as z:
             contents = {name: z.read(name) for name in z.namelist()}
         sums = json.loads(contents[package.INDEX])
+        manifest = contents[package.MANIFEST]
+        for source in (APP, ACCESS, SHARED):
+            with self.subTest(missing=source), self.assertRaises(ValueError):
+                package.check_sources(set(sums) - {source}, manifest)
+        for extra in ('shared/demo-2/README.md', 'SHARED/other/linux/tool', 'modules/apps/demo-2/tests/test.py'):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                package.check_sources(set(sums) | {extra}, manifest)
         for name in ('modules/Demo-2/linux/other', MODULE.upper(), 'work/AUX.txt', '../outside',
                      'work/linux', 'windows/other.', 'release-sha256.JSON'):
             with self.subTest(name=name), self.assertRaises(ValueError):
@@ -209,6 +228,16 @@ class GuestSources(unittest.TestCase):
             with self.assertRaises((ValueError, OSError)):
                 check()
         self.assertFalse(self.archive.exists())
+
+    def test_group_links(self):
+        for name in (APP, ACCESS, SHARED):
+            path = self.root / name
+            path.unlink()
+            path.hardlink_to(self.root / 'windows/bundle.json')
+            with self.subTest(source=name):
+                self.rejected()
+            path.unlink()
+            path.write_bytes(self.data[name])
 
     def test_filesystem(self):
         path = self.root / MODULE
