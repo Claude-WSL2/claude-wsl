@@ -5,18 +5,15 @@ LICENSE
 modules/forward/linux/claude-port-bridge
 modules/forward/windows/Forward-Port.cjs
 modules/input-method/linux/claude-input-method-settings
-<<<<<<< HEAD
 modules/launch/linux/wslg-pointer
 modules/launch/panel/launch-button.html
 modules/launch/panel/launch.cjs
 modules/launch/panel/launch.html
 modules/launch/panel/launch.js
 modules/launch/windows/Wslg-Pointer.ps1
-=======
 modules/projects/linux/mounts.py
 modules/projects/windows/Mount-Project.ps1
 modules/projects/windows/ProjectDirectory.cs
->>>>>>> origin/main
 outputs/Assist.ps1
 outputs/bootstrap.json
 outputs/Check-WSLg-Display.ps1
