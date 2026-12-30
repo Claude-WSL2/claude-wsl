@@ -68,6 +68,14 @@ test('subscription links use only the running, verified workspace', async t => {
     await assert.rejects(sub.download(bad, forbidden), /公网 HTTPS/);
   }
   assert.equal(calls, 0);
+  const originalRead = fs.readFileSync;
+  const missing = t.mock.method(fs, 'readFileSync', (file, ...args) => {
+    if (path.basename(file) === 'verified-egress.py') throw new Error('missing helper');
+    return originalRead(file, ...args);
+  });
+  await assert.rejects(sub.download(url, forbidden), /在本机导入/);
+  missing.mock.restore();
+  assert.equal(calls, 0, 'missing helper must stop before WSL discovery');
   const old = Buffer.from('old');
   const file = sub.fileName(old);
   const info = JSON.stringify({ url, file });
@@ -131,7 +139,7 @@ test('Windows panel scenario uses one automatic and one manual file refresh', as
   const system = {
     clashVergeConfig: require('../../panel/system.cjs').clashVergeConfig,
     distro: async () => 'running', closeGate: ok, protect: ok, setEgressIp: ok,
-    hasProxyBinary: () => true, proxyProgram: () => 'synthetic-reader',
+    hasProxyBinary: () => true, checkProxyProgram: ok, proxyProgram: () => 'synthetic-reader',
     guardStatus: async () => ({ code: 0, out: JSON.stringify({
       open: true, monitor_alive: true, kernel_lease: 'elements = { fixture }',
     }) }),
