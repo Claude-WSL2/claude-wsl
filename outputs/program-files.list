@@ -2,6 +2,9 @@
 .gitignore
 Claude-WSL.cmd
 LICENSE
+modules/shortcuts/panel/shortcuts.cjs
+modules/shortcuts/windows/Shortcuts.ps1
+modules/shortcuts/windows/Start-App.ps1
 outputs/Assist.ps1
 outputs/bootstrap.json
 outputs/Check-WSLg-Display.ps1

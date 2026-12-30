@@ -65,43 +65,7 @@ test('launch preferences are local, typed and never expose arbitrary environment
   assert.deepEqual(f.calls, []);
 });
 
-test('shortcut changes are limited to known apps and locations, never arbitrary launch commands', async t => {
-  const writes = [];
-  const f = await fixture(t, {
-    shortcuts: async (_, changes) => {
-      if (changes) writes.push(changes);
-      return { ...ok, out: '{"desktop.code":true,"menu.shell":null}' };
-    },
-  });
-  const request = changes => f.request('/api/shortcuts', { changes });
-  assert.deepEqual((await f.request('/api/shortcuts')).json(), { 'desktop.code': true, 'menu.shell': null });
-  for (const bad of [[], [1], ['add.desktop.code --help'], ['add.desktop.code,add.menu.shell'], ['add.desktop.maintenance'],
-    ['add.desktop.code', 'drop.desktop.code'], ['add.unknown.panel'], ['drop.menu.unknown'], 'add.menu.code']) {
-    assert.equal((await request(bad)).status, 400);
-  }
-  for (const missing of ['desktop', 'browser', 'files', 'trial']) {
-    assert.equal((await request(['add.menu.' + missing])).json().ok, false);
-  }
-  const allowed = ['add.menu.shell', 'add.desktop.code', 'drop.desktop.files'];
-  assert.equal((await request(allowed)).json().ok, true);
-  assert.deepEqual(writes, [allowed]);
-});
-
-test('shortcuts use the saved component list without starting a stopped guest', async t => {
-  const writes = [];
-  const f = await fixture(t, {
-    distro: async () => 'stopped',
-    guestState: async () => { throw new Error('Unexpected guest start'); },
-    shortcuts: async (_, edits) => { writes.push(edits); return ok; },
-  });
-  const save = changes => f.request('/api/shortcuts', { changes });
-  assert.equal((await save(['add.desktop.panel'])).json().ok, true);
-  assert.equal((await save(['add.desktop.code'])).json().ok, false);
-  fs.writeFileSync(path.join(f.dir, '../components.json'), '["core","gui","desktop"]');
-  const edits = ['add.menu.trial', 'add.desktop.desktop', 'add.menu.browser', 'add.menu.files'];
-  assert.equal((await save(edits)).json().ok, true);
-  assert.deepEqual(writes, [['add.desktop.panel'], edits]);
-});
+require('../../modules/shortcuts/tests/panel.cjs');
 
 test('apply closes the gate before changing anything and reopens last', async t => {
   const f = await fixture(t);
@@ -367,28 +331,6 @@ test('Xfce checks live files even after a successful install and never starts a 
   const previous = probes;
   assert.equal((await f.request('/api/xfce')).json().session, 'stopped');
   assert.equal(probes, previous);
-});
-
-test('Claude Desktop starts hidden through the shortcut launcher and reports spawn failures', async t => {
-  const { open } = require('../../panel/system.cjs');
-  const { EventEmitter } = require('node:events');
-  const root = path.resolve('desktop path & test');
-  await open(root, 'desktop', false, null, (file, args, opts) => {
-    assert.equal(path.basename(file), 'powershell.exe');
-    assert.deepEqual(args.slice(-4), ['-File', path.join(root, 'outputs', 'Start-App.ps1'), 'desktop', '-Detach']);
-    assert.equal(opts.windowsHide, true);
-    assert.equal(opts.stdio, 'ignore');
-    assert.equal(opts.shell, undefined);
-    const child = new EventEmitter();
-    process.nextTick(() => child.emit('exit', 0));
-    return child;
-  });
-  const f = await fixture(t, { open: () => open(root, 'desktop', false, null, () => {
-    const child = new EventEmitter();
-    process.nextTick(() => child.emit('error', new Error('ENOENT')));
-    return child;
-  }) });
-  assert.match((await f.request('/api/open', { name: 'desktop' })).json().error, /PowerShell/);
 });
 
 test('Xfce starts without a console while interactive commands keep theirs', () => {
