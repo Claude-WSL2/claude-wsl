@@ -13,7 +13,7 @@ function Check-Media($Expected, [string[]]$Options) {
 }
 try {
     $null = New-Item -ItemType Directory -Path $folder
-    foreach ($name in 'Setup.ps1','Native-Process.ps1') {
+    foreach ($name in 'Setup.ps1','Native-Process.ps1','Disk-Space.ps1') {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot "../../outputs/$name") -Destination $folder
     }
     Set-Content -LiteralPath (Join-Path $folder 'Download.ps1') -Value @'

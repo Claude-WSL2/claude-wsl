@@ -96,7 +96,10 @@ def windows_environment(root, search):
     return {**windows, 'TEMP': str(root), 'TMP': str(root), 'PATH': search}
 
 
-def launch_probe(root, env, timeout=20):
+# On hosted Windows the first PowerShell child can spend over 20 seconds
+# starting before Window.ps1 runs. Bound just that process tree separately
+# from the panel's HTTP and readiness timeouts.
+def launch_probe(root, env, timeout=90):
     system = Path(env['SystemRoot']) / 'System32'
     args = [system / 'cmd.exe', '/d', '/c', 'Claude-WSL.cmd', 'panel']
     # run(timeout=...) kills cmd alone. Its PowerShell child then holds the
