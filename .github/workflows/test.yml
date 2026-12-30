@@ -109,6 +109,9 @@ jobs:
       - uses: actions/checkout@v5
       - name: Released Linux sources and Windows tar stream
         run: python -B work/tests/test-guest-sources.py
+      - name: Old installation cleanup preflight (no uninstall)
+        shell: cmd
+        run: powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File work\tests\Test-RemovalPlan.ps1
       - name: Proxy lifecycle in Windows PowerShell 5.1
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-ProxyRestart.ps1
