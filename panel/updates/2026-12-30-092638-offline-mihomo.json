@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-30",
+  "items": [
+    {
+      "icon": "network",
+      "title": "安装前先检查本机 mihomo",
+      "summary": "读取订阅或安装时，如果代理程序缺失或无法通过版本检查，程序会停下并提示补齐，不再联网下载 mihomo。",
+      "detail": "已有可用版本可以继续使用。请从可信的完整安装包复制 runtime/proxy/mihomo.exe 到当前目录的相同位置，或用 Setup.ps1 的 -ProxyOnly 和 -Mihomo 参数指定可信本机文件。补齐后刷新面板，重试或继续安装。无需更新 Linux 环境。"
+    }
+  ]
+}
