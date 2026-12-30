@@ -3,7 +3,9 @@
 DIRECTORY/reply-HOST overrides the answer of one site. DIRECTORY/delay holds every new
 connection for that many seconds, like a slow chain of proxies.
 """
+import os
 import pathlib
+import select
 import socket
 import ssl
 import sys
@@ -25,9 +27,38 @@ def request(connection):
     return data
 
 
+def tunnel(connection, host):
+    # Only Ubuntu archives, only HTTPS. The guest validates Ubuntu TLS and apt signatures.
+    # The simulated Windows side loses DNS during deployment. Reuse the outer
+    # Docker bridge fixture by numeric address in that namespace.
+    proxy = os.environ['APT_FIXTURE'] if len(sys.argv) == 3 else None
+    if proxy:
+        address, port = proxy.removeprefix('http://').split(':')
+    with socket.create_connection((address, int(port)) if proxy else (host, 443), timeout=15) as upstream:
+        if proxy:
+            upstream.sendall(f'CONNECT {host}:443 HTTP/1.1\r\nHost: {host}\r\n\r\n'.encode())
+            if not request(upstream).startswith(b'HTTP/1.1 200 '):
+                return
+        connection.sendall(b'HTTP/1.1 200 OK\r\n\r\n')
+        while True:
+            ready, _, _ = select.select([connection, upstream], [], [], 30)
+            if not ready:
+                return
+            for src in ready:
+                data = src.recv(65536)
+                if not data:
+                    return
+                (upstream if src is connection else connection).sendall(data)
+
+
 def serve(connection):
     try:
-        host = request(connection).split()[1].decode().rsplit(':', 1)[0]
+        target = request(connection).split()[1].decode()
+        if target in ('archive.ubuntu.com:443', 'security.ubuntu.com:443') and (directory / 'packages').exists():
+            return tunnel(connection, target.split(':')[0])
+        if len(sys.argv) > 3 and target not in ('api.ipify.org:443', 'ipv4.icanhazip.com:443', 'checkip.amazonaws.com:443'):
+            return
+        host = target.rsplit(':', 1)[0]
         connection.sendall(b'HTTP/1.1 200 OK\r\n\r\n')
         if (directory / 'delay').exists():
             time.sleep(float((directory / 'delay').read_text()))
@@ -46,7 +77,8 @@ def serve(connection):
         connection.close()
 
 
-listener = socket.create_server((address, 17897))
+listener = socket.create_server((address, 0 if len(sys.argv) > 3 else 17897))
+(directory / 'port').write_text(str(listener.getsockname()[1]))
 while True:
     client, _ = listener.accept()
     threading.Thread(target=serve, args=(client,), daemon=True).start()

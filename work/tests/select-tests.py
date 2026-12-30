@@ -6,8 +6,18 @@ ALL = ["new", "update", "replace", "components", "maintain", "reinstall", "unins
 NOTE = r"panel/updates/[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}-[a-z0-9]+(?:-[a-z0-9]+)*\.json"
 # Text and the page of the panel, which the linux job covers.
 LIGHT = r"\.md$|LICENSE$|^\.gitignore$|^panel/(index\.html|updates\.json)$|^" + NOTE + r"\Z"
-NETWORK = r"^runtime/|^panel/config\.cjs$|^outputs/(Download|Forward-Port|.*Isolated-SSH)|^work/linux/.*(proxy|network|egress|nft)"
+NETWORK = r"^modules/forward/|^runtime/|^panel/config\.cjs$|^outputs/(Download|Forward-Port|.*Isolated-SSH)|^work/linux/.*(proxy|network|egress|nft)"
 INSTALL = r"^outputs/(Setup|Update-Project|program-files)|^work/rebuild/guest/|^work/linux/(bootstrap|install-|update-)"
+NETWORK += (r"|(?i:^(modules|shared|work/rebuild)/.*"
+            r"(network|proxy|egress|nft|isolated-ssh|forward-port|download|runtime/|panel/config\.cjs))")
+INSTALL += (r"|(?i:^(modules|shared|work/rebuild)/.*(install|setup|bootstrap|deploy|update-project|guest/)"
+            r"|^modules/(update|updater)/|(^|/)(manifests?/|manifest[.-]|program-files[.-]|release-files[.-]"
+            r"|(base-lock|files|components|modules?)\.(json|list|ya?ml|toml)\Z))")
+# Only narrow known moves. Public interfaces and unclassified files keep all callers.
+ANNOUNCEMENTS = r"^modules/announcements/(?:panel/)?(?:announcements|updates|view|unread|sort|receipt)\.(?:cjs|js|css|html)\Z"
+LAUNCH = (r"^modules/launch/((panel/)?launch\.cjs"
+          r"|((windows|outputs)/)?(Launch|Wslg-Pointer|Start-Claude-WSL|Start-WSL-Maintenance)\.ps1"
+          r"|((work/)?linux/)?claude_(trial_)?launch\.py)\Z")
 CORE = r"^\.github/|^work/tests/(select-tests\.py|test-ci\.py|Test-Windows\.ps1|panel-live\.cjs)$"
 GUEST = r"^work/linux/|^work/rebuild/guest/|^work/tests/(guest-e2e\.sh|fake-proxy\.py|vnc-auth\.py|xfce-input\.sh|test-xfce-.*\.py)$"
 RESUME = r"^outputs/Setup\.ps1$|^work/linux/bootstrap\.sh$|^work/rebuild/guest/|^work/tests/(setup-resume\.sh|fake-wsl\.sh|Run-Setup\.ps1)$"
@@ -15,17 +25,28 @@ RESUME = r"^outputs/Setup\.ps1$|^work/linux/bootstrap\.sh$|^work/rebuild/guest/|
 NO_WSL = r"^outputs/(Diagnose|Update-Project|Window)\.(ps1|cs)$|^panel/(webview2/|logo\.)|^work/rebuild/(?!guest/)|^work/tests/(?!Test-Windows\.ps1$|panel-live\.cjs$)"
 
 
+def requires_full(path):
+    if path == "full" or path.startswith("shared/") or any(re.search(p, path) for p in (CORE, INSTALL, NETWORK)):
+        return True
+    if path.startswith("modules/"):
+        return not (re.match(ANNOUNCEMENTS, path) or re.match(LAUNCH, path))
+    return not (path.startswith(("outputs/", "panel/", "work/linux/", "work/rebuild/", "work/tests/"))
+                or path in {"Claude-WSL.cmd", "version.txt"} or ("/" not in path and re.search(LIGHT, path)))
+
+
 def select(files):
-    if not files or "full" in files or any(re.search(pattern, f) for f in files for pattern in (CORE, INSTALL, NETWORK)):
+    if not files or any(map(requires_full, files)):
         return {"guest": True, "resume": True, "windows": True, "wsl": ALL}
     heavy = [f for f in files if not re.search(LIGHT, f)]
     match = lambda pattern: any(re.search(pattern, f) for f in heavy)
     cases = ["new"] if any(not re.search(NO_WSL, f) for f in heavy) else []
-    if match(r"^outputs/Start-Claude-WSL\.ps1$"):
+    # Launch preferences cross the panel, Windows entry points and Linux guest.
+    launch = match(LAUNCH)
+    if launch or match(r"^outputs/Start-Claude-WSL\.ps1$"):
         cases.append("uninstall")
-    if match(r"^outputs/Start-WSL-Maintenance\.ps1$"):
+    if launch or match(r"^outputs/Start-WSL-Maintenance\.ps1$"):
         cases.append("maintain")
-    return {"guest": match(GUEST), "resume": match(RESUME), "windows": bool(heavy), "wsl": cases}
+    return {"guest": launch or match(GUEST), "resume": launch or match(RESUME), "windows": bool(heavy), "wsl": cases}
 
 
 # Narrower than LIGHT: only the announcement can be a new regular file.
@@ -42,6 +63,12 @@ def changes(git, diff):
     if parts.pop() or len(parts) % 2:
         raise ValueError("Invalid git diff")
     paths = parts[1::2]
+    # --no-renames reports both sides as D + A. Never narrow type changes or special files.
+    regular = r"100(644|755)"
+    hashes = r"[0-9a-f]+ [0-9a-f]+"
+    modes = rf":(000000 {regular} {hashes} A|{regular} 000000 {hashes} D|{regular} {regular} {hashes} M)"
+    if any(not re.fullmatch(modes, header) for header in parts[::2]):
+        return paths + ["full"], False
     simple = all(
         (name in QUICK and header.startswith(":100644 100644 ") and header.endswith(" M")) or
         (re.fullmatch(NOTE, name) and header.startswith(":000000 100644 ") and header.endswith(" A"))
@@ -127,7 +154,7 @@ def plan(event, git, entries=queue_entries):
     files, quick = changes(git, base + "..." + head)
     tests = select(files)
     risk = "low"
-    if any(f.startswith("panel/") for f in files):
+    if any(f.startswith("panel/") or re.match(ANNOUNCEMENTS, f) for f in files):
         risk = "panel"
     elif tests["windows"]:
         risk = "windows"

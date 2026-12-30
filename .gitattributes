@@ -11,3 +11,23 @@ version.txt export-subst
 /.github export-ignore
 /AGENTS.md export-ignore
 /FEATURES.md export-ignore
+# Only module-root guides and test directories are development files.
+/modules/*/README.md export-ignore
+/modules/*/tests export-ignore
+/modules/*/tests/** export-ignore
+# apps and access group modules; "tests" can itself be a module name.
+/modules/apps/README.md !export-ignore
+/modules/access/README.md !export-ignore
+/modules/apps/tests !export-ignore
+/modules/apps/tests/** !export-ignore
+/modules/access/tests !export-ignore
+/modules/access/tests/** !export-ignore
+/modules/apps/*/README.md export-ignore
+/modules/apps/*/tests export-ignore
+/modules/apps/*/tests/** export-ignore
+/modules/access/*/README.md export-ignore
+/modules/access/*/tests export-ignore
+/modules/access/*/tests/** export-ignore
+/shared/*/README.md export-ignore
+/shared/*/tests export-ignore
+/shared/*/tests/** export-ignore

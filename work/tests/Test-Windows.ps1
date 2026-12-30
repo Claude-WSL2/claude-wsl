@@ -21,6 +21,11 @@ $powershell = (Get-Process -Id $PID).Path
 $functions = $Case -in 'new', 'update', 'replace'
 $scratch = Join-Path ([IO.Path]::GetTempPath()) 'claude-wsl-test'
 $null = New-Item -ItemType Directory -Force -Path $scratch
+if ($Case -eq 'new') {
+    # Stage the digest-checked CI asset before the panel reads its first subscription.
+    & $powershell -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $root 'outputs/Setup.ps1') -ProxyOnly -Mihomo $Mihomo
+    if ($LASTEXITCODE -ne 0) { throw 'Could not stage local mihomo.' }
+}
 function Step($Name) { Write-Host "`n== $Name" }
 function Invoke-Script($Script, [string[]]$Arguments) {
     & $powershell -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $root "outputs/$Script") @Arguments
@@ -33,10 +38,15 @@ function Invoke-Launcher($Mode, [string[]]$Command) {
     if ($LASTEXITCODE -ne 0 -and $Command -notcontains '--offline') { throw "$Mode failed with $LASTEXITCODE" }
 }
 function Copy-TestRelease($Destination) {
-    $null = New-Item -ItemType Directory -Path (Join-Path $Destination 'runtime'), (Join-Path $Destination 'work')
-    foreach ($item in 'outputs', 'panel', 'work/linux', 'work/rebuild', 'Claude-WSL.cmd') {
-        Copy-Item -LiteralPath (Join-Path $root $item) -Destination (Join-Path $Destination $item) -Recurse
-    }
+    # Use the same tracked files as an upgrade. Never copy local proxy state
+    # or hard-code directories that can change as features move.
+    $archive = Join-Path $scratch ([Guid]::NewGuid().ToString('N') + '.zip')
+    try {
+        git -C $root archive --format=zip -o $archive HEAD
+        if ($LASTEXITCODE) { throw 'Cannot build test release' }
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::ExtractToDirectory($archive, $Destination)
+    } finally { [IO.File]::Delete($archive) }
 }
 
 function Test-OtherDistribution {
@@ -48,17 +58,40 @@ function Confirm-That($Condition, $Text) {
     Write-Host "ok   $Text"
 }
 
-$public = (Invoke-RestMethod -UseBasicParsing 'https://api.ipify.org').Trim()
+# Discover this disposable runner's pin through the same authenticated exit
+# used by panel-live. The cached WSL image may come from another runner.
+function Get-TestExit([switch]$Guest) {
+    $address = $null
+    foreach ($probe in 'https://api.ipify.org', 'https://ipv4.icanhazip.com') {
+        $options = @('-q', '--silent', '--fail', '--proto', '=https', '--max-time', '8',
+            '--noproxy', 'localhost', '--write-out', '\n%{http_code}')
+        if ($Guest) {
+            $lines = @(& wsl.exe -d Claude-WSL -u root --exec /usr/bin/curl @options --proxy $legacyProxy $probe)
+        } else {
+            $lines = @(& curl.exe @options --proxy "socks5h://tester:test-password@${local}:11080" $probe)
+        }
+        if ($LASTEXITCODE -ne 0 -or $lines.Count -lt 2 -or $lines[-1] -ne '200') { throw 'Test exit probe failed.' }
+        $value = ($lines[0..($lines.Count - 2)] -join ' ').Trim()
+        $ip = $null
+        if (![Net.IPAddress]::TryParse($value, [ref]$ip) -or $ip.AddressFamily -ne 'InterNetwork' -or
+            $ip.ToString() -ne $value -or ($address -and $value -ne $address)) { throw 'Test exit probes disagree.' }
+        $address = $value
+    }
+    $address
+}
 $route = Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' | Sort-Object RouteMetric | Select-Object -First 1
 $local = (Get-NetIPAddress -AddressFamily IPv4 -InterfaceIndex $route.InterfaceIndex | Select-Object -First 1).IPAddress
 Write-Host "PowerShell $($PSVersionTable.PSVersion)"
 
 if ($Case -eq 'new') {
-    Step 'first start without Node.js'
-    & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'outputs/Assist.ps1') node
-    Confirm-That ((& (Join-Path $root 'runtime/node/node.exe') --version) -like 'v22.*') 'a private Node.js is ready'
+    Step 'offline startup and missing media'
+    & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-Bootstrap.ps1')
+    Confirm-That ($LASTEXITCODE -eq 0) 'local bootstrap checks passed'
+    & python.exe -B (Join-Path $PSScriptRoot 'test-bootstrap.py') --runner
+    Confirm-That ($LASTEXITCODE -eq 0) 'private Node 22 starts the local panel'
 }
 
+function Invoke-TestSetup {
 Step 'check'
 Invoke-Script 'Setup.ps1' @('-CheckOnly')
 if ($Case -in 'update', 'replace') {
@@ -72,10 +105,22 @@ if ($Case -in 'update', 'replace') {
         $OldSource = (Resolve-Path -LiteralPath $OldSource).ProviderPath
         & wsl.exe --import Claude-WSL $distribution $Image --version 2
         [IO.File]::WriteAllText((Join-Path $OldSource 'ip.txt'), $public)
+        # The first release accepts a positional HTTP proxy. Limit the temporary
+        # firewall exception to this guest and verify both sides of the install.
+        $legacyProxy = "http://tester:test-password@${local}:11080"
+        $routes = & wsl.exe -d Claude-WSL -u root --exec ip -j route get $local | ConvertFrom-Json
+        if ($LASTEXITCODE -ne 0 -or !$routes.prefsrc) { throw 'Cannot identify the old guest.' }
+        $rule = New-NetFirewallRule -DisplayName 'Old WSL test exit' -Program $exitExe -Direction Inbound -Action Allow -Protocol TCP -LocalAddress $local -LocalPort 11080 -RemoteAddress $routes.prefsrc
         Push-Location $OldSource
-        & wsl.exe -d Claude-WSL -u root --exec /bin/bash work/linux/bootstrap.sh ip.txt
-        if ($LASTEXITCODE -ne 0) { throw 'The old version could not be installed.' }
-        Pop-Location
+        try {
+            if ((Get-TestExit -Guest) -ne $public) { throw 'Old guest exit mismatch.' }
+            & wsl.exe -d Claude-WSL -u root --exec /usr/bin/env -u no_proxy -u NO_PROXY /bin/bash work/linux/bootstrap.sh ip.txt $legacyProxy
+            if ($LASTEXITCODE -ne 0) { throw 'The old version could not be installed.' }
+            if ((Get-TestExit -Guest) -ne $public) { throw 'Old guest exit changed.' }
+        } finally {
+            $rule | Remove-NetFirewallRule
+            Pop-Location
+        }
         & wsl.exe --terminate Claude-WSL
         if ($OldImage) {
             # It never changes, so later runs start from here.
@@ -87,10 +132,9 @@ if ($Case -in 'update', 'replace') {
     & wsl.exe -d Claude-WSL -u claude --exec /usr/bin/cp /etc/hostname /home/claude/projects/keep.txt
     if ($Case -eq 'replace') {
         Step 'replace the old version'
-        Invoke-Script 'Setup.ps1' @('-Reinstall', '-Yes', '-Components', 'core', '-Image', $Image, '-Mihomo', $Mihomo)
+        Invoke-Script 'Setup.ps1' @('-Reinstall', '-Yes', '-Components', 'core', '-ExpectedIp', $public, '-Image', $Image, '-Mihomo', $Mihomo)
     } else {
         Step 'update the old version'
-        # The new case downloads mihomo itself. GitHub limits how often a shared address may ask.
         Invoke-Script 'Setup.ps1' @('-Yes', '-Mihomo', $Mihomo)
     }
     & wsl.exe -d Claude-WSL -u claude --exec /usr/bin/test -s /home/claude/projects/keep.txt
@@ -114,6 +158,7 @@ if ($Case -in 'update', 'replace') {
     }
     & wsl.exe --terminate Claude-WSL
 }
+}
 
 Step 'local exit'
 $exitExe = Join-Path $scratch 'exit-proxy.exe'
@@ -126,14 +171,22 @@ function Start-TestProxy($Name, $Settings) {
     [IO.File]::WriteAllText($file, (($Settings + @{'allow-lan'=$true; mode='direct'; ipv6=$false}) | ConvertTo-Json -Depth 5))
     Start-Process -FilePath $exitExe -ArgumentList @('-d', ('"' + $folder + '"'), '-f', ('"' + $file + '"')) -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $scratch "$Name.log")
 }
-$exit = Start-TestProxy 'exit' @{'socks-port'=11080; 'bind-address'=$local; authentication=@('tester:test-password')}
+$exit = Start-TestProxy 'exit' @{'mixed-port'=11080; 'bind-address'=$local; authentication=@('tester:test-password')}
 $node = Start-TestProxy 'node' @{listeners=@(@{name='node'; type='shadowsocks'; port=19001; listen=$local; cipher='aes-128-gcm'; password='node-password'})}
 try {
     Start-Sleep -Seconds 4
     Confirm-That (!$exit.HasExited -and !$node.HasExited) 'the local node and exit run'
 
+    $public = Get-TestExit
+    if ($Case -in 'replace', 'components', 'maintain', 'reinstall', 'uninstall') {
+        # CLI paths install before panel-live applies its settings.
+        & node.exe (Join-Path $PSScriptRoot 'panel-live.cjs') $local $public 'stage'
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot stage the local exit.' }
+    }
+
+    Invoke-TestSetup
     Step 'apply the configuration through the panel'
-    # A new installation also goes through the panel, which downloads Ubuntu and mihomo.
+    # A new installation also goes through the panel, with local mihomo.
     $mode = if ($Case -eq 'new') { 'install' } elseif ($Case -eq 'resume') { 'resume' } elseif (!$functions) { 'connect' }
     & node.exe (Join-Path $PSScriptRoot 'panel-live.cjs') $local $public $mode
     if ($LASTEXITCODE -ne 0) { throw 'Panel test failed.' }
@@ -270,7 +323,6 @@ try {
         Invoke-Launcher 'Init'
         $copy = Join-Path $scratch 'new folder'
         Copy-TestRelease $copy
-        foreach ($item in 'prepare-proxy.cjs', 'subscription.cjs', 'clash-groups.cjs', 'vendor') { Copy-Item -LiteralPath (Join-Path $root "runtime/$item") -Destination (Join-Path $copy 'runtime') -Recurse }
         $newProxy = Join-Path $copy 'runtime\proxy\mihomo.exe'
         & (Join-Path $copy 'outputs/Setup.ps1') -Adopt
         Confirm-That ($LASTEXITCODE -eq 0 -and (Get-NetFirewallRule -Name Claude-WSL-Proxy | Get-NetFirewallApplicationFilter).Program -eq $newProxy) 'settings and firewall rule moved'

@@ -1,8 +1,8 @@
 @echo off
 setlocal EnableExtensions
 chcp 65001 >nul
-rem A private Node.js downloaded on first use.
-set "PATH=%PATH%;%~dp0runtime\node"
+rem Prefer the bundled Node.js, keeping PATH support for existing installations.
+set "PATH=%~dp0runtime\node;%PATH%"
 set "command=%~1"
 if not defined command set "command=panel"
 
@@ -17,6 +17,8 @@ if /I "%command%"=="files" goto files
 if /I "%command%"=="import-files" goto import_files
 if /I "%command%"=="import-folder" goto import_folder
 if /I "%command%"=="import-project" goto import_project
+if /I "%command%"=="mount-project" goto mount_project
+if /I "%command%"=="unmount-project" goto unmount_project
 if /I "%command%"=="paste" goto paste
 if /I "%command%"=="export" goto export
 if /I "%command%"=="clean-imports" goto clean_imports
@@ -107,6 +109,12 @@ goto finish
 :import_project
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -ExecutionPolicy Bypass -File "%~dp0outputs\Import-to-WSL.ps1" -Project
 goto finish
+:mount_project
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -ExecutionPolicy Bypass -File "%~dp0modules\projects\windows\Mount-Project.ps1" -Action Mount
+goto finish
+:unmount_project
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%~dp0modules\projects\windows\Mount-Project.ps1" -Action Unmount
+goto finish
 :paste
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -ExecutionPolicy Bypass -File "%~dp0outputs\Import-to-WSL.ps1" -Clipboard
 goto finish
@@ -117,7 +125,7 @@ goto finish
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%~dp0outputs\Manage-Projects.ps1" -Action Clean
 goto finish
 :forward
-node.exe "%~dp0outputs\Forward-Port.cjs" %2
+node.exe "%~dp0outputs\Forward-Port.cjs" %2 %3
 goto finish
 :code
 rem Unquoted on purpose, so that quotes inside the arguments keep their meaning.
@@ -151,6 +159,8 @@ echo   files           Open the file manager
 echo   trial           Open the Xfce desktop
 echo   import-files    Copy files into the workspace
 echo   import-folder   Copy a folder into the workspace
+echo   mount-project   Share a Windows project live (read-only by default)
+echo   unmount-project List and revoke project shares
 echo   import-project  Copy a project folder into projects, without node_modules
 echo   paste           Copy the image or files on the clipboard into the workspace
 echo   export [NAME]   Save a project as a ZIP file in the Windows downloads folder

@@ -1,4 +1,4 @@
-"""Exercise the Windows host stage only, with synthetic external media."""
+"""Exercise the offline host stage and its consumers, with synthetic external media."""
 import hashlib
 import json
 from pathlib import Path
@@ -37,6 +37,36 @@ listen(server, 0).then(async () => {
 }).finally(() => server.close());
 """
 
+# Load the packaged trust implementation, but never read a real owner or
+# execute the packaged launcher. Pin against the independent source tree.
+REMOTE = r"""
+$ErrorActionPreference = 'Stop'
+# Python may have inherited PowerShell 7's module search path.
+$env:PSModulePath = Join-Path $PSHOME 'Modules'
+$env:ProgramData = (Get-Location).Path
+. .\programdata\ClaudeWslRemote\Common.ps1
+$source = (Resolve-Path -LiteralPath '..\source').Path
+$workspace = (Resolve-Path -LiteralPath '.\workspace').Path
+$pins = @(Get-RemotePins $source)
+foreach ($pin in $pins) {
+    $pin.Path = Join-Path $workspace $pin.Path.Substring($source.Length + 1)
+}
+$owner = [pscustomobject]@{ Workspace = $workspace; PinnedFiles = $pins }
+Assert-RemoteBinding $owner $workspace
+if ($pins.Count -ne 10) { throw 'Incomplete staged remote dependencies' }
+foreach ($file in 'Launch.ps1','verified-egress.py','receive-subscription.py','read-subscription.py') {
+    $target = Join-Path $workspace "outputs\$file"
+    $original = [IO.File]::ReadAllBytes($target)
+    try {
+        [IO.File]::AppendAllText($target, '# changed after verification')
+        try { Assert-RemoteBinding $owner $workspace; throw "Accepted changed $file" }
+        catch { if ($_.Exception.Message -notlike "Pinned dependency changed:*$file") { throw } }
+    } finally { [IO.File]::WriteAllBytes($target, $original) }
+    Assert-RemoteBinding $owner $workspace
+}
+Write-Output ("Verified {0} staged remote dependencies and rejected modified launcher and subscription helpers." -f $pins.Count)
+"""
+
 
 def exercise(tmp):
     src = tmp / 'source'
@@ -58,13 +88,32 @@ def exercise(tmp):
         spec['external-sha256'][name] = hashlib.sha256(media.read_bytes()).hexdigest()
     release.write_text(json.dumps(spec))
     program = src / 'outputs/program-files.list'
-    future = src / 'modules/example/launch.cjs'
-    future.parent.mkdir(parents=True)
-    future.write_text('// fixture')
-    original = program.read_text().rstrip() + '\nmodules/example/launch.cjs\n'
+    roots = ('modules/example', 'modules/apps/example', 'modules/access/example', 'shared/example')
+    runtime = [f'{root}/{name}' for root in roots for name in
+               ('launch.cjs', 'LICENSE', 'tests.ps1', 'src/README.md', 'src/tests/run.py')]
+    runtime.extend(['modules/apps/tests/run.cjs', 'modules/access/tests/LICENSE'])
+    development = [f'{root}/{name}' for root in roots for name in ('README.md', 'tests/unit/run.py')]
+    future = src / 'shared/example/launch.cjs'
+    for name in runtime + development:
+        target = src / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text('// fixture')
+    # Exercise Git's archive traversal, including parent directory exclusions.
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=src)
+
+    git('init', '-q')
+    git('add', '-f', '.gitattributes', *runtime, *development)
+    tree = git('write-tree').decode().strip()
+    archive = tmp / 'modules.zip'
+    git('archive', '--format=zip', '--prefix=project/', '-o', archive, tree)
+    with zipfile.ZipFile(archive) as z:
+        assert {n for n in z.namelist() if not n.endswith('/')} == {
+            'project/' + name for name in ['.gitattributes', *runtime]}
+    original = program.read_text().rstrip() + '\n' + '\n'.join(runtime) + '\n'
     program.write_text(original)
     for name in ['runtime/proxy/config.yaml', 'outputs/local.ps1', 'panel/updates/private.json',
-                 'panel/updates/2026-12-29-250000-invalid.json', 'work/tests/dev.py']:
+                 'panel/updates/2026-12-29-250000-invalid.json', 'work/tests/dev.py', 'shared/example/local.cjs']:
         (src / name).parent.mkdir(parents=True, exist_ok=True)
         (src / name).write_text('excluded')
 
@@ -83,7 +132,7 @@ def exercise(tmp):
     stage(verify=True)
     workspace = dest / 'workspace'
     expected = {p for p in original.splitlines() if p.startswith(
-        ('outputs/', 'panel/', 'runtime/', 'work/linux/', 'work/rebuild/guest/', 'modules/'))}
+        ('outputs/', 'panel/', 'runtime/', 'work/linux/', 'work/rebuild/guest/', 'modules/', 'shared/'))}
     expected.update(['Claude-WSL.cmd', 'LICENSE', 'version.txt'])
     expected.update(spec['external-sha256'])
     expected.update(p for p in tracked if p.startswith('panel/updates/'))
@@ -93,6 +142,9 @@ def exercise(tmp):
 
     # Exercise the real ZIP writer and readback with an empty synthetic base.
     if sys.platform == 'win32':
+        subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+                        '-Command', REMOTE], cwd=dest, check=True)
+        stage(verify=True)
         base = src / 'work/rebuild/base'
         (base / 'media').mkdir()
         (base / 'media/tools.tar.gz').write_bytes(b'tools')
@@ -109,7 +161,12 @@ def exercise(tmp):
         with zipfile.ZipFile(archive) as z:
             assert {n[8:] for n in z.namelist() if n.startswith('windows/')} == files
 
-    for bad, reason in [('outputs/../LICENSE', 'Invalid release path'),
+    for bad in [*development, 'shared/loose.cjs']:
+        program.write_text(original + bad + '\n')
+        stage(error='Unexpected program path')
+    for bad, reason in [('shared/example/../LICENSE', 'Invalid release path'),
+                        ('shared/example/LAUNCH.cjs', 'Duplicate program path'),
+                        ('outputs/../LICENSE', 'Invalid release path'),
                         ('outputs/CON.txt', 'Invalid release path'),
                         ('OUTPUTS/Launch.ps1', 'Duplicate program path'),
                         ('runtime/proxy/config.yaml', 'Unexpected program path'),

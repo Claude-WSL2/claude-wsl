@@ -12,28 +12,155 @@ if ($PSVersionTable.PSEdition -eq 'Desktop') {
 if (!$Root) { $Root = Split-Path -Parent $PSScriptRoot }
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
-[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-$headers = @{'User-Agent'='claude-wsl-setup'}
+
+# Bound both discovery and transfer. Drain both pipes while the process runs.
+function Invoke-UpdateWsl([string]$Arguments, [IO.Stream]$Sink, [int]$Seconds, [string[]]$Source) {
+    $child = New-Object Diagnostics.Process
+    $child.StartInfo.FileName = $wsl
+    $child.StartInfo.Arguments = $Arguments
+    $child.StartInfo.UseShellExecute = $false
+    $child.StartInfo.EnvironmentVariables['WSL_UTF8'] = '1'
+    $child.StartInfo.CreateNoWindow = $true
+    $child.StartInfo.RedirectStandardInput = $true
+    $child.StartInfo.RedirectStandardOutput = $true
+    $child.StartInfo.RedirectStandardError = $true
+    try {
+        # As in Native-Process.ps1, prevent .NET Framework from writing a
+        # console preamble before we can access StandardInput.BaseStream.
+        $previous = [Console]::InputEncoding
+        try {
+            [Console]::InputEncoding = New-Object Text.UTF8Encoding($false)
+            $null = $child.Start()
+        } finally { [Console]::InputEncoding = $previous }
+        $null = $child.StandardError.ReadToEndAsync()
+        $copy = $child.StandardOutput.BaseStream.CopyToAsync($Sink)
+        # PowerShell 5.1 can inherit an OEM code page or a UTF-16 console.
+        $stdin = $child.StandardInput.BaseStream
+        foreach ($part in $Source) {
+            $bytes = [Text.Encoding]::UTF8.GetBytes($part)
+            if (!$stdin.WriteAsync($bytes, 0, $bytes.Length).Wait(3000)) { throw $retry }
+        }
+        $stdin.Close()
+        if (!$child.WaitForExit($Seconds * 1000) -or $child.ExitCode -ne 0 -or !$copy.Wait(2000)) { throw $retry }
+    } catch {
+        try { if (!$child.HasExited) { $child.Kill(); $null = $child.WaitForExit(1000) } } catch {}
+        throw $retry
+    } finally { $child.Dispose() }
+}
+
+function Receive-UpdateFile([string]$Url, [string]$Destination, [int]$Seconds) {
+    $wsl = Join-Path $env:SystemRoot 'System32\wsl.exe'
+    $retry = '请启动 Claude-WSL，确认固定 IP 验证通过后重试。'
+    # Use the installed helper next to this script, never the archive or -Root.
+    try {
+        $guard = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'verified-egress.py'), [Text.UTF8Encoding]::new($false, $true))
+        if ([string]::IsNullOrWhiteSpace($guard)) { throw $retry }
+    } catch { throw '缺少或无法读取 verified-egress.py，请恢复完整程序后重试。' }
+    $length = [Text.Encoding]::UTF8.GetByteCount($guard)
+    # Listing running distributions does not boot a stopped guest.
+    if (!(Test-Path -LiteralPath $wsl)) { throw $retry }
+    $names = New-Object IO.MemoryStream
+    try {
+        Invoke-UpdateWsl '--list --running --quiet' $names 5
+        $running = [Text.Encoding]::UTF8.GetString($names.ToArray()).Replace([string][char]0, '')
+        if ($running -csplit '\r?\n' -cnotcontains 'Claude-WSL') { throw $retry }
+    } finally { $names.Dispose() }
+
+    # One guest process for both checks and the transfer. Never initialize a
+    # workspace, renew the lease, or consult Windows proxy settings here.
+    $guest = @'
+before = verified()
+result = subprocess.run([
+    '/usr/sbin/ip', 'netns', 'exec', 'claude-work', '/usr/sbin/runuser', '-u', 'claude', '--',
+    '/usr/bin/env', '-i', '/usr/bin/curl', '-q', '--fail', '--silent', '--proto', '=https',
+    '--proxy', 'http://127.0.0.1:3128', '--noproxy', '', '--max-time', sys.argv[2],
+    '--user-agent', 'claude-wsl-setup', '--write-out', '%{stderr}%{http_code}', '--url', sys.argv[1]],
+    stderr=subprocess.PIPE, timeout=int(sys.argv[2]) + 2)
+# curl --fail accepts redirects. Never follow one or consume its response.
+if verified() != before or result.returncode or result.stderr != b'200':
+    raise SystemExit(1)
+'@
+
+    # Keep ZIP bytes out of PowerShell's text pipeline. Only consume the
+    # temporary file after the guest confirms the second guard check.
+    $file = [IO.File]::Create($Destination)
+    try {
+        # Separate UTF-8 frames. Only local source is executable, never URL data.
+        $loader = 'import sys; exec(sys.stdin.buffer.read(int(sys.argv.pop(1)))); exec(sys.stdin.buffer.read())'
+        Invoke-UpdateWsl "-d Claude-WSL -u root --exec /usr/bin/python3 -IB -c `"$loader`" $length $Url $Seconds" $file ($Seconds + 15) @($guard, $guest)
+    } finally { $file.Dispose() }
+}
 $work = $null
 try {
+    if ($Repository -cnotmatch '\A[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+\z') { throw '仓库名称不正确。' }
+    $work = Join-Path ([IO.Path]::GetTempPath()) ('claude-wsl-update-' + [Guid]::NewGuid().ToString('N'))
+    $null = New-Item -ItemType Directory -Path $work
     if ($Action -eq 'Check') {
-        $commit = Invoke-RestMethod -UseBasicParsing -TimeoutSec 20 -Headers $headers -Uri "https://api.github.com/repos/$Repository/commits/main"
+        $info = Join-Path $work 'commit.json'
+        Receive-UpdateFile "https://api.github.com/repos/$Repository/commits/main" $info 20
+        $commit = [IO.File]::ReadAllText($info) | ConvertFrom-Json
+        if ($commit.sha -cnotmatch '\A[0-9a-f]{40}\z') { throw '无法识别 GitHub 版本。' }
         # Windows PowerShell keeps the text, newer versions return a date.
         Write-Output ($commit.sha + ' ' + ([DateTime]$commit.commit.committer.date).ToUniversalTime().ToString('yyyy-MM-dd'))
         exit 0
     }
-    if ($Sha -cnotmatch '^[0-9a-f]{40}$') { throw '版本号不正确。' }
+    if ($Sha -cnotmatch '\A[0-9a-f]{40}\z') { throw '版本号不正确。' }
     if (Test-Path -LiteralPath (Join-Path $Root '.git')) { throw '这份程序是用 Git 克隆的，请运行 git pull 更新。' }
-    $work = Join-Path ([IO.Path]::GetTempPath()) ('claude-wsl-update-' + [Guid]::NewGuid().ToString('N'))
-    $null = New-Item -ItemType Directory -Path $work
     $archive = Join-Path $work 'new.zip'
-    try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 300 -Headers $headers -Uri "https://codeload.github.com/$Repository/zip/$Sha" -OutFile $archive }
+    try { Receive-UpdateFile "https://codeload.github.com/$Repository/zip/$Sha" $archive 300 }
     catch { throw "下载新版失败，程序没有改动：$($_.Exception.Message)" }
-    Expand-Archive -LiteralPath $archive -DestinationPath (Join-Path $work 'new')
-    $source = (Get-ChildItem -LiteralPath (Join-Path $work 'new') -Directory | Select-Object -First 1).FullName
+    # Inspect ZIP metadata before extraction. Windows PowerShell 5.1 can also
+    # produce ZIP names with backslashes. Never pass raw names to the filesystem.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $source = Join-Path $work 'new'
+    $files = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $paths = @{}
+    $explicit = @{}
+    $zip = [IO.Compression.ZipFile]::OpenRead($archive)
+    try {
+        $prefix = $null
+        foreach ($entry in $zip.Entries) {
+            $path = $entry.FullName.Replace('\','/')
+            $directory = $path.EndsWith('/')
+            $mode = ($entry.ExternalAttributes -shr 16) -band 0xf000
+            # Unix type (if supplied), DOS volume/device/reparse and directory bits.
+            if (($entry.ExternalAttributes -band 0x448) -or
+                ($directory -and ($entry.Length -or $mode -notin 0,0x4000)) -or
+                (!$directory -and (($entry.ExternalAttributes -band 16) -or $mode -notin 0,0x8000))) {
+                throw "更新包包含链接或异常条目：$path"
+            }
+            if ($directory) { $path = $path.Substring(0, $path.Length - 1) }
+            $parts = $path.Split('/')
+            if (!$prefix) { $prefix = $parts[0] }
+            if ($parts[0] -cne $prefix -or (!$directory -and $parts.Length -lt 2) -or $explicit.ContainsKey($path)) {
+                throw "更新包根目录或重复路径异常：$path"
+            }
+            $explicit[$path] = $true
+            $key = ''
+            foreach ($part in $parts) {
+                if ($part -cnotmatch '\A[A-Za-z0-9_.+-]+\z' -or $part.EndsWith('.') -or
+                    $part -match '^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)') {
+                    throw "更新包路径不安全：$path"
+                }
+                $key += $part
+                $kind = if ($directory -or $key -cne $path) { "$key/" } else { $key }
+                if ($paths.ContainsKey($key) -and $paths[$key] -cne $kind) { throw "更新包路径冲突：$path" }
+                $paths[$key] = $kind
+                $key += '/'
+            }
+            if ($directory) { continue }
+            $name = $path.Substring($prefix.Length + 1)
+            [void]$files.Add($name)
+            $dest = Join-Path $source $name
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $dest)
+            if ([IO.FileInfo]::new($dest).Length -ne $entry.Length) { throw "更新包文件不完整：$name" }
+        }
+    } finally { $zip.Dispose() }
     # Everything is complete before the first file is replaced.
-    foreach ($name in 'Claude-WSL.cmd', 'panel/server.cjs', 'outputs/Setup.ps1') {
-        if (!(Test-Path -LiteralPath (Join-Path $source $name) -PathType Leaf)) { throw '下载的新版不完整，程序没有改动。' }
+    $required = 'Claude-WSL.cmd','panel/server.cjs','outputs/Setup.ps1','version.txt'
+    foreach ($name in $required) {
+        if (!(Test-Path -LiteralPath (Join-Path $source $name) -PathType Leaf)) { throw "下载的新版不完整，程序没有改动。缺少 $name" }
     }
     if (!([IO.File]::ReadAllText((Join-Path $source 'version.txt'))).StartsWith($Sha)) { throw '下载的版本与预期不符，程序没有改动。' }
     # Check the archive itself, never leftover files in the destination.
@@ -88,8 +215,46 @@ try {
         $manifest = [IO.File]::ReadAllText((Join-Path $source 'work/rebuild/guest/files.json')) | ConvertFrom-Json
     } catch { throw "${cancel}无法解析安装清单 work/rebuild/guest/files.json。" }
     $program = [IO.File]::ReadAllLines((Join-Path $source 'outputs/program-files.list'))
-    foreach ($name in 'outputs/Launch.ps1','panel/launch.cjs','outputs/Clipboard-Files.cs','outputs/Clipboard-Files.ps1','outputs/Desktop-Drop.cs','outputs/Native-Dialogs.cs') {
-        if ($name -cnotin $program) { $issues += "程序清单缺少 $name" }
+    # Exact two-way comparison. An untrusted list cannot grant itself write
+    # access to private state. Keep runtime limited to its shipped code.
+    $listed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $note = '\Apanel/updates/\d{4}-\d\d-\d\d-(?:[01]\d|2[0-3])[0-5]\d[0-5]\d-[a-z0-9]+(?:-[a-z0-9]+)*\.json\z'
+    $runtimeFiles = 'runtime/clash-groups.cjs','runtime/prepare-proxy.cjs','runtime/subscription.cjs',
+        'runtime/vendor/js-yaml.LICENSE','runtime/vendor/js-yaml.min.js'
+    $programPath = '\A(?:(?:outputs|panel|work/linux|work/rebuild)/.+|Claude-WSL\.cmd|LICENSE|README\.md|version\.txt|\.gitignore|\.gitattributes)\z'
+    # apps and access are namespaces. A module itself can be named tests.
+    $modulePrefix = '\A(?:modules/(?:(?:apps|access)/|(?!apps/|access/))|shared/)'
+    $moduleRoot = $modulePrefix + '[^/]+/'
+    foreach ($name in $program) {
+        if (!$listed.Add($name)) { $issues += "程序清单重复：$name" }
+        if (!$files.Contains($name)) { $issues += "更新包缺少文件：$name" }
+        if ($name -cmatch $moduleRoot) {
+            if ($name -match ($moduleRoot + '(?:README\.md\z|tests/)')) { $issues += "程序清单包含开发文件：$name" }
+        } elseif (($name -cnotin $runtimeFiles -and $name -cnotmatch $programPath) -or $name -match '^panel/updates/') { $issues += "程序清单路径不允许：$name" }
+    }
+    foreach ($name in $files) {
+        if (!$listed.Contains($name) -and $name -cnotmatch $note) { $issues += "程序清单缺少 $name" }
+    }
+    foreach ($name in $required + @('outputs/program-files.list','outputs/Update-Project.ps1','work/rebuild/guest/files.json')) {
+        if (!$listed.Contains($name)) { $issues += "程序清单缺少 $name" }
+    }
+    # A source can disappear from both the ZIP and program list together.
+    # Resolve only portable bare names and direct linux children, never package code.
+    $leaf = '[A-Za-z0-9_.+-]+\z'
+    $linuxSource = $modulePrefix + '[a-z0-9]+(?:-[a-z0-9]+)*/linux/' + $leaf
+    foreach ($row in $manifest) {
+        $name = $row.source
+        if ($name -isnot [string] -or 'source' -cnotin $row.PSObject.Properties.Name) {
+            $issues += 'work/rebuild/guest/files.json 缺少有效的 source'
+            continue
+        }
+        if ($name -cmatch ('\A' + $leaf)) {
+            $name = "work/linux/$name"
+        } elseif ($name -cnotmatch $linuxSource) {
+            $issues += "安装清单来源不允许：$name"
+            continue
+        }
+        if (!$listed.Contains($name) -or !$files.Contains($name)) { $issues += "安装清单缺少来源文件：$name" }
     }
     foreach ($name in 'workspace-launch','claude_launch.py','claude-clipboard-files','claude-clipboard-target','claude-clipboard-terminal','claude-desktop-drop','claude-native-dialogs',
             'claude-trial-desktop','claude-trial-session','claude-clipboard-bridge','claude_trial_launch.py',
@@ -104,12 +269,25 @@ try {
         }
     }
     if ($issues.Count) { throw "$cancel$($issues -join '；')。请等待兼容版本。" }
+    # Check every existing destination component before the first replacement.
+    $checked = @{}
+    function Assert-UpdateTarget([string]$Path, [bool]$Directory) {
+        if ($checked.ContainsKey($Path)) { return }
+        $parent = [IO.Path]::GetDirectoryName($Path)
+        if ($parent) { Assert-UpdateTarget $parent $true }
+        $checked[$Path] = $true
+        try { $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop }
+        catch [Management.Automation.ItemNotFoundException] { return }
+        if ($item.LinkType -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+            $item.PSIsContainer -ne $Directory) { throw "更新目标不是普通文件或目录：$Path" }
+    }
+    $Root = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Root)
+    foreach ($name in $files) { Assert-UpdateTarget (Join-Path $Root $name) $false }
     # The version comes last, so an interrupted update is offered again.
-    $files = @(Get-ChildItem -LiteralPath $source -Recurse -File -Force | Sort-Object { $_.Name -eq 'version.txt' })
-    foreach ($file in $files) {
-        $target = Join-Path $Root $file.FullName.Substring($source.Length + 1)
-        $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target)
-        Copy-Item -LiteralPath $file.FullName -Destination $target -Force
+    foreach ($name in ($files | Sort-Object { $_ -ceq 'version.txt' })) {
+        $target = Join-Path $Root $name
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+        Copy-Item -LiteralPath (Join-Path $source $name) -Destination $target -Force
     }
     Write-Output "已更新 $($files.Count) 个文件。"
 } catch {

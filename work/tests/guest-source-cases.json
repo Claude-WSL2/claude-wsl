@@ -1,0 +1,41 @@
+{
+  "valid": [
+    ["resolv.conf", "work/linux/resolv.conf"],
+    ["A_b-2+3.sh", "work/linux/A_b-2+3.sh"],
+    ["modules/desktop-2/linux/launch.py", "modules/desktop-2/linux/launch.py"],
+    ["modules/7/linux/.profile", "modules/7/linux/.profile"],
+    ["modules/apps/demo-2/linux/A+b.sh", "modules/apps/demo-2/linux/A+b.sh"],
+    ["modules/access/7/linux/.config", "modules/access/7/linux/.config"],
+    ["shared/net-2/linux/x_y", "shared/net-2/linux/x_y"]
+  ],
+  "invalid": [
+    null, 1, false, [], {}, "", ".", "..", "./a", "../a", "a/b", "/a", "C:/a", "C:a",
+    "\\\\host\\a", "work/linux/a", "a\\b", "a:b", "a.", "a ", "a b", "a\n", "a\u0000b",
+    "a*", "a?", "a|b", "a\"b", "a<b", "a>b", "a~1", "汉字", "con", "PRN.txt", "aux.",
+    "NUL.a.b", "com0", "Com9.txt", "LPT1", "lpt0.a", "COM¹", "CONIN$", "CONOUT$",
+    "modules/a/linux", "modules/a/linux/", "modules/a/linux/.", "modules/a/linux/..",
+    "modules/a/linux/a/b", "modules/a/linux//a", "modules/a/linux/../a", "modules/a/linux/a\\b",
+    "modules\\a\\linux\\a", "Modules/a/linux/a", "modules/a/Linux/a", "modules/a/windows/a",
+    "modules//linux/a", "modules/../linux/a", "modules/-a/linux/a", "modules/a-/linux/a",
+    "modules/a--b/linux/a", "modules/a_b/linux/a", "modules/A/linux/a", "modules/a.b/linux/a",
+    "modules/con/linux/a", "modules/com1/linux/a", "modules/a/linux/NUL.txt", "modules/a/linux/a.",
+    "modules/other/a/linux/x", "modules/apps/access/a/linux/x", "modules/Apps/a/linux/x",
+    "modules/apps//linux/x", "modules/apps/../linux/x", "modules/apps/a/linux/../x",
+    "modules/apps/a/linux/x:y", "modules/apps/a/linux/CON.txt", "modules/apps/com1/linux/x",
+    "modules/access/a/linux/sub/x", "modules/access/A/linux/x", "modules/access/a/linux/x.",
+    "modules/access/a/windows/x", "modules/access/a/linux/X~1", "modules/access/a/linux/..",
+    "shared/apps/a/linux/x", "Shared/a/linux/x", "shared/a--b/linux/x", "shared/nul/linux/x",
+    "shared/a/linux/aux", "shared/../linux/x", "shared/a/linux/a/b", "shared/a/linux/x "
+  ],
+  "acceptedTogether": [
+    ["a", "a"], ["a", "modules/demo/linux/a"], ["modules/demo/linux/a", "modules/other/linux/a"],
+    ["a", "modules/demo/linux/a", "modules/apps/demo/linux/a", "modules/access/demo/linux/a", "shared/demo/linux/a"],
+    ["shared/demo/linux/x", "shared/demo/linux/x"]
+  ],
+  "conflicts": [
+    ["a", "A"], ["modules/demo/linux/x.py", "modules/demo/linux/X.py"],
+    ["modules/apps/demo/linux/x", "modules/apps/demo/linux/X"],
+    ["modules/access/demo/linux/x", "modules/access/demo/linux/X"],
+    ["shared/demo/linux/x", "shared/demo/linux/X"]
+  ]
+}
