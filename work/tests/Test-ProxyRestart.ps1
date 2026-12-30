@@ -44,6 +44,7 @@ function wsl.exe {
     }
     if ($args -contains 'close') { $calls.Add('close'); return }
     if ($args -contains 'init') { $calls.Add('init'); return }
+    if ($args -contains '/usr/local/bin/cursor-isolated-sshd') { $calls.Add('remote'); return }
     throw 'Unexpected WSL call in test'
 }
 function Get-NetAdapter { param([switch]$Physical) [pscustomobject]@{Name=$adapter; Status='Up'} }
@@ -202,6 +203,14 @@ class ProxyDouble {
     Invoke-Fixture 'unchanged'
     if ((Current-Id) -ne $previous) { throw 'Unchanged config restarted the listener' }
     Write-Output 'PASS first start and reuse'
+    # Remote access may only load the files it has verified, and the disk check is not among them.
+    $diskCheck = Join-Path $output 'Disk-Space.ps1'
+    Move-Item -LiteralPath $diskCheck -Destination "$diskCheck.off"
+    $calls.Clear()
+    & $entry -Mode Run -Command @('/usr/local/bin/cursor-isolated-sshd') | Out-Null
+    if ($LASTEXITCODE -ne 0 -or !$calls.Contains('remote')) { throw 'Remote access loaded an unverified file' }
+    Move-Item -LiteralPath "$diskCheck.off" -Destination $diskCheck
+    Write-Output 'PASS remote access without the disk check'
     $config = Get-Content -LiteralPath (Join-Path $private 'config.yaml') -Raw | ConvertFrom-Json
     $expected = if ($Profile -eq 'Legacy') { 'Pinned upstream' } else { 'Upstream fallback' }
     if ($config.proxies[-1].'dialer-proxy' -ne $expected -or $config.rules.Count -ne 1 -or

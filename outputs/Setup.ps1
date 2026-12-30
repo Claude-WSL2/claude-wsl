@@ -172,11 +172,14 @@ function Test-ExitAddress([string]$Value) {
 }
 # The installed distribution mounts no Windows drive, so sources always travel through stdin.
 function Copy-GuestSources {
+    # Complete validation before touching the guest. Only portable ASCII names go to tar.
+    $files = @(& node.exe (Join-Path $root 'work/rebuild/guest/sources.cjs') $root)
+    if ($LASTEXITCODE -ne 0 -or !$files.Count) { throw 'Linux 安装文件校验失败。' }
     Invoke-Guest @('/bin/rm', '-rf', '--', $stage) '无法清理旧的安装文件。'
     Invoke-Guest @('/usr/bin/install', '-d', '-m', '0700', $stage) '无法创建安装目录。'
     $receiver = Start-NativeProcess $wsl -RedirectInput @('-d', $name, '-u', 'root', '--exec', '/usr/bin/tar', '--no-same-owner', '-xf', '-', '-C', $stage)
     $receiverError = $receiver.StandardError.ReadToEndAsync()
-    $sender = Start-NativeProcess (Join-Path $env:SystemRoot 'System32/tar.exe') -WorkingDirectory $root @('-cf', '-', 'work/linux', 'work/rebuild/guest')
+    $sender = Start-NativeProcess (Join-Path $env:SystemRoot 'System32/tar.exe') -WorkingDirectory $root (@('--no-recursion', '-cf', '-') + $files)
     # tar.exe cannot open a path outside the system code page, but it can start inside one.
     $senderError = $sender.StandardError.ReadToEndAsync()
     try { $sender.StandardOutput.BaseStream.CopyTo($receiver.StandardInput.BaseStream) }

@@ -46,8 +46,8 @@ try {
     [IO.File]::WriteAllText((Join-Path $package 'version.txt'), "$sha 2026-01-01")
     # Replace the download only. Keep the real archive extraction and update logic.
     $source = [IO.File]::ReadAllText((Join-Path $root 'outputs/Update-Project.ps1'))
-    $stub = $source -replace 'Invoke-WebRequest [^\r\n]+? -OutFile \$archive', 'Copy-Item -LiteralPath $env:XFCE_UPDATE_FIXTURE -Destination $archive'
-    if ($source -eq $stub -or $stub.Contains('Invoke-WebRequest')) { throw 'Download not mocked' }
+    $stub = $source -replace 'Receive-UpdateFile [^\r\n]+? \$archive 300', 'Copy-Item -LiteralPath $env:XFCE_UPDATE_FIXTURE -Destination $archive'
+    if ($source -eq $stub -or $stub.Contains('Receive-UpdateFile "https://codeload.')) { throw 'Download not mocked' }
     [IO.File]::WriteAllText($script, $stub, [Text.Encoding]::UTF8)
     $env:XFCE_UPDATE_FIXTURE = $zip
     foreach ($pass in 1,2,3,4) {

@@ -145,7 +145,9 @@ if ($Mode -eq 'Claude' -and $env:CLAUDE_WSL_ARGS) {
     $Command = @($words | Select-Object -Skip 1)
 }
 
-if ($Mode -ne 'Stop') {
+# Remote access runs only files whose checksum it recorded (RemoteDependencies), and this is not one of them.
+$taskRemote = $Mode -eq 'Run' -and $Command.Count -eq 1 -and $Command[0] -ceq '/usr/local/bin/cursor-isolated-sshd'
+if ($Mode -ne 'Stop' -and !$taskRemote) {
     . (Join-Path $PSScriptRoot 'Disk-Space.ps1')
     $taskSpace = Get-SpaceProblem
     if ($taskSpace) {
