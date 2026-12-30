@@ -129,6 +129,24 @@ try {
     Write-Utf8 (Join-Path $reference $expected[6]) 'release 2'
     & $installer $workspace -RebindTrustedVersion (Get-RemoteVersionHash $reference)
     Assert-RemoteBinding (Read-Owner) $workspace
+    # Update each proxy dependency independently. Use the real release bytes
+    # only as data, never launch a proxy or read an installed owner.
+    foreach ($relative in 'runtime\prepare-proxy.cjs','runtime\clash-groups.cjs') {
+        $oldVersion = Get-RemoteVersionHash $reference
+        $before = [IO.File]::ReadAllText($script:OwnerFile)
+        $release = Join-Path $PSScriptRoot "..\..\$relative"
+        [IO.File]::Copy($release, (Join-Path $workspace $relative), $true)
+        Reject { Assert-RemoteBinding (Read-Owner) $workspace } ('dependency changed:.*' + [regex]::Escape($relative))
+        Reject { & $installer $workspace } 'dependency changed'
+        Reject { & $installer $workspace -RebindTrustedVersion $oldVersion } 'does not match'
+        Check ([IO.File]::ReadAllText($script:OwnerFile) -ceq $before)
+        [IO.File]::Copy($release, (Join-Path $reference $relative), $true)
+        $trusted = Get-RemoteVersionHash $reference
+        Check ($trusted -ne $oldVersion)
+        & $installer $workspace -RebindTrustedVersion $trusted
+        Assert-RemoteBinding (Read-Owner) $workspace
+        Check ([IO.File]::ReadAllText($devices) -ceq 'sample devices')
+    }
     'Remote trust fixtures passed.'
 } finally {
     if ((Split-Path -Leaf $base) -match '^remote-pins-[a-f0-9]{32}$' -and

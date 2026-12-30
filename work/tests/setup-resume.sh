@@ -24,6 +24,7 @@ mkdir -p "$FAKE_WSL" "$FAKE_ROOT/runtime" "$SystemRoot/System32" "$LOCALAPPDATA"
 export TMPDIR=$work/temp
 trap 'docker rm -f "${work##*/}" >/dev/null 2>&1; rm -rf -- "$work"' EXIT
 cp -r "$tests/../../outputs" "$tests/../../work" "$FAKE_ROOT/"
+if [[ -d "$tests/../../modules" ]]; then cp -r "$tests/../../modules" "$FAKE_ROOT/"; fi
 install -m 0755 "$tests/fake-wsl.sh" "$SystemRoot/System32/wsl.exe"
 for tool in tar curl; do ln -s "$(command -v "$tool")" "$SystemRoot/System32/$tool.exe"; done
 ln -s "$SystemRoot/System32/wsl.exe" "$work/bin/wsl.exe"; ln -s "$(command -v node)" "$work/bin/node.exe"
@@ -90,6 +91,9 @@ deploy)
     check 'backs up' said '已备份'
     check 'personal files are restored' guest grep -q mine /home/claude/projects/keep ;;
 mihomo)
+    setup 1 -ExpectedIp 8.8.8.8 -Components core -Image "$work/ubuntu.wsl"
+    check 'missing local media explains how to retry' said '完整安装包'
+    check 'no installation record before local media' test ! -e "$FAKE_ROOT/runtime/components.json"
     setup 1 -ExpectedIp 8.8.8.8 -Components core -Image "$work/ubuntu.wsl" -Mihomo /bin/true
     check 'stops before Ubuntu without mihomo' test ! -e "$FAKE_ROOT/runtime/proxy/mihomo.exe"
     setup 0 "${new[@]}"

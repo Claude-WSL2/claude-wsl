@@ -21,6 +21,11 @@ $powershell = (Get-Process -Id $PID).Path
 $functions = $Case -in 'new', 'update', 'replace'
 $scratch = Join-Path ([IO.Path]::GetTempPath()) 'claude-wsl-test'
 $null = New-Item -ItemType Directory -Force -Path $scratch
+if ($Case -eq 'new') {
+    # Stage the digest-checked CI asset before the panel reads its first subscription.
+    & $powershell -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $root 'outputs/Setup.ps1') -ProxyOnly -Mihomo $Mihomo
+    if ($LASTEXITCODE -ne 0) { throw 'Could not stage local mihomo.' }
+}
 function Step($Name) { Write-Host "`n== $Name" }
 function Invoke-Script($Script, [string[]]$Arguments) {
     & $powershell -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $root "outputs/$Script") @Arguments
@@ -33,10 +38,15 @@ function Invoke-Launcher($Mode, [string[]]$Command) {
     if ($LASTEXITCODE -ne 0 -and $Command -notcontains '--offline') { throw "$Mode failed with $LASTEXITCODE" }
 }
 function Copy-TestRelease($Destination) {
-    $null = New-Item -ItemType Directory -Path (Join-Path $Destination 'runtime'), (Join-Path $Destination 'work')
-    foreach ($item in 'outputs', 'panel', 'work/linux', 'work/rebuild', 'Claude-WSL.cmd') {
-        Copy-Item -LiteralPath (Join-Path $root $item) -Destination (Join-Path $Destination $item) -Recurse
-    }
+    # Use the same tracked files as an upgrade. Never copy local proxy state
+    # or hard-code directories that can change as features move.
+    $archive = Join-Path $scratch ([Guid]::NewGuid().ToString('N') + '.zip')
+    try {
+        git -C $root archive --format=zip -o $archive HEAD
+        if ($LASTEXITCODE) { throw 'Cannot build test release' }
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::ExtractToDirectory($archive, $Destination)
+    } finally { [IO.File]::Delete($archive) }
 }
 
 function Test-OtherDistribution {
@@ -54,9 +64,11 @@ $local = (Get-NetIPAddress -AddressFamily IPv4 -InterfaceIndex $route.InterfaceI
 Write-Host "PowerShell $($PSVersionTable.PSVersion)"
 
 if ($Case -eq 'new') {
-    Step 'first start without Node.js'
-    & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'outputs/Assist.ps1') node
-    Confirm-That ((& (Join-Path $root 'runtime/node/node.exe') --version) -like 'v22.*') 'a private Node.js is ready'
+    Step 'offline startup and missing media'
+    & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-Bootstrap.ps1')
+    Confirm-That ($LASTEXITCODE -eq 0) 'local bootstrap checks passed'
+    & python.exe -B (Join-Path $PSScriptRoot 'test-bootstrap.py') --runner
+    Confirm-That ($LASTEXITCODE -eq 0) 'private Node 22 starts the local panel'
 }
 
 Step 'check'
@@ -90,7 +102,6 @@ if ($Case -in 'update', 'replace') {
         Invoke-Script 'Setup.ps1' @('-Reinstall', '-Yes', '-Components', 'core', '-Image', $Image, '-Mihomo', $Mihomo)
     } else {
         Step 'update the old version'
-        # The new case downloads mihomo itself. GitHub limits how often a shared address may ask.
         Invoke-Script 'Setup.ps1' @('-Yes', '-Mihomo', $Mihomo)
     }
     & wsl.exe -d Claude-WSL -u claude --exec /usr/bin/test -s /home/claude/projects/keep.txt
@@ -133,7 +144,7 @@ try {
     Confirm-That (!$exit.HasExited -and !$node.HasExited) 'the local node and exit run'
 
     Step 'apply the configuration through the panel'
-    # A new installation also goes through the panel, which downloads Ubuntu and mihomo.
+    # A new installation also goes through the panel, with local mihomo.
     $mode = if ($Case -eq 'new') { 'install' } elseif ($Case -eq 'resume') { 'resume' } elseif (!$functions) { 'connect' }
     & node.exe (Join-Path $PSScriptRoot 'panel-live.cjs') $local $public $mode
     if ($LASTEXITCODE -ne 0) { throw 'Panel test failed.' }
@@ -270,7 +281,6 @@ try {
         Invoke-Launcher 'Init'
         $copy = Join-Path $scratch 'new folder'
         Copy-TestRelease $copy
-        foreach ($item in 'prepare-proxy.cjs', 'subscription.cjs', 'clash-groups.cjs', 'vendor') { Copy-Item -LiteralPath (Join-Path $root "runtime/$item") -Destination (Join-Path $copy 'runtime') -Recurse }
         $newProxy = Join-Path $copy 'runtime\proxy\mihomo.exe'
         & (Join-Path $copy 'outputs/Setup.ps1') -Adopt
         Confirm-That ($LASTEXITCODE -eq 0 -and (Get-NetFirewallRule -Name Claude-WSL-Proxy | Get-NetFirewallApplicationFilter).Program -eq $newProxy) 'settings and firewall rule moved'

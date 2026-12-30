@@ -4,8 +4,10 @@ const http = require('node:http');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
+const { guestSources } = require('../work/rebuild/guest/sources.cjs');
 const config = require('./config.cjs');
 const launch = require('./launch.cjs');
+const page = require('./assets.cjs');
 const subscription = require('../runtime/subscription.cjs');
 
 // Windows PowerShell adds the place in the script to an error, which only hides the message.
@@ -51,13 +53,12 @@ function readNotes(root) {
   return { id, editions, keys };
 }
 // Identifies the Linux files, so that the page can tell when the distribution has older ones.
-function guestDigest(root) {
+function guestDigest(root, sources = guestSources(root)) {
   const hash = createHash('sha256');
-  for (const folder of ['work/linux', 'work/rebuild/guest'])
-    for (const name of fs.readdirSync(path.join(root, folder)).sort()) {
-      const file = path.join(root, folder, name);
-      if (fs.statSync(file).isFile()) hash.update(name + '\0').update(fs.readFileSync(file));
-    }
+  for (const file of sources.files) {
+    const bytes = fs.readFileSync(path.join(root, file));
+    hash.update(file + '\0' + bytes.length + '\0').update(bytes);
+  }
   return hash.digest('hex');
 }
 
@@ -113,15 +114,19 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
   const guestFile = path.join(root, 'runtime', 'guest-version');
   let latest = null; // { sha, date, at }
 
-  // Asks GitHub at most once an hour, unless the user wants to know now.
+  // Opening the panel reads local state only. Only an explicit check can refresh it.
   async function checkUpdate(now) {
-    if (now || !latest || Date.now() - latest.at > 3600 * 1000) {
+    const local = { version, clone: fs.existsSync(path.join(root, '.git')), available: false };
+    if (local.clone) return local;
+    if (now) {
+      latest = null;
       const r = await system.latestVersion(root);
       const found = /([0-9a-f]{40}) (\d{4}-\d\d-\d\d)/.exec(r.out);
-      if (r.code !== 0 || !found) return { version, error: '暂时连不上 GitHub，没有检查到新版本。' };
+      if (r.code !== 0 || !found) return { ...local, error: '未能通过隔离工作区检查 GitHub。请启动 Claude-WSL，确认固定 IP 验证通过后重试。' };
       latest = { sha: found[1], date: found[2], at: Date.now() };
     }
-    return { version, clone: fs.existsSync(path.join(root, '.git')), latest: { sha: latest.sha, date: latest.date }, available: Boolean(version && version.sha !== latest.sha) };
+    if (!latest || Date.now() - latest.at > 3600 * 1000) return local;
+    return { ...local, latest: { sha: latest.sha, date: latest.date }, available: Boolean(version && version.sha !== latest.sha) };
   }
 
   async function status(fresh = false) {
@@ -171,9 +176,9 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
     return current;
   }
 
-  const requireBinary = () => {
-    if (!system.hasProxyBinary(root))
-      throw new config.InputError('缺少代理程序 mihomo，请先点“更新”。');
+  const requireBinary = async () => {
+    const result = await system.checkProxyProgram(root);
+    if (result.code !== 0) throw new config.InputError(tail(result));
   };
   // Setup.ps1 prints "== step" lines, curl prints percentages, everything else is the log.
   async function runScript(execute) {
@@ -236,20 +241,21 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
     try { if (folders.length) fs.writeFileSync(file, JSON.stringify(folders)); else fs.rmSync(file, { force: true }); } catch {}
     return folders;
   }
-  async function xfceStatus(distro) {
+  async function xfceStatus(distro, sources) {
     try {
       const windows = fs.readFileSync(path.join(root, 'outputs/Clipboard-Bridge.cs'), 'utf8').includes('CLAUDE_CLIPBOARD_MODE=attach-v1');
       if (distro !== 'running') return { windows, session: 'stopped' };
-      const rows = JSON.parse(fs.readFileSync(path.join(root, 'work/rebuild/guest/files.json'), 'utf8'))
+      const { rows: all, names } = sources || guestSources(root);
+      const rows = all
         .filter(r => r.path.startsWith('/usr/local/share/claude-trial/') ||
-          /^(claude-trial-(desktop|session|app)|claude_trial_launch\.py|claude_launch\.py|claude-restore-icons|claude-clipboard-bridge|claude-browser|claude-files|claude-desktop-isolated|claude-open-file)$/.test(r.source));
+          /^(claude-trial-(desktop|session|app)|claude_trial_launch\.py|claude_launch\.py|claude-restore-icons|claude-clipboard-bridge|claude-browser|claude-files|claude-desktop-isolated|claude-open-file)$/.test(path.posix.basename(r.source)));
       if (!rows.length) return { windows, session: 'unknown' };
       const report = await system.xfce(rows.map(r => r.path));
       const [state, ...hashes] = report.out.split(/\r?\n/);
       if (report.code || hashes.length !== rows.length ||
           !/^(closed|legacy|starting|(?:starting|ready|degraded) (?:waiting|connected|offline|legacy))$/.test(state))
         return { windows, session: 'unknown' };
-      const matches = rows.every((r, i) => hashes[i] === createHash('sha256').update(fs.readFileSync(path.join(root, 'work/linux', r.source))).digest('hex'));
+      const matches = rows.every((r, i) => hashes[i] === createHash('sha256').update(fs.readFileSync(path.join(root, names.get(r.source)))).digest('hex'));
       const [session, clipboard] = state.split(' ');
       return { windows, matches, session, clipboard };
     } catch { return { session: 'unknown' }; }
@@ -257,7 +263,15 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
   async function environment() {
     const [checks, distro] = await Promise.all([system.checks(root), system.distro()]);
     const { installed, unfinished, old = false } = await installation(distro);
-    const xfce = installed?.includes('desktop') ? await xfceStatus(distro) : null;
+    const compare = !['missing', 'unknown'].includes(distro) && !unfinished;
+    let sources, matches = false;
+    if (compare && fs.existsSync(guestFile)) {
+      try {
+        sources = guestSources(root);
+        matches = fs.readFileSync(guestFile, 'utf8') === guestDigest(root, sources);
+      } catch { /* Keep the panel usable. Installation will report the invalid source. */ }
+    }
+    const xfce = installed?.includes('desktop') ? await xfceStatus(distro, sources) : null;
     let list = [], read = true;
     try { list = JSON.parse(checks.out.slice(checks.out.indexOf('['))); } catch { read = false; list = [{ Name: '环境检查', Ok: false, Later: false, Detail: tail(checks) }]; }
     return {
@@ -268,7 +282,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       components: Object.entries(manifest()).map(([name, c]) => ({ name, label: c.label, about: c.about, requires: c.requires, offline: Boolean(c.offline) })),
       distro, installed, unfinished, old,
       xfce,
-      guestOutdated: !['missing', 'unknown'].includes(distro) && !unfinished && (xfce?.matches === false || !(fs.existsSync(guestFile) && fs.readFileSync(guestFile, 'utf8') === guestDigest(root))),
+      guestOutdated: compare && (xfce?.matches === false || !matches),
     };
   }
   async function saveProxy(input) {
@@ -310,9 +324,9 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       fs.writeFileSync(receipt, notes.keys.join('\n'));
       return { ok: true };
     },
-    validate: async input => { requireBinary(); config.stage(root, input, false, choose(input)); return { ok: true }; },
+    validate: async input => { await requireBinary(); config.stage(root, input, false, choose(input)); return { ok: true }; },
     apply: async input => {
-      requireBinary();
+      await requireBinary();
       config.stage(root, input, false, choose(input));
       return runJob('保存并应用', async (step, note) => {
         const distro = await settledDistro();
@@ -359,7 +373,10 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       const args = [...(components.length ? ['-Components', components.join(',')] : []), ...(egressIp ? ['-ExpectedIp', egressIp] : []), ...(mode === 'reinstall' ? ['-Reinstall'] : [])];
       const title = resume ? '继续安装' : { install: '安装', update: '更新', reinstall: '重新安装' }[mode];
       const running = runJob(title, async step => {
-        if (fresh) await step('保存代理设置', () => saveProxy(proxy));
+        if (fresh) {
+          await requireBinary();
+          await step('保存代理设置', () => saveProxy(proxy));
+        }
         const digest = guestDigest(root);
         try { await runScript(onText => system.setup(root, args, onText)); }
         catch (e) {
@@ -428,7 +445,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       if (url) { try { source.url = subscription.parseLink(url); } catch (e) { throw new config.InputError(e.message); } }
       let found, loaded = { id: saved && subscription.sourceId(saved), version: saved?.file };
       const result = await runJob('读取订阅', async step => {
-        if (!system.hasProxyBinary(root)) await step('下载代理程序', () => system.fetchProxyProgram(root));
+        await step('检查本机 mihomo', requireBinary);
         const content = url ? await step('下载订阅', () => subscription.download(source.url, system.downloadWithSystemProxy))
           : file ? subscription.readFile(file) : given ? Buffer.from(given) : fs.readFileSync(path.join(dir, saved.file));
         found = await step('读取节点和策略组', () => subscription.readContent(system.proxyProgram(root), content));
@@ -499,8 +516,8 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
     'update-check': () => checkUpdate(true),
     'update-project': async () => {
       const state = await checkUpdate(false);
-      if (state.error) throw new config.InputError(state.error);
       if (state.clone) throw new config.InputError('这份程序是用 Git 克隆的，请运行 git pull 更新。');
+      if (!state.latest) throw new config.InputError('请先点击“检查更新”获取最新版本。');
       if (!state.available) throw new config.InputError('已经是最新版本。');
       const result = await runJob('更新程序', step => step('下载新版并替换程序文件', () => system.updateProject(root, state.latest.sha)), { closable: true });
       // The new files only take effect in a new process. The page reloads when it answers.
@@ -535,7 +552,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
     },
     apps: () => follow('安装应用', VERIFY, onText => system.installApps(root, onText)),
     'update-apps': () => follow('更新应用和系统补丁', VERIFY, onText => system.updateApps(root, onText)),
-    start: () => { requireBinary(); return runJob('恢复网络', start); },
+    start: async () => { await requireBinary(); return runJob('恢复网络', start); },
     // Also while something else runs that does not decide about the network itself.
     close: async () => {
       if (job?.running && job.closable) {
@@ -590,7 +607,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
           'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
           'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
         });
-        return res.end(fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replaceAll('__NONCE__', nonce));
+        return res.end(page.replaceAll('__NONCE__', nonce));
       }
       if (!req.url.startsWith('/api/')) return send(404, { error: '不存在。' });
       if (!authorized(req)) return send(401, { error: '会话已失效，请重新打开 Claude-WSL。' });
