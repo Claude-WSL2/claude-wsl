@@ -53,6 +53,7 @@ jobs:
         env:
           PANEL_NOTES_BASE: ${{ github.base_ref == 'main' && github.event.pull_request.base.sha || '' }}
       - run: python3 work/tests/test-import.py
+      - run: docker run --rm --network none -v "$PWD:/src:ro" ubuntu:24.04 bash /src/work/tests/test-update-apps.sh
       - run: python3 work/tests/test-clipboard-files.py
       - run: bash work/tests/test-pointer-launch.sh
       - run: bash work/tests/test-disk-check.sh

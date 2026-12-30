@@ -85,6 +85,7 @@ python -B work/tests/background-desktop.py --chat --target linux
 node --test work/tests/test-panel.cjs
 node work/tests/test-mihomo.cjs /path/to/mihomo
 python3 work/tests/test-import.py
+docker run --rm --network none -v "$PWD:/src:ro" ubuntu:24.04 bash /src/work/tests/test-update-apps.sh   # 软件源连不上时的更新
 python3 work/tests/test-clipboard-files.py
 powershell.exe -NoProfile -STA -File work/tests/Test-ClipboardFiles.ps1
 powershell.exe -NoProfile -STA -File work/tests/Test-ClipboardShell.ps1
