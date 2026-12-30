@@ -70,9 +70,15 @@ reinstall)
     check 'no backup is pending' test ! -e "$LOCALAPPDATA/Claude-WSL-Backup/pending.json" ;;
 killed)
     (setup 1 "${new[@]}") >/dev/null &
-    # Not the first dpkg process: apt also starts it to read settings.
-    until guest bash -c 'dpkg --audit | grep -q .' >/dev/null 2>&1; do jobs -r | grep -q . || break; sleep 0.1; done 2>/dev/null
-    wsl.exe --terminate Claude-WSL; wait
+    installer=$!
+    # Observe only. Calling guest can boot the box before setup does and race
+    # fake-wsl's TLS fixture installation. apt also invokes dpkg for settings.
+    until docker exec "${FAKE_WSL##*/}" bash -c 'dpkg --audit | grep -q .' >/dev/null 2>&1; do
+        kill -0 "$installer" 2>/dev/null || break
+        sleep 0.1
+    done
+    wsl.exe --terminate Claude-WSL
+    wait "$installer" || { tail -30 "$work/log"; exit 1; }
     # Prove we actually interrupted dpkg before injecting a second fault.
     check 'packages are half installed' bash -c 'wsl.exe -d Claude-WSL -u root --exec dpkg --audit | grep -q .'
     # The rarest moment: dpkg demands a reinstallation. Only a package without a newer version stays that way.
