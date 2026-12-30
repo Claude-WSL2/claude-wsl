@@ -54,6 +54,7 @@ jobs:
       - run: python3 work/tests/test-import.py
       - run: python3 work/tests/test-clipboard-files.py
       - run: bash work/tests/test-pointer-launch.sh
+      - run: bash work/tests/test-apt.sh
       - run: python3 -B work/rebuild/guest/deploy.py check-sources
   integration:
     needs: select
@@ -82,7 +83,7 @@ jobs:
         part: [guard, tools]
     steps:
       - uses: actions/checkout@v5
-      - run: docker run --rm --privileged -v "$PWD:/src:ro" ubuntu:24.04 bash /src/work/tests/guest-e2e.sh ${{ matrix.part }}
+      - run: bash work/tests/apt-fixture.sh ${{ matrix.part }}
   resume:
     timeout-minutes: 30
     needs: select

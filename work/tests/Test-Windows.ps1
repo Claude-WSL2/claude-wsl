@@ -59,6 +59,7 @@ if ($Case -eq 'new') {
     Confirm-That ((& (Join-Path $root 'runtime/node/node.exe') --version) -like 'v22.*') 'a private Node.js is ready'
 }
 
+function Invoke-TestSetup {
 Step 'check'
 Invoke-Script 'Setup.ps1' @('-CheckOnly')
 if ($Case -in 'update', 'replace') {
@@ -114,6 +115,7 @@ if ($Case -in 'update', 'replace') {
     }
     & wsl.exe --terminate Claude-WSL
 }
+}
 
 Step 'local exit'
 $exitExe = Join-Path $scratch 'exit-proxy.exe'
@@ -132,6 +134,13 @@ try {
     Start-Sleep -Seconds 4
     Confirm-That (!$exit.HasExited -and !$node.HasExited) 'the local node and exit run'
 
+    if ($Case -in 'replace', 'components', 'maintain', 'reinstall', 'uninstall') {
+        # CLI paths install before panel-live applies its settings.
+        & node.exe (Join-Path $PSScriptRoot 'panel-live.cjs') $local $public 'stage'
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot stage the local exit.' }
+    }
+
+    Invoke-TestSetup
     Step 'apply the configuration through the panel'
     # A new installation also goes through the panel, which downloads Ubuntu and mihomo.
     $mode = if ($Case -eq 'new') { 'install' } elseif ($Case -eq 'resume') { 'resume' } elseif (!$functions) { 'connect' }

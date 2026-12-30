@@ -10,9 +10,12 @@ if [[ "${1:-}" != run ]]; then
     image=${1:?Pass the Ubuntu 24.04 WSL image}
     export FAKE_WSL_IMAGE=${FAKE_WSL_IMAGE:-claude-wsl-test:latest}
     docker image inspect "$FAKE_WSL_IMAGE" >/dev/null 2>&1 || docker import "$image" "$FAKE_WSL_IMAGE" >/dev/null || exit 1
+    source "$tests/apt-fixture.sh"
+    start_apt_fixture || exit 1
     shift; [[ $# == 0 ]] || all=("$@")
-    for name in "${all[@]}"; do bash "$0" run "$name" & done
-    failed=0; for name in "${all[@]}"; do wait -n || failed=1; done
+    jobs_to_wait=()
+    for name in "${all[@]}"; do bash "$0" run "$name" & jobs_to_wait+=("$!"); done
+    failed=0; for pid in "${jobs_to_wait[@]}"; do wait "$pid" || failed=1; done
     ((failed == 0)) && echo 'All interrupted installations can be continued.'
     exit "$failed"
 fi
@@ -32,7 +35,9 @@ printf '#!/bin/bash\necho Mihomo Meta v0\n' >"$work/mihomo"; chmod 0755 "$work/m
 
 guest() { wsl.exe -d Claude-WSL -u root --exec "$@"; }
 setup() { # EXPECTED_EXIT ARGUMENTS...
-    pwsh -NoProfile -File "$tests/Run-Setup.ps1" -Yes "${@:2}" </dev/null >"$work/log" 2>&1
+    local -a route=()
+    if [[ " $* " == *' -ExpectedIp '* && " $* " != *' -Proxy '* ]]; then route=(-Proxy "$APT_FIXTURE"); fi
+    pwsh -NoProfile -File "$tests/Run-Setup.ps1" -Yes "${@:2}" "${route[@]}" </dev/null >"$work/log" 2>&1
     local code=$?
     [[ "$code" == "$1" ]] || { cat "$work/log"; echo "FAIL $name: exit $code instead of $1 for ${*:2}"; exit 1; }
 }
