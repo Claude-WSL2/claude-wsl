@@ -1100,7 +1100,7 @@ test('removing an old copy requires a choice when multiple folders exist', () =>
 });
 
 test('the page has every element that its script looks up', () => {
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
+  const html = require('../../panel/assets.cjs');
   const ids = [...html.matchAll(/\sid="([^"$]+)"/g)].map(m => m[1]);
   assert.equal(new Set(ids).size, ids.length, 'duplicate id');
   const missing = [...html.matchAll(/\$\('([^']+)'\)/g)].map(m => m[1]).filter(id => !ids.includes(id));
@@ -1174,7 +1174,7 @@ test('one undo restores the whole dependency change and leaves unrelated or inst
 });
 
 function penguinFixture(storage = new Map()) {
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
+  const html = require('../../panel/assets.cjs');
   const [, width, height] = /<canvas id="penguin" width="(\d+)" height="(\d+)"/.exec(html).map(Number);
   const pixels = new Map(), listeners = {};
   let now = 0, tick, observe;
@@ -1703,3 +1703,4 @@ test('module changes affect the Linux version and Xfce hashes, unrelated files d
   fs.unlinkSync(file(source));
   assert.equal((await env()).guestOutdated, true);
 });
+require('./panel-assets.cjs');

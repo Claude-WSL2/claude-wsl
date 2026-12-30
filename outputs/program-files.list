@@ -37,6 +37,7 @@ outputs/Start-WSL-Maintenance.ps1
 outputs/Update-Project.ps1
 outputs/Window.cs
 outputs/Window.ps1
+panel/assets.cjs
 panel/config.cjs
 panel/icons/browser.ico
 panel/icons/code.ico
@@ -48,6 +49,9 @@ panel/index.html
 panel/launch.cjs
 panel/logo.ico
 panel/logo.svg
+panel/moved.css
+panel/moved.html
+panel/moved.js
 panel/server.cjs
 panel/system.cjs
 panel/updates.json
