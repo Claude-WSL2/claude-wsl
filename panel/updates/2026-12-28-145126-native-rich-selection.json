@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-28",
+  "items": [
+    {
+      "icon": "files",
+      "title": "网页选区拖入 Claude 后保留超链接",
+      "summary": "拖入含链接的网页文字时，保留可点击的网页地址。列表带项目符号时也能保留格式。",
+      "detail": "更新 Linux 环境后，把网页选区拖到独立 Claude Desktop 输入框。仅保留有效的 HTTP 和 HTTPS 链接，不自动访问网址或转换成 Markdown。来源只提供文字时按原文插入。",
+      "trial": true
+    }
+  ]
+}

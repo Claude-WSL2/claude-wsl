@@ -15,8 +15,88 @@ function Write-Utf8([string]$Path, [string]$Text) {
 }
 function Read-Owner {
     if (-not (Test-Path -LiteralPath $script:OwnerFile)) { throw 'Remote access is not installed.' }
-    Get-Content -LiteralPath $script:OwnerFile -Raw | ConvertFrom-Json
+    Get-Content -LiteralPath $script:OwnerFile -Encoding UTF8 -Raw | ConvertFrom-Json
 }
+
+# Ordered for a stable, workspace-independent release fingerprint. The first
+# three are the only valid legacy layout. Never open paths supplied by JSON.
+$script:RemoteDependencies = @(
+    'outputs\Start-Claude-WSL.ps1'
+    'runtime\prepare-proxy.cjs'
+    'runtime\proxy\mihomo.exe'
+    'runtime\subscription.cjs'
+    'runtime\clash-groups.cjs'
+    'runtime\vendor\js-yaml.min.js'
+    'outputs\Launch.ps1'
+)
+
+function Resolve-RemoteWorkspace([string]$Workspace) {
+    if ($Workspace -notmatch '^[a-z]:[\\/]' -or $Workspace.Substring(2).Contains(':')) { throw 'Expected an absolute local workspace.' }
+    $root = [IO.Path]::GetFullPath($Workspace)
+    if ([IO.DriveInfo]::new($root.Substring(0,3)).DriveType -ne 'Fixed') { throw 'Expected a local fixed drive.' }
+    $dir = [IO.DirectoryInfo]::new($root)
+    while ($dir) {
+        if (!$dir.Exists -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Missing or redirected workspace.' }
+        $dir = $dir.Parent
+    }
+    if ($root.Length -le 3) { throw 'Select a workspace directory.' }
+    $root.TrimEnd('\')
+}
+
+function Get-RemotePins([string]$Workspace, [switch]$AllowIncompleteBundle, $Handles) {
+    $root = Resolve-RemoteWorkspace $Workspace
+    foreach ($relative in $script:RemoteDependencies) {
+        $path = $root
+        foreach ($part in $relative.Split('\')) {
+            $path = Join-Path $path $part
+            # Stage-Host currently omits Launch.ps1. Allow provisioning only.
+            if ($AllowIncompleteBundle -and $part -eq 'Launch.ps1' -and !(Test-Path -LiteralPath $path)) {
+                Write-Warning 'Launch.ps1 missing. Remote startup blocked until trusted rebind.'
+                return
+            }
+            if ([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint) { throw "Redirected dependency: $relative" }
+        }
+        if ($null -ne $Handles) { $Handles.Add([IO.File]::OpenRead($path)) }
+        $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256 -ErrorAction Stop).Hash
+        [pscustomobject]@{Path=$path; Sha256=$hash}
+    }
+}
+
+function Get-RemoteVersionHash([string]$Workspace) {
+    Get-RemotePinDigest @(Get-RemotePins $Workspace)
+}
+
+function Get-RemotePinDigest($Pins) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = [Text.Encoding]::ASCII.GetBytes(($pins.Sha256 -join ''))
+        [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-','')
+    } finally { $sha.Dispose() }
+}
+
+function Assert-RemotePinLayout($Owner, [string]$Workspace) {
+    $root = Resolve-RemoteWorkspace $Workspace
+    if ($Owner.Workspace -isnot [string] -or $Owner.Workspace.TrimEnd('\') -ine $root) { throw 'Different bound workspace.' }
+    $pins = $Owner.PinnedFiles
+    if ($pins -isnot [array] -or $pins.Count -notin @(3,($script:RemoteDependencies.Count - 1),$script:RemoteDependencies.Count)) { throw 'Invalid remote binding.' }
+    for ($i=0; $i -lt $pins.Count; $i++) {
+        $pin = $pins[$i]
+        if ($pin.Path -isnot [string] -or $pin.Path -ine (Join-Path $root $script:RemoteDependencies[$i]) -or
+            $pin.Sha256 -isnot [string] -or $pin.Sha256 -notmatch '\A[0-9a-f]{64}\z') { throw 'Invalid remote dependency record.' }
+    }
+}
+
+function Assert-RemoteBinding($Owner, [string]$Workspace, [switch]$Provision, $Handles) {
+    Assert-RemotePinLayout $Owner $Workspace
+    $pins = $Owner.PinnedFiles
+    if ($pins.Count -eq 3 -or (!$Provision -and $pins.Count -ne $script:RemoteDependencies.Count)) { throw 'Incomplete remote binding. Rebind a verified release.' }
+    $actual = @(Get-RemotePins $Workspace -AllowIncompleteBundle:$Provision -Handles $Handles)
+    if ($pins.Count -ne $actual.Count) { throw 'Dependency list changed. Rebind a verified release.' }
+    for ($i=0; $i -lt $pins.Count; $i++) {
+        if ($pins[$i].Sha256 -ine $actual[$i].Sha256) { throw "Pinned dependency changed: $($script:RemoteDependencies[$i])" }
+    }
+}
+
 function Invoke-CapturedProcess([string]$Executable,[string]$Arguments,[int]$TimeoutSeconds=90) {
     $start=New-Object Diagnostics.ProcessStartInfo
     $start.FileName=$Executable

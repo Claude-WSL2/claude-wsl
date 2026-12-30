@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-28",
+  "items": [
+    {
+      "icon": "files",
+      "title": "Claude Desktop 可用 Windows 窗口上传和另存为",
+      "summary": "在 Windows 中一次选取多个附件，下载时直接选择保存位置，遇到重名文件可改名、覆盖或取消。",
+      "detail": "请更新 Windows 程序和 Linux 环境，退出并重新打开独立 Claude Desktop。点聊天框的“+”选择上传，或点击生成文件的下载按钮。请选择本地固定磁盘上的文件。联网仍经过隔离环境和固定出口。",
+      "trial": true
+    }
+  ]
+}

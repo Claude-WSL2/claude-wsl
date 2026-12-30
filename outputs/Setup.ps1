@@ -135,16 +135,18 @@ function Write-Checks($Checks) {
 }
 function Get-UbuntuImage {
     Write-Phase '下载 Ubuntu'
-    Start-DownloadProxy
-    try { Save-UbuntuImage } finally { Stop-DownloadProxy }
+    try {
+        Start-DownloadProxy -ForImage
+        Save-UbuntuImage
+    } finally { Stop-DownloadProxy }
 }
 function Save-UbuntuImage {
     $base = 'https://releases.ubuntu.com/noble/'
-    $entry = [regex]::Matches((Get-WebText ($base + 'SHA256SUMS')), '(?m)^([0-9a-f]{64})\s+\*?(ubuntu-24\.04[0-9.]*-wsl-amd64\.wsl)\s*$') | Select-Object -Last 1
+    $entry = [regex]::Matches((Get-ImageManifest ($base + 'SHA256SUMS') $ExpectedIp), '(?m)^([0-9a-f]{64})\s+\*?(ubuntu-24\.04[0-9.]*-wsl-amd64\.wsl)\s*$') | Select-Object -Last 1
     if (!$entry) { throw "没有在 $base 找到 WSL 镜像。请稍后再试。" }
     $target = Join-Path $downloads $entry.Groups[2].Value
     if (!(Test-Path -LiteralPath $target) -or (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $entry.Groups[1].Value) {
-        Save-Download ($base + $entry.Groups[2].Value) $target $entry.Groups[1].Value
+        Save-ImageDownload ($base + $entry.Groups[2].Value) $target $entry.Groups[1].Value $ExpectedIp
     }
     $target
 }
@@ -167,11 +169,14 @@ function Test-ExitAddress([string]$Value) {
 }
 # The installed distribution mounts no Windows drive, so sources always travel through stdin.
 function Copy-GuestSources {
+    # Complete validation before touching the guest. Only portable ASCII names go to tar.
+    $files = @(& node.exe (Join-Path $root 'work/rebuild/guest/sources.cjs') $root)
+    if ($LASTEXITCODE -ne 0 -or !$files.Count) { throw 'Linux 安装文件校验失败。' }
     Invoke-Guest @('/bin/rm', '-rf', '--', $stage) '无法清理旧的安装文件。'
     Invoke-Guest @('/usr/bin/install', '-d', '-m', '0700', $stage) '无法创建安装目录。'
     $receiver = Start-NativeProcess $wsl -RedirectInput @('-d', $name, '-u', 'root', '--exec', '/usr/bin/tar', '--no-same-owner', '-xf', '-', '-C', $stage)
     $receiverError = $receiver.StandardError.ReadToEndAsync()
-    $sender = Start-NativeProcess (Join-Path $env:SystemRoot 'System32/tar.exe') -WorkingDirectory $root @('-cf', '-', 'work/linux', 'work/rebuild/guest')
+    $sender = Start-NativeProcess (Join-Path $env:SystemRoot 'System32/tar.exe') -WorkingDirectory $root (@('--no-recursion', '-cf', '-') + $files)
     # tar.exe cannot open a path outside the system code page, but it can start inside one.
     $senderError = $sender.StandardError.ReadToEndAsync()
     try { $sender.StandardOutput.BaseStream.CopyTo($receiver.StandardInput.BaseStream) }
@@ -296,8 +301,8 @@ function Remove-Distribution([bool]$Complete, $Resume) {
         if (Test-ExitAddress $address) { $script:ExpectedIp = $address; Write-Host "沿用原来的出口 IP：$address" }
     }
     Read-ExpectedIp
-    if (!$Image) { $script:Image = Get-UbuntuImage }
     Install-Proxy
+    if (!$Image) { $script:Image = Get-UbuntuImage }
     $archive = if (!$Complete -and (Test-NoPersonalFiles)) { Write-Host '上次安装没有完成，里面还没有个人文件，不需要备份。' } else { Backup-Personal }
     Write-Host "`n接下来会永久删除旧的 $name，其中没有备份的文件（例如下载目录和数据库）会丢失。" -ForegroundColor Yellow
     Write-Host '还会运行 wsl --shutdown，关闭包括 Docker Desktop 在内的所有 WSL 环境。请先保存工作。' -ForegroundColor Yellow
@@ -414,7 +419,7 @@ function Get-RemovalPlan([string]$Folder) {
             $_.Name -cmatch '^\d{4}-\d\d-\d\d-\d{6}-[a-z0-9]+(-[a-z0-9]+)*\.json$'
         } | ForEach-Object { 'panel/updates/' + $_.Name })
     }
-    $names += 'Start-Claude-WSL.cmd','runtime/components.json','runtime/guest-version','runtime/old-folders.json','runtime/panel-jobs.json','runtime/update-notes-read'
+    $names += 'Start-Claude-WSL.cmd','runtime/components.json','runtime/guest-version','runtime/launch.json','runtime/old-folders.json','runtime/panel-jobs.json','runtime/update-notes-read'
     $names += 'Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll' | ForEach-Object { "runtime/window/$_" }
     $window = Join-Path $Folder 'runtime\window'
     if (Test-Path -LiteralPath $window -PathType Container) {

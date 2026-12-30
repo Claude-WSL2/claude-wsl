@@ -32,6 +32,13 @@ function Invoke-Launcher($Mode, [string[]]$Command) {
     # The offline report exits with 1 because the proxy is available; its checks are read instead.
     if ($LASTEXITCODE -ne 0 -and $Command -notcontains '--offline') { throw "$Mode failed with $LASTEXITCODE" }
 }
+function Copy-TestRelease($Destination) {
+    $null = New-Item -ItemType Directory -Path (Join-Path $Destination 'runtime'), (Join-Path $Destination 'work')
+    foreach ($item in 'outputs', 'panel', 'work/linux', 'work/rebuild', 'Claude-WSL.cmd') {
+        Copy-Item -LiteralPath (Join-Path $root $item) -Destination (Join-Path $Destination $item) -Recurse
+    }
+}
+
 function Test-OtherDistribution {
     & wsl.exe -d Claude-Other -u root --exec /usr/bin/python3 -c "import socket;socket.create_connection(('1.1.1.1',443),5)" | Out-Null
     $LASTEXITCODE -eq 0
@@ -47,9 +54,11 @@ $local = (Get-NetIPAddress -AddressFamily IPv4 -InterfaceIndex $route.InterfaceI
 Write-Host "PowerShell $($PSVersionTable.PSVersion)"
 
 if ($Case -eq 'new') {
-    Step 'first start without Node.js'
-    & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'outputs/Assist.ps1') node
-    Confirm-That ((& (Join-Path $root 'runtime/node/node.exe') --version) -like 'v22.*') 'a private Node.js is ready'
+    Step 'offline startup and missing media'
+    & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-Bootstrap.ps1')
+    Confirm-That ($LASTEXITCODE -eq 0) 'local bootstrap checks passed'
+    & python.exe -B (Join-Path $PSScriptRoot 'test-bootstrap.py') --runner
+    Confirm-That ($LASTEXITCODE -eq 0) 'private Node 22 starts the local panel'
 }
 
 Step 'check'
@@ -262,8 +271,7 @@ try {
         Step 'a new version in another folder takes over'
         Invoke-Launcher 'Init'
         $copy = Join-Path $scratch 'new folder'
-        $null = New-Item -ItemType Directory -Path (Join-Path $copy 'runtime')
-        foreach ($item in 'outputs', 'panel', 'work', 'Claude-WSL.cmd') { Copy-Item -LiteralPath (Join-Path $root $item) -Destination $copy -Recurse }
+        Copy-TestRelease $copy
         foreach ($item in 'prepare-proxy.cjs', 'subscription.cjs', 'clash-groups.cjs', 'vendor') { Copy-Item -LiteralPath (Join-Path $root "runtime/$item") -Destination (Join-Path $copy 'runtime') -Recurse }
         $newProxy = Join-Path $copy 'runtime\proxy\mihomo.exe'
         & (Join-Path $copy 'outputs/Setup.ps1') -Adopt
@@ -311,8 +319,7 @@ try {
 
         Step 'uninstall the old version with its distribution'
         $fresh = Join-Path $scratch 'fresh folder'
-        $null = New-Item -ItemType Directory -Path (Join-Path $fresh 'runtime')
-        foreach ($item in 'outputs', 'panel', 'work', 'Claude-WSL.cmd') { Copy-Item -LiteralPath (Join-Path $root $item) -Destination $fresh -Recurse }
+        Copy-TestRelease $fresh
         $sentinel = Join-Path $fresh 'runtime/proxy/mine.txt'
         $null = New-Item -ItemType File -Path $sentinel -Force
         $found = (& (Join-Path $fresh 'outputs/Setup.ps1') -CheckOnly -Json | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object Name -eq '旧版文件夹').Detail

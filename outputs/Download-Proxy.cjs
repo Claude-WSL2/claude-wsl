@@ -1,6 +1,6 @@
 // node Download-Proxy.cjs ADDRESS PORT SOURCE TEST_URL [SYSTEM_PROXY]
-// Writes runtime/proxy/download.yaml: a mihomo that carries the downloads of setup, first through the
-// proxy of Windows, otherwise through the node entered in the panel. Prints which ones it can use.
+// Use --image instead of TEST_URL for Ubuntu: require the complete pinned route.
+// The legacy package path tries the Windows proxy and the node entered in the panel.
 // Setup deletes the file and stops the proxy before the egress guard opens the network.
 const dns = require('node:dns');
 const fs = require('node:fs');
@@ -10,7 +10,7 @@ const { spawnSync } = require('node:child_process');
 async function build(runtime, [address, port, source, url, systemProxy]) {
   const proxies = [], groups = [], members = [], labels = [];
   let more = { dns: { enable: false } };
-  if (systemProxy) {
+  if (systemProxy && url !== '--image') {
     const { hostname, port: systemPort } = new URL(systemProxy);
     const { address: server } = await dns.promises.lookup(hostname, { family: 4 }).catch(() => ({}));
     if (server) {
@@ -23,6 +23,13 @@ async function build(runtime, [address, port, source, url, systemProxy]) {
   const made = spawnSync(process.execPath, [path.join(runtime, 'prepare-proxy.cjs'), address, source, 'download', '--print'], { encoding: 'utf8', maxBuffer: 64 << 20 });
   if (made.status === 0) {
     const saved = JSON.parse(made.stdout);
+    if (url === '--image') {
+      // Keep the final exit, subscription policy, DNS and MATCH rule together.
+      delete saved['interface-name']; // No adapter named "download".
+      return { labels: ['固定出口'], config: {
+        ...saved, port: Number(port), 'allow-lan': false, 'log-level': 'silent',
+      } };
+    }
     const exit = saved.proxies.find(p => p.name === 'Pinned exit');
     // The node in front of the fixed exit is enough and saves the traffic of the fixed exit.
     const node = exit?.['dialer-proxy'] ?? 'Pinned exit';

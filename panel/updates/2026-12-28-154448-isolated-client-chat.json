@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-28",
+  "items": [
+    {
+      "icon": "desktop",
+      "title": "两端 Claude 可在后台验证真实图片聊天",
+      "summary": "开发测试新增独立 Windows 窗口站和真实聊天框验证。Windows 使用本机网络，Linux 沿用隔离工作区与固定出口，不占用日常桌面和剪贴板。",
+      "detail": "在源码目录运行 python -B work/tests/background-desktop.py --chat，可用 --target windows 或 --target linux 指定平台。每端最多提交一次连接探测和一条带测试图片的消息，可能计费。仅查看启动和模型发现使用 --live。此次不修改日常应用的网络设置，无需更新 Linux 环境。"
+    }
+  ]
+}

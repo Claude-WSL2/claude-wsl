@@ -369,16 +369,14 @@ def application_environment():
 def app_exec(arguments):
     if not arguments or arguments[0] not in ('claude','codex'):fail('Unknown desktop application.')
     role,*extra=arguments
-    for argument in extra:
-        if not (argument.startswith('/') or argument.startswith('file://') or argument.startswith(role+'://')):
-            fail('Only local paths and application links are accepted.')
+    from claude_launch import desktop_command, x11
+    command = desktop_command(role, extra)
     env=os.environ.copy();env.update(application_environment())
     env.pop('XCURSOR_SIZE',None)  # The nested Xfce display manages its own pointer.
-    env.update(GALLIUM_DRIVER='d3d12',GDK_BACKEND='x11',XDG_CURRENT_DESKTOP='XFCE',XDG_SESSION_TYPE='x11',ELECTRON_OZONE_PLATFORM_HINT='x11')
-    env.pop('WAYLAND_DISPLAY',None);env.pop('SESSION_MANAGER',None)
-    executable='/usr/lib/claude-desktop/claude-desktop' if role=='claude' else '/usr/bin/chatgpt'
-    storage = ['--password-store=basic'] if role == 'claude' else []
-    os.execve(executable,[executable,*storage,'--ozone-platform=x11','--proxy-server=http://127.0.0.1:3128','--proxy-bypass-list=localhost;127.0.0.1;[::1]',*extra],env)
+    x11(env)
+    env.update(GALLIUM_DRIVER='d3d12', XDG_CURRENT_DESKTOP='XFCE', XDG_SESSION_TYPE='x11')
+    env.pop('SESSION_MANAGER', None)
+    os.execve(command[0], command, env)
 
 def root_log(name):
     if name not in ('relay-worker.log','rdp-worker.log','watchdog.log'):fail('Unexpected worker log name')

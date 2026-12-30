@@ -95,7 +95,16 @@ module.exports = {
   },
   open(root, name, hold = false, point = null, launch = spawn) {
     // "start cmd.exe" creates a second, visible console even with windowsHide.
-    // Xfce has its own launcher and reports failures in a dialog.
+    // Wait only for the short-lived dispatcher. It starts the bridge without a console.
+    if (name === 'desktop') {
+      return new Promise((resolve, reject) => {
+        const child = launch(POWERSHELL, ['-NoProfile', '-NonInteractive', '-STA', '-WindowStyle', 'Hidden',
+          '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'outputs', 'Start-App.ps1'), 'desktop', '-Detach'],
+          { stdio: 'ignore', windowsHide: true });
+        child.once('error', reject);
+        child.once('exit', code => code === 0 ? resolve() : reject(new Error('Desktop launch failed')));
+      });
+    }
     if (name === 'trial') {
       return launch(POWERSHELL, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
         path.join(root, 'outputs', 'Start-Trial-Desktop.ps1'), '-Detach'],
@@ -115,7 +124,7 @@ module.exports = {
   hasProxyBinary: root => fs.existsSync(path.join(root, 'runtime', 'proxy', 'mihomo.exe')),
   proxyProgram: root => path.join(root, 'runtime', 'proxy', 'mihomo.exe'),
   fetchProxyProgram: root => run(POWERSHELL, script(root, ['-ProxyOnly']), { timeout: 600000 }),
-  latestVersion: root => run(POWERSHELL, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'outputs', 'Update-Project.ps1'), '-Action', 'Check'], { timeout: 30000 }),
+  latestVersion: root => run(POWERSHELL, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'outputs', 'Update-Project.ps1'), '-Action', 'Check'], { timeout: 55000 }),
   updateProject: (root, sha) => run(POWERSHELL, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'outputs', 'Update-Project.ps1'), '-Action', 'Apply', '-Sha', sha], { timeout: 600000 }),
   // For outputs/Diagnose.ps1. Otherwise the error is gone when this window closes.
   saveJob(root, { title, ok, steps, log = [] }) {

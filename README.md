@@ -2,12 +2,28 @@
 
 # Claude-WSL
 
-在 Windows 上用独立的 WSL 2 发行版运行 Claude Code、Claude Desktop 和 Firefox。你指定一个固定的公网 IPv4，Claude-WSL 持续核对实际出口。检测到地址不符时，立即切断工作环境的网络。
+Claude-WSL 的首要目标是**在保持网络隔离和固定公网 IPv4 出口的前提下，让 Claude Desktop 在 Windows 上用起来像原生应用**。
 
-**[下载 Windows x64 压缩包](https://github.com/Claude-WSL2/claude-wsl/archive/refs/heads/main.zip)** · [安装](#安装) · [让 AI 协助安装](#让-ai-协助安装) · [日常使用](#日常使用) · [出错时](#出错时) · [更新](#更新) · [卸载](#卸载) · [网络限制](#网络隔离与限制)
+Claude Desktop 运行在独立的 WSL 2 发行版中。你指定固定出口，Claude-WSL 持续核对实际地址，检测到不符时立即切断工作环境的网络。项目同时支持 Claude Code、Firefox 和 Linux 桌面。
+
+**[下载 main 程序包（不含启动依赖）](https://github.com/Claude-WSL2/claude-wsl/archive/refs/heads/main.zip)** · [安装](#安装) · [让 AI 协助安装](#让-ai-协助安装) · [日常使用](#日常使用) · [出错时](#出错时) · [更新](#更新) · [卸载](#卸载) · [网络限制](#网络隔离与限制)
 
 > [!IMPORTANT]
 > Claude-WSL 运行时，共享网络的其他 WSL 2 发行版和 Docker Desktop 也会失去直连能力。需要恢复时，先保存 Claude-WSL 里的工作，再点“状态” → “全部停止”。关闭面板不会停止已启动的环境。
+
+## 项目目标与取舍
+
+优先完善 Claude Desktop 的日常操作，包括从资源管理器拖放、选择附件、保存下载、复制粘贴、跨屏使用窗口和接收通知。目标是让用户在熟悉的 Windows 界面完成这些操作，无需手动转换路径或在两个桌面之间搬运文件。各功能的实际支持范围见下文。
+
+评估新功能时，先确认 Claude 的联网操作始终经过隔离环境和指定出口。代理不可用或出口校验失败时，不得回退到直连，也不得把联网请求转交给未受同等保护的 Windows 程序。满足这一前提后，优先复用 Windows 原生控件和 Claude 自身的交互。验收时从真实 Claude Desktop 入口检查操作、取消与失败后的行为，并复核出口状态。
+
+## Windows x64 完整包
+
+新电脑可使用经核验的完整包。先用 `Get-FileHash .\文件名.zip -Algorithm SHA256` 与可信发布方提供的摘要比对，再解压到新的长期目录，双击 `Claude-WSL.cmd`。首次下载较大，包内有 Node.js、mihomo、WebView2 离线安装程序和 WSL MSI。无需预装 Node 或联网即可启动面板本地服务。缺少 WebView2 时会校验并运行本地安装程序，失败时尝试用已有浏览器打开。
+
+请先开启硬件虚拟化，确保系统支持 WSL 2 且本地组件齐全。点“自动安装 WSL”后按提示授权启用虚拟机平台、安装 MSI，重启电脑再打开面板。摘要或微软签名无法核实时停止安装。完整包不含 Ubuntu 和 Linux 应用，请另备可信离线介质或使用已核验的固定出口，出口未就绪时不要继续联网安装。
+
+上方 main ZIP 和原有按 main 提交更新的功能只提供程序。旧目录仍可用已有 Node 和系统组件，启动器不再联网补装。缺少 Node 时可从可信介质安装 Node.js 22 x64 并加入 PATH。更新启动依赖时请按新版完整包另解压并沿用旧版设置，不要覆盖正在使用的代理目录。依赖版本、来源和许可见 `outputs/bootstrap.json`、`runtime/node/LICENSE` 和 `runtime/bootstrap/`。
 
 ## 安装
 
@@ -28,9 +44,11 @@
 <details>
 <summary>首次启动与安装下载会使用哪些网络？</summary>
 
-控制面板使用 WebView2。缺少 Node.js 或 WebView2 时，启动器会尝试自动下载。WebView2 无法安装时，面板会尝试在浏览器里打开。
+启动面板所需的本地组件见上方“Windows x64 完整包”。
 
-下载 Ubuntu 等安装文件时，程序会尝试可用的代理（包括系统代理、环境变量指定的代理或面板中的节点），失败后可能直连。下载中断后支持续传。读取订阅前需要先下载 mihomo，这一步还不能使用订阅里的节点。如果无法直连 GitHub，可在启动前打开 Clash Verge 的系统代理。
+自动下载 Ubuntu 镜像时，程序使用面板配置的完整代理线路。读取校验清单和传输镜像前后，两个 HTTPS 检测站点都须返回你填写的最终出口 IPv4。检测失败、代理不可用或服务器要求跳转时，程序会停止，不会改用其他线路或直连。请核对代理设置后重新安装或点“继续安装”，未完成的镜像支持续传。重装时先取得镜像，再删除旧环境。这些检查只覆盖请求前后，传输期间尚无 Linux 出口守护。
+
+**其他首装步骤仍有直连风险。** 完整包已放好 `runtime/proxy/mihomo.exe`。此版本的安装脚本在缺少该文件时仍可能联网下载，Linux 软件包下载也尚未采用上述核验。介质缺失请先从可信完整包补齐，未确认隔离和出口前不要继续这些步骤。
 
 装好 Linux 环境后，程序会核验固定出口，再安装 Claude 等应用。[运行时的网络规则](#网络隔离与限制)也适用于这些应用。
 
@@ -42,7 +60,7 @@
 
 ```text
 请帮我在 Windows 上安装 Claude-WSL（https://github.com/Claude-WSL2/claude-wsl）。
-优先使用已有的程序目录。找不到时，下载仓库的 main 分支压缩包并解压到长期保留的目录。
+优先使用已有的程序目录。找不到时，优先使用已核验的完整包并解压到长期保留的目录。
 在程序目录用 PowerShell 运行 .\Claude-WSL.cmd check，区分“缺少”和“待办”。
 如果发现已有安装或未完成的安装，请先报告状态并保留现有文件。
 说明对其他 WSL 和 Docker 的影响，再用 .\Claude-WSL.cmd panel 打开控制面板。
@@ -53,13 +71,17 @@
 请让我确认 Claude Code 能进入交互界面。分别报告网络和应用状态，未验证时说明原因。
 ```
 
-- `check` 只检查环境。首次安装时，mihomo、防火墙规则、发行版和代理配置显示“待办”属于正常情况。缺少 Node.js 时可先打开面板，让启动器尝试下载。
+- `check` 只检查环境。首次安装时，mihomo、防火墙规则、发行版和代理配置显示“待办”属于正常情况。缺少 Node.js 时请先准备可信本地介质。
 - `panel` 和 `setup` 都只打开控制面板。命令返回后，仍需在面板完成安装。
 - `status` 显示“网络正常”才表示出口核验通过。“未运行”也可能返回退出码 0。应用能否启动需要另行确认。
 
 ## 日常使用
 
 在“状态”页启动应用和管理项目。习惯用 PowerShell 的用户可以直接查看[命令行](#命令行)。
+
+**打开和退出 Claude Desktop**。从面板或 Windows 快捷方式启动独立窗口，无需保留命令行窗口。再次点击时会核验固定出口，发现已有 Claude 窗口就尝试将它恢复到前台。如果 Windows 阻止切换焦点，请点任务栏中闪烁的图标。启动期间连续点击会合并处理。
+
+点 **×** 关闭当前窗口。要完整退出应用，请先等待文件传输结束，在 Claude 中按 **Ctrl+Q**。关闭面板或退出 Claude 都会保留隔离环境和其他任务。需要释放共享网络时，保存所有任务后再点“全部停止”。
 
 **从 Windows 直接启动应用**。在“安装内容”页点“管理 Windows 快捷方式”，为控制面板、Claude Desktop、Claude Code、Firefox、文件管理器、Linux 终端和 Xfce 桌面分别勾选“桌面”或“开始菜单”，点“应用更改”。只会为已识别的组件提供新入口。开始菜单中的快捷方式放在当前用户的 Claude-WSL 文件夹里。文件管理器、Linux 终端和 Xfce 桌面的快捷方式名称分别以 File Manager、Linux Terminal 和 Xfce Desktop 结尾。启动应用仍会核验网络出口。
 
@@ -89,13 +111,13 @@
 
 仍未解决时，点“维护” → “**生成诊断报告**”。面板打不开时，在程序文件夹里打开 PowerShell，运行 `.\Claude-WSL.cmd diagnose`。即使安装中断、WSL 无法启动或没有管理员权限，也可以收集诊断信息。
 
-报告包含安装进度、网络、代理、出口守卫状态和近期错误，保存在 Windows 的“下载”文件夹，完成后自动打开。程序会过滤密码、订阅链接、节点、公网 IP、用户名和 Wi-Fi 名。报告不会自动上传，分享前请再检查一遍。
+诊断只读取本机安装进度、网络和代理设置及近期错误，不访问下载站点，也不启动发行版。仅在确认发行版正在运行时读取 Linux 日志和已有的出口守卫记录。历史记录不能证明当前网络连通。报告保存在 Windows 的“下载”文件夹，完成后自动打开。程序会过滤密码、订阅链接、节点、公网 IP、用户名和 Wi-Fi 名。报告不会自动上传，分享前请再检查一遍。
 
 ## 更新
 
 已安装 Claude-WSL 的用户更新程序后，首次打开面板会看到新公告。点“查看更新详情”可展开说明、回看往期公告。关闭后，本机记住已读内容，同一天有新公告也会再次提示。随时可以点面板上方的“更新公告”离线查看，首次安装前也能看。
 
-1. **更新程序。** 面板打开时会自动检查版本，也可以点“检查更新”。点“更新程序”后，面板会替换 Windows 程序文件并刷新，保留代理设置和正在运行的 Claude。用 Git 克隆的用户请在仓库里运行 `git pull`，再双击 `Claude-WSL.cmd`。
+1. **更新程序。** 打开面板不会联网查版本。请先启动 Claude-WSL，等固定 IP 验证通过后点“检查更新”。检查和下载都通过正在运行的隔离工作区进行。断网或验证失效时，请恢复连接并重新检查。点“更新程序”后，面板会替换 Windows 程序文件并刷新，保留代理设置和正在运行的 Claude。用 Git 克隆的用户请在仓库里运行 `git pull`，再双击 `Claude-WSL.cmd`。
 2. **更新 Linux 环境。** 面板提示时再执行。这会关闭 Claude-WSL 里的程序，请先保存工作。需要添加组件时，在“安装内容”中勾选后点“更新”。
 3. **更新应用和系统补丁。** 在“维护”页更新 Ubuntu 安全补丁、Node.js、Firefox 和 Claude Desktop，在“查看详细记录”中对比版本。Claude Code 会自行更新。
 
@@ -152,6 +174,28 @@
 
 Claude Desktop 使用 Electron 的 `--password-store=basic`，本机保存的登录凭据不再受系统密钥环保护。请妥善保管 Linux 用户目录和个人备份，避免在共享账户中使用。
 
+### 启动设置
+
+打开控制面板的“安装内容 → 启动设置”，可以调整 Windows 文件选择器、再次启动时恢复窗口、跨系统粘贴文件、拖放和独立窗口指针尺寸。默认沿用原有行为。关闭文件粘贴也会停用拖放，重新开启后会沿用之前的拖放选择。保存后请完全退出对应应用再启动。Xfce 的指针尺寸仍由桌面管理。
+
+设置保存在当前程序目录的 `runtime/launch.json`。没有文件时使用默认值，文件损坏时会提示并使用默认值。点“恢复默认”后还需要点“保存”。只更新 Windows 程序时，旧 Linux 环境仍按已安装的功能启动。更新 Linux 环境后才会使用新的公共启动脚本。
+
+临时选项优先于 Windows 环境变量，环境变量优先于面板保存值。可在 PowerShell 中这样临时关闭原生文件选择器并指定指针大小。
+
+```powershell
+.\outputs\Start-Claude-WSL.ps1 -Mode Run -Command /usr/local/bin/claude-desktop -LaunchOptions 'nativeDialogs=off,pointerSize=24'
+```
+
+| 临时选项 | Windows 环境变量 |
+| --- | --- |
+| `nativeDialogs` | `CLAUDE_NO_NATIVE_DIALOGS` |
+| `restoreWindow` | `CLAUDE_NO_DESKTOP_WAKE` |
+| `filePaste` | `CLAUDE_NO_FILE_PASTE` |
+| `dragDrop` | `CLAUDE_NO_DESKTOP_DROP` |
+| `pointerSize` | `XCURSOR_SIZE` |
+
+开关选项用 `on` 或 `off`，对应的 `CLAUDE_NO_*` 环境变量用 `0` 开启、`1` 关闭。指针尺寸为 1 到 9999 的整数，临时选项也可用 `auto`。运行 `node .\panel\launch.cjs` 可查看保存值、环境变量覆盖项和当前有效偏好，无需启动 WSL。输出只含上述设置，不含代理、密钥或个人路径。启动设置无法更改出口校验、代理和网络隔离规则。
+
 ### 独立窗口的鼠标指针
 
 更新 Windows 程序和 Linux 环境后，完全退出应用再打开。独立窗口按 Windows 指针大小和启动时鼠标所在屏幕的缩放比例选择指针尺寸，扣除 WSLg 已应用的缩放。无法确认 WSLg 比例时只采用基础尺寸。实际大小取决于 Linux 指针主题，窗口移到另一块屏幕后不会实时调整。
@@ -196,17 +240,33 @@ Windows 与 Xfce 可以双向复制文字和图片。单次复制失败时可重
 
 直接在支持图片的应用中粘贴截图可得到图片。用控制面板的“粘贴截图或文件”会把文件保存到 `~/Downloads/Imports` 并尝试复制 Linux 路径。如果剪贴板被占用，导入窗口中仍会显示已保存的路径。
 
+## 在 Claude Desktop 中打开和保存 Windows 文件（试用）
+
+更新 Windows 程序和 Linux 环境，完全退出 Claude Desktop，再通过 Windows 快捷方式或 `Claude-WSL.cmd desktop` 打开独立窗口。
+
+- **上传附件**。在聊天输入框点“+” → “上传”，在 Windows 窗口中按住 Ctrl 或 Shift 选择多个文件。确认后，程序将所选内容复制到隔离环境的 `~/Downloads/Imports` 批次目录，核验后交给 Claude。Windows 原件保留，同批次重名的副本会追加编号。Claude 可能在发送消息前上传附件。
+- **保存下载**。点击 Claude 生成文件的下载按钮，选择 Windows 目录和文件名。遇到同名文件时，可确认覆盖、返回改名或取消。下载先写入临时文件，校验长度与 SHA-256 后才提交。如果目标在传输期间发生变化，程序会停止保存。请等文件出现在目标目录后再退出。
+- 请选择本地固定磁盘上的文件和目录。网络路径、重解析点和未下载的云端文件不受支持。一次处理一个选择或保存请求。Claude 的附件格式和大小限制仍然适用。
+- 仅接管独立窗口的文件选择请求。Claude 的联网和下载仍通过隔离环境及固定出口。启动前设置 Windows 环境变量 `CLAUDE_NO_NATIVE_DIALOGS=1` 可恢复 Linux 对话框。只更新 Windows 程序时，旧 Linux 环境继续使用原有窗口。
+
 ## 从 Windows 拖放到 Claude Desktop（试用）
 
-更新 Windows 程序和 Linux 环境后，关闭并重新运行 `Claude-WSL.cmd desktop`，打开独立的 WSLg 窗口。在 Windows 资源管理器中选中一个或多个本地文件，用鼠标左键拖到 Claude 聊天区，看到 Claude 的拖放提示后松手。窗口移动、调整大小或换到不同缩放的屏幕时，会自动跟踪位置。
+更新 Windows 程序和 Linux 环境后，关闭并重新运行 `Claude-WSL.cmd desktop`，打开独立的 WSLg 窗口。用鼠标左键从其他 Windows 窗口拖入内容。程序按来源提供的数据格式处理，窗口移动、调整大小或换到不同缩放的屏幕时，会自动跟踪位置。
 
-- 悬停时会把文件名交给隔离环境，拖出窗口可取消。松手并确认目标后才复制内容到 `~/Downloads/Imports` 下的批次目录。Windows 原件保留。Claude 可能立即上传附件，请先确认当前对话和文件。拖放不会发送消息。
-- 一次最多拖入 64 个普通文件，实际数量、格式和大小还受 Claude 限制。文件夹请先压缩。只支持独立窗口，多个 Claude 窗口无法区分时会拒绝拖放。未看到附件时请先检查对话和导入目录，再尝试 **Ctrl+C** 和 **Ctrl+V**。
+- **文件和图片**。拖到 Claude 聊天区。支持本地文件和文件夹、提供文件内容的虚拟文件、PNG、JPEG，以及 Windows 位图（DIB、DIBV5、Bitmap）。位图会转为 PNG。虚拟文件和图片在松手后读取，传输结束后清理 Windows 临时副本。
+- **文字和网址**。拖到输入框，单独拖入网址默认按文字插入。文字单次最多 16 MiB（UTF-8）。
+- **网页选区**。来源提供 HTML 时，保留选区中的 HTTP 和 HTTPS 超链接、行内代码、删除线和列表，去掉脚本、事件、样式和嵌入图片。拖入选区不会访问链接。HTML 与纯文本内容不一致时优先保留选中的文字。实测 Windows 和 Linux 版 Claude 都会忽略 HTML 加粗、斜体和下划线，程序不自动改写为 Markdown。普通文字的 Ctrl+V 粘贴继续由 WSLg 处理。
+- **下载链接作为附件**。来源提供网址且悬停提示可下载时，按住 **Ctrl** 拖到聊天区再松开鼠标。仅支持可直接下载的 HTTPS 域名链接（443 端口，单个文件最多 64 MiB）。请求只在 Linux 隔离环境通过现有固定出口代理发出，失败即停止。不会携带浏览器登录信息、跟随跳转或下载 HTML 页面。需要登录或跳转时，可先保存文件再拖入。
+- **窗口和取消**。先匹配窗口标题，重名时再核对各窗口的相对位置和大小。不能唯一确定目标时停止，请先最小化其他同名窗口。拖出窗口或按 Esc 可在松手前取消。较慢的传输会显示托盘进度，可点击图标停止。已经交给 Claude 的附件需在对话中移除。
+- **来源兼容性**。已实测 Chrome 本地测试页的图片、文字和链接，以及资源管理器的文件。微信、QQ 尚待手动实测，能否拖入取决于客户端提供的数据格式。
+
+- 拖入本地文件时，悬停会把文件名交给隔离环境，拖出窗口可取消。松手并确认目标后才复制内容到 `~/Downloads/Imports` 下的批次目录。Windows 原件保留。Claude 可能立即上传附件，请先确认当前对话和文件。拖放不会发送消息。
+- 文件夹按原目录结构复制，包含隐藏文件和空目录。桥接层将每个选中的顶层项目交给 Claude，由当前界面决定是否接收。请留意目录中的敏感内容。文件系统链接和未下载的云端文件无法复制。只支持独立窗口。未看到附件时请先检查对话和导入目录，再尝试 **Ctrl+C** 和 **Ctrl+V**。
 - 启动前在 Windows 设置 `CLAUDE_NO_DESKTOP_DROP=1` 可单独关闭拖放。`CLAUDE_NO_FILE_PASTE=1` 同时关闭文件粘贴和拖放。
 
 ## 双向复制文件
 
-文件粘贴功能仍在试用。先更新 Windows 程序和 Linux 环境，再重新打开 Xfce 或独立窗口。建议先用 **Ctrl+C** 复制。**从 Windows 剪切到 Linux 可能移走原件**，从 Xfce 粘贴到 Windows 则始终复制。
+文件粘贴功能仍在试用。先更新 Windows 程序和 Linux 环境，再重新打开 Xfce 或独立窗口。**向 Claude 等图形应用粘贴附件始终复制**。从 Windows 剪切到 Linux 桌面、文件管理器和终端可能移走原件，从 Xfce 粘贴到 Windows 则始终复制。
 
 ### 从 Xfce 复制文件到 Windows（试用）
 
@@ -230,8 +290,9 @@ Windows 与 Xfce 可以双向复制文字和图片。单次复制失败时可重
 
 备用键为 **Ctrl+Alt+V**。快捷键只在检测到文件列表并匹配前台窗口时尝试注册，若与系统或应用冲突可能无效。传输期间请保持焦点，较大任务可单击托盘图标取消。取消或失败时可能已有部分文件保存，重试前请检查目标目录。同名文件会保留两份，如 `报告 (2).pdf`。
 
-- 终端和附件的复制文件存放在 `~/Downloads/Imports/<批次>/`，清理导入记录会删除这些文件。剪切到这两类位置会保存到 `~/ClipboardFiles/<批次>/`，纳入个人文件备份。桌面及自行选择的目录按原备份范围处理，重装前请另存未备份的文件。
-- **Ctrl+X 会移动文件**。如需始终保留 Windows 原件，请用 Ctrl+C，或在启动前设置 `CLAUDE_FILE_PASTE_MOVE=0`。整批落盘、读回校验、交付和来源复查通过后，由资源管理器处理原件。应用请求文件列表不代表上传成功。结果不明时核对两端，程序不会重放删除。
+- **附件只复制**。即使在资源管理器按了 Ctrl+X，粘贴为附件时也保留 Windows 原件。剪贴板仍可能处于剪切状态，再粘贴到其他目录前请重新复制。请在 Claude 内确认附件是否添加成功。
+- 附件和复制到终端的文件存放在 `~/Downloads/Imports/<批次>/`，清理导入记录会删除这些副本。剪切到终端的文件存放在 `~/ClipboardFiles/<批次>/`，纳入个人文件备份。桌面及自行选择的目录按原备份范围处理，重装前请另存未备份的文件。
+- **桌面、文件管理器和终端仍支持移动**。如需保留 Windows 原件，请用 Ctrl+C，或在启动前设置 `CLAUDE_FILE_PASTE_MOVE=0`。整批落盘、读回校验、交付和来源复查通过后，由资源管理器处理原件。结果不明时核对两端，程序不会重放删除。
 - 不支持网络路径、链接、未下载的占位文件。加密文件和带附加数据流的文件请使用复制。输入状态、窗口标题或会话无法确认时，请使用面板“粘贴截图或文件”或 `Claude-WSL.cmd paste`。旧导入命令保持原有行为。
 - 交互终端使用独立的 tmux 会话，标题和滚动行为可能变化。带参数的命令、第三方终端、自定义提示符或无法识别的输入界面可能无法使用快捷键。启动前在 Windows 设置 `CLAUDE_NO_FILE_PASTE=1` 可停用新增监听和独立终端包装。
 
@@ -295,7 +356,9 @@ Claude Code / Claude Desktop / Firefox → 出口守卫 → 可选的中转节�
 
 ## 开发与测试
 
-每个 PR 在 [panel/updates/](panel/updates/) 新增一个 JSON 文件，文件里只写一期公告对象。文件名用 `YYYY-MM-DD-HHmmss-简短主题.json`，时间采用 24 小时制，主题用小写英文字母、数字和连字符。例如 [2026-12-27-170335-independent-notes.json](panel/updates/2026-12-27-170335-independent-notes.json)。文件名日期须与 `date` 一致，无需改动程序文件清单。
+开发测试工具和说明放在 `work/tests/`，CI 配置和脚本放在 `.github/`。请用 `git clone` 获取完整源码。GitHub ZIP 和在线更新通过 `.gitattributes` 的 `export-ignore` 排除这两个目录，不将其加入 `outputs/program-files.list`。发布程序不能依赖这两个目录。更新不会主动删除旧版本留下的测试文件。
+
+仅改动上述两个目录之一或两者的 PR 免公告，照常运行 CI。其他以 `main` 为目标的 PR（含混合改动）须在 [panel/updates/](panel/updates/) 新增一个 JSON 文件，文件里只写一期公告对象。文件名用 `YYYY-MM-DD-HHmmss-简短主题.json`，时间采用 24 小时制，主题用小写英文字母、数字和连字符。例如 [2026-12-27-170335-independent-notes.json](panel/updates/2026-12-27-170335-independent-notes.json)。文件名日期须与 `date` 一致，无需改动程序文件清单。
 
 面板合并读取独立文件和旧版 `panel/updates.json`，按日期倒序展示。同日先按文件名倒序，再按旧档案中的顺序展示。较早编写的公告晚合入时，自动弹窗优先展示未读公告。CI 检查新增文件和文案，禁止改写或删除历史公告。旧分支同步主线时，把本次新增的对象移到独立文件，旧档案保持与主线一致。
 
@@ -312,27 +375,14 @@ Claude Code / Claude Desktop / Firefox → 出口守卫 → 可选的中转节�
 | `work/linux/` | Linux 端文件 |
 | `work/rebuild/guest/` | 组件清单和部署工具，见[说明](work/rebuild/guest/README.md) |
 | `work/rebuild/` | 离线发布包，见[说明](work/rebuild/README.md)。远程桌面和远程 SSH 见[主机说明](work/rebuild/host/README.md) |
-| `work/tests/` | 测试 |
+| `work/tests/` | 测试工具和说明，仅源码检出包含 |
 
 </details>
 
 <details>
 <summary>本地测试与 CI</summary>
 
-```sh
-node --test work/tests/test-panel.cjs
-node work/tests/test-mihomo.cjs /path/to/mihomo
-python3 work/tests/test-import.py
-python3 work/tests/test-clipboard-files.py
-powershell.exe -NoProfile -STA -File work/tests/Test-ClipboardFiles.ps1
-powershell.exe -NoProfile -STA -File work/tests/Test-ClipboardShell.ps1
-pwsh -NoProfile -File work/tests/Test-Diagnose.ps1
-pwsh -NoProfile -File work/tests/Test-XfceLaunch.ps1
-docker run --rm --privileged -v "$PWD:/src:ro" ubuntu:24.04 bash /src/work/tests/guest-e2e.sh
-work/tests/setup-resume.sh /path/to/ubuntu-24.04-wsl-amd64.wsl   # 安装中断后的继续和重装，需要 Docker 和 pwsh
-```
-
-在 Windows 上另外运行 `powershell.exe -NoProfile -File .\work\tests\Test-ProxyRestart.ps1` 和 `Test-Window.ps1`。GitHub Actions 还会在真实的 Windows 和 WSL 2 上运行 `Test-Windows.ps1`，覆盖安装、面板、隔离、导入、应用安装和更新。它会改动系统，只适合一次性机器。
+请在完整源码检出中按[本地测试指南](https://github.com/Claude-WSL2/claude-wsl/blob/main/work/tests/README.md)运行桌面后台验证和专项测试。
 
 每个 PR 聚焦一个主题。超过 500 行增删时，请在 PR 里说明拆分方式或需要一起提交的原因。测试随实现一起提交。草稿不会自动入队。
 

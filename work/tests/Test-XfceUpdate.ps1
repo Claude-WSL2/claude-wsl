@@ -38,7 +38,7 @@ try {
     [void][IO.Directory]::CreateDirectory($copy)
     $list = Get-Content -LiteralPath (Join-Path $root 'outputs/program-files.list')
     foreach ($file in $list) {
-        if ($file -notmatch '^(work/linux/|work/rebuild/guest/|outputs/(Start-Trial-Desktop\.ps1|Start-Claude-WSL\.ps1|Clipboard-Files\.(cs|ps1)|Desktop-Drop\.cs|Clipboard-Bridge\.cs|program-files\.list|Setup\.ps1)|Claude-WSL.cmd|panel/server.cjs)') { continue }
+        if ($file -notmatch '^(work/linux/|work/rebuild/guest/|outputs/(Launch\.ps1|Start-Trial-Desktop\.ps1|Start-Claude-WSL\.ps1|Clipboard-Files\.(cs|ps1)|Desktop-Drop\.cs|Native-Dialogs\.cs|Clipboard-Bridge\.cs|program-files\.list|Setup\.ps1)|Claude-WSL.cmd|panel/launch.cjs|panel/server.cjs)') { continue }
         $dest = Join-Path $package $file
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
         [IO.File]::Copy((Join-Path $root $file), $dest)
@@ -46,8 +46,8 @@ try {
     [IO.File]::WriteAllText((Join-Path $package 'version.txt'), "$sha 2026-01-01")
     # Replace the download only. Keep the real archive extraction and update logic.
     $source = [IO.File]::ReadAllText((Join-Path $root 'outputs/Update-Project.ps1'))
-    $stub = $source -replace 'Invoke-WebRequest [^\r\n]+? -OutFile \$archive', 'Copy-Item -LiteralPath $env:XFCE_UPDATE_FIXTURE -Destination $archive'
-    if ($source -eq $stub -or $stub.Contains('Invoke-WebRequest')) { throw 'Download not mocked' }
+    $stub = $source -replace 'Receive-UpdateFile [^\r\n]+? \$archive 300', 'Copy-Item -LiteralPath $env:XFCE_UPDATE_FIXTURE -Destination $archive'
+    if ($source -eq $stub -or $stub.Contains('Receive-UpdateFile "https://codeload.')) { throw 'Download not mocked' }
     [IO.File]::WriteAllText($script, $stub, [Text.Encoding]::UTF8)
     $env:XFCE_UPDATE_FIXTURE = $zip
     foreach ($pass in 1,2,3,4) {
@@ -71,7 +71,7 @@ try {
         if (($pass -lt 3) -ne ($LASTEXITCODE -eq 0)) { throw "Update pass $pass failed: $result" }
         if ($pass -eq 3 -and (!$result.Contains('Clipboard-Bridge.cs') -or !$result.Contains('Clipboard-Files.cs') -or !$result.Contains('aaaaaaa'))) { throw $result }
         if ($pass -eq 4 -and !$result.Contains('claude-clipboard-target')) { throw $result }
-        foreach ($file in 'Claude-WSL.cmd','outputs/Clipboard-Bridge.cs','outputs/Desktop-Drop.cs','work/linux/claude-desktop-drop','work/linux/claude-trial-desktop','work/linux/claude-restore-icons') {
+        foreach ($file in 'Claude-WSL.cmd','outputs/Clipboard-Bridge.cs','outputs/Desktop-Drop.cs','outputs/Native-Dialogs.cs','work/linux/claude-native-dialogs','work/linux/claude-desktop-drop','work/linux/claude-trial-desktop','work/linux/claude-restore-icons') {
             $actual = [IO.File]::ReadAllBytes((Join-Path $copy $file))
             $expected = [IO.File]::ReadAllBytes((Join-Path $root $file))
             if (![Linq.Enumerable]::SequenceEqual($actual, $expected)) { throw "Unexpected change: $file" }

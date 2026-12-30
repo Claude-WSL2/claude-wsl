@@ -1,10 +1,19 @@
 """Single-use XDND source for a standalone Claude Desktop projected by WSLg."""
+import base64
 import ctypes as C
+from fractions import Fraction
+import html
+from html.parser import HTMLParser
+import http.client
 from pathlib import Path
 import os
+import re
 import runpy
 import select
+import ssl
+import tempfile
 import time
+from urllib.parse import unquote, urlsplit
 
 gui = runpy.run_path(str(Path(__file__).with_name('claude-clipboard-target')))
 U, I, P, L = C.c_ulong, C.c_int, C.c_void_p, C.c_long
@@ -45,6 +54,191 @@ def require(ok):
         raise ValueError('Unconfirmed Claude Desktop drop')
 
 
+def selector(record):
+    encoded, *frames = record.split()
+    title = base64.b64decode(encoded, validate=True).decode('utf-8')
+    require(frames and all(re.fullmatch(r'-?\d+,-?\d+,[1-9]\d*,[1-9]\d*', f) for f in frames))
+    return title, [tuple(map(int, f.split(','))) for f in frames]
+
+
+def layout(frames):
+    # The projected Windows desktop can have a different origin and pixel scale.
+    left = min(x for x, y, w, h in frames)
+    top = min(y for x, y, w, h in frames)
+    scale = max(w for x, y, w, h in frames)
+    return [tuple(Fraction(n, scale) for n in (x - left, y - top, w, h)) for x, y, w, h in frames]
+
+
+def choose(found, target):
+    if target:
+        caption, frames = target
+        found = [item for item in found if caption in
+                 (item[0][2] + ' (Claude-WSL)', item[0][2] + ' [Claude-WSL]')]
+        require(len(found) == len(frames))
+        if len(found) > 1:
+            wanted, actual = layout(frames), layout([item[1] for item in found])
+            require(sorted(actual) == sorted(wanted))
+            found = [item for item, rect in zip(found, actual) if rect == wanted[0]]
+    require(len(found) == 1)
+    return found[0]
+
+
+def link_href(attrs):
+    """Allow only an unambiguous absolute web link. Never fetch it or resolve a base URL."""
+    values = [value for key, value in attrs if key == 'href']
+    if len(values) != 1 or not values[0]:
+        return None
+    value = values[0]
+    if re.search(r'[\s\x00-\x1f\x7f\\]', value):
+        return None
+    try:
+        url = urlsplit(value)
+        if (url.scheme not in ('http', 'https') or not url.hostname or url.username is not None
+                or url.port == 0 or re.search(r'[<>"%]', url.netloc)):
+            return None
+    except ValueError:
+        return None
+    return html.escape(value, quote=True)
+
+
+class Fragment(HTMLParser):
+    """Keep basic formatting and anchor destinations, never active content or embedded resources."""
+    tags = {'b', 'strong', 'i', 'em', 'u', 's', 'code', 'pre', 'p', 'div', 'blockquote',
+            'ul', 'ol', 'li', 'br', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'}
+
+    def __init__(self):
+        super().__init__()
+        self.parts, self.text, self.skip = [], [], []
+        self.anchor = False
+
+    def close_anchor(self):
+        if self.anchor:
+            self.parts.append('</a>')
+            self.anchor = False
+
+    def close(self):
+        super().close()
+        self.close_anchor()
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ('script', 'style', 'template', 'iframe', 'object', 'noscript'):
+            self.skip.append(tag)
+        if self.skip:
+            return
+        if tag == 'a':
+            self.close_anchor()
+            href = link_href(attrs)
+            if href:
+                self.parts.append(f'<a href="{href}">')
+                self.anchor = True
+        elif tag in self.tags:
+            self.parts.append('<' + tag + '>')
+            if tag == 'br' or (tag in ('li', 'p', 'div', 'blockquote', 'pre')
+                               and self.text and not self.text[-1].endswith('\n')):
+                self.text.append('\n')
+
+    def handle_endtag(self, tag):
+        if self.skip:
+            if tag == self.skip[-1]:
+                self.skip.pop()
+        elif tag == 'a':
+            self.close_anchor()
+        elif tag in self.tags and tag != 'br':
+            self.parts.append('</' + tag + '>')
+            if tag in ('p', 'div', 'pre', 'li', 'blockquote'):
+                self.text.append('\n')
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.parts.append(html.escape(data, quote=False))
+            self.text.append(data)
+
+
+def sanitized(fragment, plain):
+    parser = Fragment()
+    try:
+        parser.feed(fragment.decode('utf-8'))
+        parser.close()
+    except (UnicodeError, ValueError, AssertionError):
+        return plain, None
+    visible = ''.join(parser.text).strip()
+    # A source may include hidden text beyond the selection. Prefer the Unicode selection.
+    if not visible or '\0' in visible:
+        return plain, None
+    if plain and visible.split() != plain.split():
+        # Claude and Windows applications can add list markers to their text fallback.
+        unmarked = re.sub(r'(?m)^[ \t]*(?:[•*-]|\d+[.)])[ \t]+', '', plain)
+        if '<li>' not in parser.parts or visible.split() != unmarked.split():
+            return plain, None
+    return plain or visible, ''.join(parser.parts).encode('utf-8')
+
+
+def read_exact(stream, size):
+    require(0 <= size <= 16 * 1024 * 1024)
+    data = bytearray()
+    while len(data) < size:
+        part = stream.read(size - len(data))
+        require(part)
+        data.extend(part)
+    return bytes(data)
+
+
+def https_target(url):
+    # The only socket opened here is the namespace's existing loopback HTTP proxy.
+    require(len(url) <= 8192 and url.isascii() and not re.search(r'[\x00-\x20\x7f\\]', url))
+    parsed = urlsplit(url)
+    host = parsed.hostname or ''
+    require(parsed.scheme == 'https' and parsed.username is None and parsed.port in (None, 443)
+            and parsed.netloc.lower() in (host, host + ':443') and len(host) <= 253
+            and re.fullmatch(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}', host)
+            and not host.endswith(('.local', '.internal', '.localhost', '.lan', '.home', '.arpa')))
+    return host, (parsed.path or '/') + ('?' + parsed.query if parsed.query else '')
+
+
+def fetch(url, folder, active):
+    host, path = https_target(url)
+    conn = http.client.HTTPSConnection('127.0.0.1', 3128, timeout=12, context=ssl.create_default_context())
+    try:
+        conn.set_tunnel(host, 443)
+        # Retry a reset during tunnel/TLS setup only, before sending the GET.
+        try:
+            conn.connect()
+        except (ssl.SSLEOFError, ConnectionResetError):
+            conn.close()
+            require(active())
+            conn.connect()
+        conn.request('GET', path, headers={'Host': host, 'Accept-Encoding': 'identity'})
+        with conn.getresponse() as response:
+            # Never follow a redirect, carry browser credentials or attach a login page.
+            mime = response.headers.get_content_type()
+            require(response.status == 200 and mime not in ('text/html', 'application/xhtml+xml')
+                    and response.getheader('Content-Encoding', 'identity').lower() == 'identity')
+            limit = 64 * 1024 * 1024
+            expected = response.length
+            require(expected is None or 0 < expected <= limit)
+            leaf = response.headers.get_filename() or unquote(urlsplit(url).path.split('/')[-1])
+            if not leaf or '.' not in leaf:
+                leaf = 'download' + {'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp',
+                                     'application/pdf': '.pdf', 'text/plain': '.txt'}.get(mime, '.bin')
+            require(len(leaf.encode()) <= 255 and not re.search(r'[\x00-\x1f\x7f/\\:*?"<>|]', leaf)
+                    and not leaf.startswith('.') and not leaf.endswith(('.', ' ')))
+            start = time.monotonic()
+            with (folder / leaf).open('xb') as output:
+                while True:
+                    require(time.monotonic() - start < 60 and active())
+                    chunk = response.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    require(output.tell() + len(chunk) <= limit)
+                    output.write(chunk)
+                require(output.tell() and (expected is None or output.tell() == expected))
+                output.flush()
+                os.fsync(output.fileno())
+            return leaf
+    finally:
+        conn.close()
+
+
 def file_names(names):
     """Predict unique() in the empty batch directory without creating any files."""
     used = set()
@@ -69,7 +263,8 @@ def position(frame, point):
 
 
 class Drop(gui['Display']):
-    def __init__(self):
+    def __init__(self, selector=None):
+        self.selector = selector
         gui['configure']('gui')
         super().__init__()
         self.x.XCreateSimpleWindow.restype = U
@@ -126,8 +321,7 @@ class Drop(gui['Display']):
                         (proc / 'exe').readlink() == Path('/usr/lib/claude-desktop/claude-desktop') and
                         (proc / 'ns/net').readlink() == Path('/proc/self/ns/net').readlink())
                 found.append(((w, pid, title), bounds, size))
-        require(len(found) == 1)
-        return found[0]
+        return choose(found, self.selector)
 
     def current(self):
         return (self.identify()[0] == (self.window, self.pid, self.title) and
@@ -150,12 +344,17 @@ class Drop(gui['Display']):
     def reply(self, r):
         require(r.owner == self.source and r.selection == self.selection and self.current())
         prop = 0
-        if r.prop and r.target == self.uri:
-            self.x.XChangeProperty(self.d, U(r.requestor), U(r.prop), U(self.uri), 8, 0,
-                                   self.payload, len(self.payload))
+        if r.prop and r.target in self.offers:
+            payload = self.offers[r.target]
+            # Split large selections into X11 requests below the base request size.
+            for offset in range(0, len(payload), 65536):
+                block = payload[offset:offset + 65536]
+                self.x.XChangeProperty(self.d, U(r.requestor), U(r.prop), U(r.target), 8,
+                                       2 if offset else 0, block, len(block))
             prop = r.prop
         elif r.prop and r.target == self.atom('TARGETS'):
-            self.x.XChangeProperty(self.d, U(r.requestor), U(r.prop), U(4), 32, 0, C.byref(U(self.uri)), 1)
+            atoms = (U * len(self.offers))(*self.offers)
+            self.x.XChangeProperty(self.d, U(r.requestor), U(r.prop), U(4), 32, 0, atoms, len(atoms))
             prop = r.prop
         e = Event()
         e.notify = Notify(31, 0, 1, self.d, r.requestor, r.selection, r.target, prop, r.time)
@@ -198,17 +397,65 @@ class Drop(gui['Display']):
             time.sleep(.035)
         raise ValueError('Drop refused')
 
-    def hover(self, stream, home, line, relative, pattern):
-        cmd, self.batch, count = line(stream, first=True).split()
-        require(cmd == 'hover' and pattern.fullmatch(self.batch) and 1 <= int(count) <= 64)
-        names = file_names(relative(line(stream)) for _ in range(int(count)))
-        self.paths = [home / 'Downloads/Imports' / self.batch / n for n in names]
-        self.payload = ''.join(p.as_uri() + '\r\n' for p in self.paths).encode('ascii')
+    def enter(self, rich=None):
         require(not self.x.XGetSelectionOwner(self.d, U(self.selection)))
         self.x.XSetSelectionOwner(self.d, U(self.selection), U(self.source), self.timestamp())
         require(self.current())
-        self.send('XdndEnter', 5 << 24, self.uri, 0, 0)
+        self.offers = {self.atom('text/html'): rich} if rich else {}
+        self.offers[self.uri] = self.payload
+        self.send('XdndEnter', 5 << 24, *self.offers)
         self.entered = True
+
+    def download(self, url, stream, home, line):
+        files = runpy.run_path(str(Path(__file__).with_name('claude-clipboard-files')))
+        parent = files['private_folder'](home, 'Downloads', 'Imports')
+        final = parent / self.batch
+        def active():
+            return (self.identify()[0] == (self.window, self.pid, self.title)
+                    and not select.select([stream], [], [], 0)[0])
+        require(active())
+        with tempfile.TemporaryDirectory(prefix='.' + self.batch + '-', dir=parent) as stage:
+            identity = Path(stage).lstat()
+            leaf = fetch(url, Path(stage), active)
+            self.paths = [final / leaf]
+            self.payload = (self.paths[0].as_uri() + '\r\n').encode('ascii')
+            self.enter()
+            self.accept()
+            files['message'](status='staged', id=self.batch)
+            require(line(stream) == 'publish ' + self.batch and self.current()
+                    and parent.resolve(strict=True) == parent
+                    and os.path.samestat(identity, Path(stage).lstat()))
+            files['publish'](Path(stage), final)
+            files['sync_dir'](parent)
+        self.deliver(self.paths)
+
+    def hover(self, stream, home, line, relative, pattern):
+        header = line(stream, first=True).split()
+        if header[0] in ('text', 'rich', 'download'):
+            kind, self.batch, size, x, y, *extra = header
+            require(pattern.fullmatch(self.batch) and len(extra) == int(kind == 'rich'))
+            self.point = int(x), int(y)
+            position((0, 0, 1, 1), self.point)
+            text = read_exact(stream, int(size)).decode('utf-8')
+            require('\0' not in text)
+            if kind == 'download':
+                self.download(text, stream, home, line)
+                return True
+            rich = None
+            if extra:
+                text, rich = sanitized(read_exact(stream, int(extra[0])), text)
+            require(text)
+            self.uri = self.atom('text/plain;charset=utf-8')
+            self.payload = text.encode('utf-8')
+            self.enter(rich)
+            self.finish()
+            return True
+        cmd, self.batch, count = header
+        require(cmd == 'hover' and pattern.fullmatch(self.batch) and 1 <= int(count) <= 100000)
+        names = file_names(relative(line(stream)) for _ in range(int(count)))
+        self.paths = [home / 'Downloads/Imports' / self.batch / n for n in names]
+        self.payload = ''.join(p.as_uri() + '\r\n' for p in self.paths).encode('ascii')
+        self.enter()
         deadline = time.monotonic() + 65
         while time.monotonic() < deadline:
             require(select.select([stream], [], [], 3)[0])
@@ -226,7 +473,11 @@ class Drop(gui['Display']):
         raise TimeoutError('Drag expired')
 
     def deliver(self, paths):
-        require(paths == self.paths and self.current() and all(p.is_file() for p in paths))
+        require(paths == self.paths and self.current() and
+                all(not p.is_symlink() and (p.is_file() or p.is_dir()) for p in paths))
+        self.finish()
+
+    def finish(self):
         self.accept()
         self.send('XdndDrop', 0, self.timestamp())
         self.entered = False

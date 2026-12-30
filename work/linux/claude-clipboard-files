@@ -277,7 +277,11 @@ def run(mode, token):
         import runpy
         bridge = runpy.run_path(str(Path(__file__).with_name('claude-desktop-drop')))
         # One thread owns the X connection and the selection until Drop/Leave.
-        with bridge['Drop']() as drop:
+        selector = None
+        if token == 'select':
+            message(status='select', version=VERSION)
+            selector = bridge['selector'](line(sys.stdin.buffer.raw, first=True))
+        with bridge['Drop'](selector) as drop:
             transfer(mode, token, drop)
     else:
         transfer(mode, token)
@@ -307,7 +311,9 @@ def transfer(mode, token, drop=None):
     message(status='ready', version=VERSION, target=target, title=title, folder=str(folder) if folder else None)
     if drop is not None:
         # No buffered read-ahead while selecting between X events and pointer updates.
-        drop.hover(stream.raw, Path.home(), line, relative, BATCH)
+        if drop.hover(stream.raw, Path.home(), line, relative, BATCH):
+            message(status='delivered', id=drop.batch, target=target)
+            return
         message(status='accepted', id=drop.batch)
     version, batch, action, count = line(stream, first=True).split(' ')
     if drop is not None:

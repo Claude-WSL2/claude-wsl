@@ -34,6 +34,9 @@ async function fixture(t, overrides = {}, prepare = () => {}) {
   fs.mkdirSync(path.join(root, 'work/rebuild/guest'), { recursive: true });
   fs.copyFileSync(path.join(project, 'work/rebuild/guest/components.json'), path.join(root, 'work/rebuild/guest/components.json'));
   fs.mkdirSync(path.join(root, 'work/linux'));
+  for (const file of ['work/linux/x', 'work/linux/bootstrap.sh', 'work/linux/policy-rc.d', 'work/rebuild/guest/deploy.py'])
+    fs.writeFileSync(path.join(root, file), 'fixture');
+  fs.writeFileSync(path.join(root, 'work/rebuild/guest/files.json'), JSON.stringify([{ component: 'core', source: 'x', path: '/x' }]));
   if (overrides.version) fs.writeFileSync(path.join(root, 'version.txt'), overrides.version);
   prepare(root);
   const calls = [], jobs = [];
@@ -59,6 +62,59 @@ async function fixture(t, overrides = {}, prepare = () => {}) {
   const json = f => JSON.parse(fs.readFileSync(path.join(dir, f)));
   return { dir, calls, jobs, request, json };
 }
+
+test('launch preferences are local, typed and never expose arbitrary environment values', async t => {
+  const f = await fixture(t);
+  const root = path.join(f.dir, '../..');
+  const launch = require('../../panel/launch.cjs');
+  const api = data => f.request('/api/launch', data);
+  const { defaults } = (await api()).json();
+  assert.deepEqual(launch.read(root, {}).effective, { version: 1, nativeDialogs: true, restoreWindow: true,
+    filePaste: true, dragDrop: true, pointerSize: 'auto' });
+  const saved = { ...defaults, nativeDialogs: false, pointerSize: 32 };
+  assert.deepEqual((await api(saved)).json().saved, saved);
+  for (const bad of [{ version: 2 }, { pointerSize: 0 }, { pointerSize: '24' }, { pointerSize: 1.5 },
+    { pointerSize: 10000 }, { filePaste: '0' }, { env: { HTTP_PROXY: 'secret' } }, { extraArgs: [] }]) {
+    assert.equal((await api({ ...saved, ...bad })).status, 400);
+  }
+  assert.deepEqual((await api()).json().saved, saved);
+  const env = { CLAUDE_NO_FILE_PASTE: '1', CLAUDE_NO_NATIVE_DIALOGS: '0', XCURSOR_SIZE: '37', TOKEN: 'secret' };
+  const state = launch.read(root, env);
+  assert.deepEqual(state.effective, { ...saved, nativeDialogs: true, filePaste: false, dragDrop: false, pointerSize: 37 });
+  assert.doesNotMatch(JSON.stringify(state), /secret|TOKEN/);
+  assert.deepEqual(launch.read(root, env, 'pointerSize=auto,filePaste=on,nativeDialogs=off').effective, { ...saved, pointerSize: 'auto' });
+  assert.throws(() => launch.read(root, env, 'HTTP_PROXY=off'));
+  fs.writeFileSync(path.join(root, 'runtime/launch.json'), '{"secret":');
+  const broken = (await api()).json();
+  assert.equal(broken.invalid, true);
+  assert.deepEqual(broken.saved, defaults);
+  assert.doesNotMatch(JSON.stringify(broken), /secret/);
+  assert.deepEqual(f.calls, []);
+});
+
+test('the launch dialog retains drag preferences while file paste is disabled and resets locally', async t => {
+  const f = await fixture(t);
+  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
+  const controls = {};
+  const $ = id => controls[id] ??= { showModal() {}, close() {}, reportValidity: () => true };
+  const api = async (_, data) => (await f.request('/api/launch', data)).json();
+  const script = html.slice(html.indexOf('const launchFlags ='), html.indexOf("$('linksCancel').onclick"));
+  require('node:vm').runInNewContext(script, { $, api, busy: false, say() {} });
+  await $('launchSettings').onclick();
+  assert.equal($('dragDrop').checked, true);
+  $('filePaste').checked = false;
+  $('filePaste').onchange();
+  assert.equal($('dragDrop').disabled, true);
+  await $('launchSave').onclick();
+  const { saved } = await api();
+  assert.equal(saved.filePaste, false);
+  assert.equal(saved.dragDrop, true);
+  $('launchReset').onclick();
+  assert.equal($('dragDrop').disabled, false);
+  assert.equal((await api()).saved.filePaste, false);
+  await $('launchSave').onclick();
+  assert.equal((await api()).saved.filePaste, true);
+});
 
 test('shortcut changes are limited to known apps and locations, never arbitrary launch commands', async t => {
   const writes = [];
@@ -348,7 +404,7 @@ test('Xfce checks live files even after a successful install and never starts a 
   fs.writeFileSync(path.join(root, 'outputs/Clipboard-Bridge.cs'), 'CLAUDE_CLIPBOARD_MODE=attach-v1');
   fs.writeFileSync(path.join(root, 'work/linux/claude-trial-desktop'), 'launcher');
   fs.writeFileSync(path.join(root, 'work/rebuild/guest/files.json'), JSON.stringify([
-    { path: '/usr/local/bin/claude-trial-desktop', source: 'claude-trial-desktop' }
+    { component: 'desktop', path: '/usr/local/bin/claude-trial-desktop', source: 'claude-trial-desktop' }
   ]));
   await f.request('/api/install', { mode: 'update' }); await settled(f);
   const env = async () => (await f.request('/api/environment')).json();
@@ -362,6 +418,28 @@ test('Xfce checks live files even after a successful install and never starts a 
   const previous = probes;
   assert.equal((await f.request('/api/xfce')).json().session, 'stopped');
   assert.equal(probes, previous);
+});
+
+test('Claude Desktop starts hidden through the shortcut launcher and reports spawn failures', async t => {
+  const { open } = require('../../panel/system.cjs');
+  const { EventEmitter } = require('node:events');
+  const root = path.resolve('desktop path & test');
+  await open(root, 'desktop', false, null, (file, args, opts) => {
+    assert.equal(path.basename(file), 'powershell.exe');
+    assert.deepEqual(args.slice(-4), ['-File', path.join(root, 'outputs', 'Start-App.ps1'), 'desktop', '-Detach']);
+    assert.equal(opts.windowsHide, true);
+    assert.equal(opts.stdio, 'ignore');
+    assert.equal(opts.shell, undefined);
+    const child = new EventEmitter();
+    process.nextTick(() => child.emit('exit', 0));
+    return child;
+  });
+  const f = await fixture(t, { open: () => open(root, 'desktop', false, null, () => {
+    const child = new EventEmitter();
+    process.nextTick(() => child.emit('error', new Error('ENOENT')));
+    return child;
+  }) });
+  assert.match((await f.request('/api/open', { name: 'desktop' })).json().error, /PowerShell/);
 });
 
 test('Xfce starts without a console while interactive commands keep theirs', () => {
@@ -849,12 +927,32 @@ test('missing or unreadable announcements do not block the panel', async t => {
   assert.equal((await f.request('/api/status')).status, 200);
 });
 
+test('cold panel GETs stay local without a running distribution', async t => {
+  for (const distro of ['missing', 'stopped']) {
+    const calls = [];
+    const blocked = name => async () => { calls.push(name); throw new Error(name); };
+    const f = await fixture(t, {
+      distro: async () => distro, latestVersion: blocked('check'), updateProject: blocked('apply'),
+      guestState: blocked('guest'), guardStatus: blocked('guard'),
+    });
+    for (const route of ['/', '/api/config', '/api/status', '/api/environment', '/api/updates', '/api/update']) {
+      assert.equal((await f.request(route)).status, 200, route);
+    }
+    assert.deepEqual([...calls, ...f.calls], []);
+  }
+});
+
 test('a new version is offered, installed and followed by the Linux files', async t => {
   const [old, next] = ['a'.repeat(40), 'b'.repeat(40)];
   let checks = 0;
   const f = await fixture(t, { version: `${old} 2026-12-01\n`, latestVersion: async () => { checks++; return { ...ok, out: `${next} 2026-12-25` }; },
     updateProject: async (root, sha) => { f.calls.push('replace ' + sha); return ok; }, setup: async () => ok });
-  const state = (await f.request('/api/update')).json();
+  const cold = (await f.request('/api/update')).json();
+  assert.equal(cold.version.sha, old);
+  assert.equal(cold.available, false);
+  assert.match((await f.request('/api/update-project', {})).text, /检查更新/);
+  assert.equal(checks, 0);
+  const state = (await f.request('/api/update-check', {})).json();
   assert.deepEqual([state.available, state.version.date, state.latest.date], [true, '2026-12-01', '2026-12-25']);
   await f.request('/api/update');
   assert.equal(checks, 1, 'GitHub is not asked on every page load');
@@ -874,15 +972,23 @@ test('a new version is offered, installed and followed by the Linux files', asyn
 test('updates are refused when there is nothing to do or it is unsafe', async t => {
   const sha = 'a'.repeat(40);
   const same = await fixture(t, { version: `${sha} 2026-12-01`, latestVersion: async () => ({ ...ok, out: `${sha} 2026-12-01` }), updateProject: () => assert.fail('replaced') });
+  await same.request('/api/update-check', {});
   assert.match((await same.request('/api/update-project', {})).text, /已经是最新/);
-  const offline = await fixture(t, { latestVersion: async () => ({ code: 1, out: '', err: 'x' }) });
-  assert.match((await offline.request('/api/update')).json().error, /GitHub/);
-  const clone = await fixture(t, { version: '$Format:%H %cs$', latestVersion: async () => ({ ...ok, out: `${sha} 2026-12-01` }) });
+  let online = true;
+  const offline = await fixture(t, { version: 'b'.repeat(40) + ' 2026-01-01',
+    latestVersion: async () => online ? { ...ok, out: sha + ' 2026-12-01' } : { code: 1, out: '', err: 'x' } });
+  assert.equal((await offline.request('/api/update-check', {})).json().available, true);
+  online = false;
+  assert.match((await offline.request('/api/update-check', {})).json().error, /固定 IP.*重试/);
+  assert.equal((await offline.request('/api/update')).json().available, false);
+  assert.match((await offline.request('/api/update-project', {})).text, /检查更新/);
+  const clone = await fixture(t, { version: '$Format:%H %cs$', latestVersion: () => assert.fail('Git checkout') });
   fs.mkdirSync(path.join(clone.dir, '../../.git'));
+  assert.equal((await clone.request('/api/update-check', {})).json().clone, true);
   assert.match((await clone.request('/api/update-project', {})).text, /git pull/);
 });
 
-test('the download proxy uses the system proxy, then the node, and spares the fixed exit', async t => {
+test('Ubuntu images require the final exit even when package downloads can use the system proxy', async t => {
   const f = await fixture(t);
   const root = path.join(f.dir, '../..');
   fs.mkdirSync(path.join(root, 'outputs'));
@@ -891,6 +997,9 @@ test('the download proxy uses the system proxy, then the node, and spares the fi
     const r = spawnSync(process.execPath, [path.join(root, 'outputs/Download-Proxy.cjs'), '192.0.2.1', '17897', '192.0.2.2', 'http://archive.ubuntu.com/ubuntu/', ...more], { encoding: 'utf8' });
     return { ...r, config: r.status === 0 && f.json('download.yaml') };
   };
+  const makeImage = () => spawnSync(process.execPath, [path.join(root, 'outputs/Download-Proxy.cjs'),
+    '127.0.0.1', '17898', '127.0.0.1', '--image', 'http://127.0.0.1:7890'], { encoding: 'utf8' });
+  assert.equal(makeImage().status, 1, 'a system proxy alone cannot carry image downloads');
   const last = c => c['proxy-groups'].at(-1).proxies;
   assert.equal(make().status, 1, 'nothing to use');
   assert.deepEqual(fs.readdirSync(f.dir), []);
@@ -900,6 +1009,14 @@ test('the download proxy uses the system proxy, then the node, and spares the fi
   assert.deepEqual([config['bind-address'], config['lan-allowed-ips']], ['192.0.2.1', ['192.0.2.2/32']]);
 
   await f.request('/api/apply', input());
+  const image = makeImage();
+  assert.equal(image.status, 0);
+  assert.doesNotMatch(image.stdout + image.stderr, /secret|198\.51/);
+  const pinned = f.json('download.yaml');
+  assert.equal(pinned['allow-lan'], false);
+  assert.deepEqual(pinned.rules, ['MATCH,Pinned exit']);
+  assert.equal(pinned.proxies.find(p => p.name === 'Pinned exit')['dialer-proxy'], 'Upstream fallback');
+  assert.equal(pinned['interface-name'], undefined);
   const r = make('http://127.0.0.1:7890');
   assert.deepEqual(last(r.config), ['Windows system proxy', 'Upstream fallback']);
   assert.doesNotMatch(JSON.stringify(r.config), /exit-secret/);
@@ -911,14 +1028,49 @@ test('the download proxy uses the system proxy, then the node, and spares the fi
   assert.deepEqual([last(config), config.proxies.length], [['Pinned exit'], 1]);
 });
 
-test('the list of program files is complete', () => {
+const announcementExempt = file => file.startsWith('work/tests/') || file.startsWith('.github/');
+const developerGuides = ['AGENTS.md', 'FEATURES.md'];
+const moduleDevelopment = /^(?:modules\/(?:(?:apps|access)\/|(?!apps\/|access\/))|shared\/)[^/]+\/(?:README\.md$|tests\/)/;
+const excludedFromRelease = file => announcementExempt(file) || developerGuides.includes(file) || moduleDevelopment.test(file);
+const moduleRoots = ['modules/example', 'modules/apps/example', 'modules/access/example', 'shared/example'];
+const moduleDevFiles = moduleRoots.flatMap(root => [root + '/README.md', root + '/tests/unit/run.py']);
+
+test('shared guide links resolve in a Git checkout', () => {
+  for (const file of developerGuides) {
+    const source = fs.readFileSync(path.join(project, file), 'utf8');
+    for (const [, target] of source.matchAll(/\]\(([^)]+)\)/g)) {
+      const [name, section] = target.split('#');
+      const dest = path.join(project, name || file);
+      assert.ok(fs.existsSync(dest), target);
+      if (section) assert.ok(fs.readFileSync(dest, 'utf8').split(/\r?\n/).includes('## ' + section), target);
+    }
+  }
+});
+
+test('the list of program files covers the release and excludes development tools', () => {
   // Removing an old copy deletes only what is listed.
-  const { stdout } = spawnSync('git', ['ls-files'], { cwd: project, encoding: 'utf8' });
+  const { status, stdout, stderr } = spawnSync('git', ['ls-files', '-z'], { cwd: project, encoding: 'utf8' });
+  assert.equal(status, 0, stderr);
   const listed = fs.readFileSync(path.join(project, 'outputs/program-files.list'), 'utf8').split('\n');
+  assert.deepEqual(listed.filter(excludedFromRelease), []);
+  const examples = moduleRoots.flatMap(root => ['LICENSE', 'tests.cjs', 'src/README.md', 'src/tests/run.py']
+    .map(name => root + '/' + name));
+  examples.push('modules/apps/tests/run.cjs', 'modules/access/tests/LICENSE');
+  for (const file of examples) assert.equal(excludedFromRelease(file), false, file);
+  for (const file of moduleDevFiles) assert.equal(excludedFromRelease(file), true, file);
+  const attrs = spawnSync('git', ['check-attr', '-z', '--stdin', 'export-ignore'],
+    { cwd: project, encoding: 'utf8', input: stdout + [...examples, ...moduleDevFiles].join('\0') + '\0' });
+  assert.equal(attrs.status, 0, attrs.stderr);
+  const fields = attrs.stdout.split('\0');
+  for (let i = 0; i < fields.length - 1; i += 3) {
+    const file = fields[i];
+    // Directory attributes are not inherited by children in git check-attr.
+    if (!announcementExempt(file)) assert.equal(fields[i + 2] === 'set', excludedFromRelease(file), file);
+  }
   // Setup enumerates the running copy's announcement directory independently.
   const dynamic = fs.readdirSync(path.join(project, 'panel/updates')).filter(n => noteFile.test(n));
   listed.push(...dynamic.map(n => 'panel/updates/' + n));
-  assert.deepEqual(stdout.trim().split('\n').filter(f => !listed.includes(f)), []);
+  assert.deepEqual(stdout.split('\0').filter(f => f && !excludedFromRelease(f) && !listed.includes(f)), []);
 });
 
 test('the page knows whether the panel has its own window', async t => {
@@ -1410,13 +1562,144 @@ test('panel announcements have a valid date, icon and new user-facing text', () 
 });
 
 const notesBase = process.env.PANEL_NOTES_BASE;
-test('a PR to main adds one independent announcement without changing history', { skip: !notesBase }, () => {
-  const result = spawnSync('git', ['diff', '--no-renames', '--name-status', '-z', notesBase, '--',
-    'panel/updates.json', 'panel/updates'], { cwd: project, encoding: 'utf8' });
-  assert.equal(result.status, 0, result.stderr);
-  const [status, file, ...rest] = result.stdout.split('\0');
+function checkAnnouncements(changes) {
+  // --no-renames exposes both sides of a move across the release boundary.
+  if (changes.length && changes.every(([, file]) => announcementExempt(file))) return;
+  const notes = changes.filter(([, file]) => file === 'panel/updates.json' || file.startsWith('panel/updates/'));
+  assert.equal(notes.length, 1, '发布更新只新增一期公告，不修改历史记录');
+  const [[status, file]] = notes;
   assert.equal(status, 'A', '请在 panel/updates/ 新增一期公告，保留所有历史文件');
-  assert.deepEqual(rest, [''], '每个 PR 只新增一个公告文件，不修改历史记录');
   assert.equal(path.posix.dirname(file), 'panel/updates');
   assert.match(path.posix.basename(file), noteFile);
+}
+
+test('only development changes can omit the announcement', () => {
+  const dev = [['A', 'work/tests/tool.py'], ['M', '.github/workflows/test.yml']];
+  const note = ['A', 'panel/updates/2026-12-28-150000-example.json'];
+  checkAnnouncements(dev);
+  for (const file of [...developerGuides, ...moduleDevFiles]) {
+    assert.throws(() => checkAnnouncements([['A', file]]));
+    assert.throws(() => checkAnnouncements([...dev, ['M', file]]));
+    checkAnnouncements([...dev, ['M', file], note]);
+  }
+  checkAnnouncements([...dev, ['M', 'outputs/Setup.ps1'], note]);
+  for (const file of ['work/tests-old/tool.py', 'work/linux/tool', 'README.md', 'panel/updates.json', note[1]]) {
+    assert.throws(() => checkAnnouncements([...dev, ['D', file]]));
+  }
+  assert.throws(() => checkAnnouncements([...dev, note, ['M', 'panel/updates.json']]));
+});
+
+test('a PR to main preserves announcement history', { skip: !notesBase }, () => {
+  const result = spawnSync('git', ['diff', '--no-renames', '--name-status', '-z', notesBase, '--'],
+    { cwd: project, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  const fields = result.stdout.split('\0');
+  assert.equal(fields.pop(), '');
+  assert.equal(fields.length % 2, 0);
+  const changes = [];
+  for (let i = 0; i < fields.length; i += 2) changes.push([fields[i], fields[i + 1]]);
+  checkAnnouncements(changes);
+});
+
+const { sourceNames, guestSources } = require('../rebuild/guest/sources.cjs');
+test('guest source spelling, portability and collisions agree with the deployer', () => {
+  const release = guestSources(project);
+  const program = fs.readFileSync(path.join(project, 'outputs/program-files.list'), 'utf8').split('\n');
+  for (const name of release.files) assert.ok(program.includes(name), name);
+  const names = values => sourceNames(values.map(source => ({ source })));
+  for (const bad of [null, {}, [], [null], [{}]]) assert.throws(() => sourceNames(bad));
+  for (const bad of ['../x', 'CON.txt', 'modules/X/linux/a', 'modules/x/linux/a/b', 'modules/x/linux/lpt0'])
+    assert.throws(() => names([bad]));
+  assert.throws(() => names(['x', 'X']));
+  assert.equal(names(['x', 'x']).size, 1);
+  const cases = process.env.GUEST_SOURCE_CASES || path.join(__dirname, 'guest-source-cases.json');
+  if (process.env.GUEST_SOURCE_CASES || fs.existsSync(cases)) {
+    const samples = JSON.parse(fs.readFileSync(cases));
+    for (const [source, file] of samples.valid) assert.equal(names([source]).get(source), file);
+    for (const bad of samples.invalid) assert.throws(() => names([bad]));
+    for (const values of samples.acceptedTogether) assert.doesNotThrow(() => names(values));
+    for (const values of samples.conflicts) assert.throws(() => names(values));
+  }
+});
+
+test('guest transfer validates before staging and sends only the declared binary files', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), '安装 目录-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = name => path.join(root, name);
+  const manifest = 'work/rebuild/guest/files.json';
+  const mod = 'modules/demo/linux/x';
+  const expected = [manifest, 'work/rebuild/guest/components.json', 'work/rebuild/guest/deploy.py',
+    'work/linux/bootstrap.sh', 'work/linux/policy-rc.d', 'work/linux/x', mod];
+  for (const name of [...expected, 'runtime/proxy/private', 'modules/demo/README.md', mod + '.test',
+    'work/linux/private', 'work/rebuild/guest/debug.py']) {
+    fs.mkdirSync(path.dirname(file(name)), { recursive: true });
+    fs.writeFileSync(file(name), Buffer.from([0, 255, 13, 10, 128]));
+  }
+  fs.writeFileSync(file('work/rebuild/guest/components.json'), '{"core":{}}');
+  fs.copyFileSync(path.join(project, 'work/rebuild/guest/sources.cjs'), file('work/rebuild/guest/sources.cjs'));
+  const windows = process.platform === 'win32';
+  const env = { ...process.env };
+  if (!windows) {
+    fs.mkdirSync(file('System32'));
+    fs.symlinkSync('/usr/bin/tar', file('System32/tar.exe'));
+    fs.symlinkSync(process.execPath, file('System32/node.exe'));
+    env.SystemRoot = root;
+    env.PATH = file('System32') + ':' + env.PATH;
+  }
+  const archive = file('out.tar');
+  const run = () => spawnSync(windows ? 'powershell.exe' : 'pwsh',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'Test-GuestTransfer.ps1'), root, archive],
+    { env, encoding: 'utf8' });
+  const write = sources => fs.writeFileSync(file(manifest), JSON.stringify(sources.map((source, i) => ({ component: 'core', source, path: '/' + i }))));
+  fs.writeFileSync(file(manifest), '[{"component":"core","source":"../unsafe","source":"x","path":"/x"}]');
+  assert.throws(() => guestSources(root));
+  write(['x', mod, 'missing']);
+  assert.notEqual(run().status, 0);
+  assert.ok(!fs.existsSync(archive + '.started'));
+  write(['x', mod, mod]);
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  const list = spawnSync('tar', ['-tf', archive], { encoding: 'utf8' });
+  assert.deepEqual(list.stdout.trim().split(/\r?\n/).sort(), expected.sort());
+  assert.deepEqual(spawnSync('tar', ['-xOf', archive, mod]).stdout, fs.readFileSync(file(mod)));
+  write(['X']);
+  assert.throws(() => guestSources(root));
+  write([mod]);
+  fs.linkSync(file(mod), file('alias'));
+  assert.throws(() => guestSources(root));
+  fs.unlinkSync(file('alias'));
+  fs.renameSync(file('modules/demo'), file('real'));
+  fs.symlinkSync(file('real'), file('modules/demo'), windows ? 'junction' : 'dir');
+  assert.throws(() => guestSources(root));
+  fs.unlinkSync(file('modules/demo'));
+  fs.renameSync(file('real'), file('modules/demo'));
+  fs.unlinkSync(file('work/linux/policy-rc.d'));
+  assert.throws(() => guestSources(root));
+});
+
+test('module changes affect the Linux version and Xfce hashes, unrelated files do not', async t => {
+  const hash = require('node:crypto').createHash('sha256').update('launcher').digest('hex');
+  const f = await fixture(t, {
+    distro: async () => 'running', guestState: async () => ({ ...ok, out: 'complete\n["core","desktop"]' }),
+    setup: async () => ok, xfce: async () => ({ ...ok, out: 'ready connected\n' + hash })
+  });
+  const file = name => path.resolve(f.dir, '../..', name);
+  fs.mkdirSync(file('outputs'));
+  fs.writeFileSync(file('outputs/Clipboard-Bridge.cs'), '');
+  const source = 'modules/demo/linux/claude-trial-desktop';
+  fs.mkdirSync(path.dirname(file(source)), { recursive: true });
+  fs.writeFileSync(file(source), 'launcher');
+  fs.writeFileSync(file('work/rebuild/guest/files.json'), JSON.stringify([{ component: 'desktop', source, path: '/usr/local/bin/launcher' }]));
+  await f.request('/api/install', { mode: 'update' }); await settled(f);
+  const env = async () => (await f.request('/api/environment')).json();
+  for (const name of ['modules/demo/README.md', source + '.test', 'work/rebuild/guest/README.md', 'work/linux/x'])
+    fs.writeFileSync(file(name), 'unrelated');
+  assert.equal((await env()).guestOutdated, false);
+  assert.equal((await env()).xfce.matches, true);
+  fs.writeFileSync(file(source), 'changed');
+  assert.equal((await env()).xfce.matches, false);
+  fs.unlinkSync(file('outputs/Clipboard-Bridge.cs')); // Isolate the digest from the live comparison.
+  assert.equal((await env()).guestOutdated, true);
+  fs.unlinkSync(file(source));
+  assert.equal((await env()).guestOutdated, true);
 });
