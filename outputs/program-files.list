@@ -28,7 +28,6 @@ outputs/Start-Claude-WSL.ps1
 outputs/Wslg-Pointer.ps1
 outputs/Start-Cursor-Claude-WSL.ps1
 outputs/Start-Cursor-Linux-WSL.ps1
-outputs/Start-Local-Desktop.ps1
 outputs/Start-Trial-Desktop.ps1
 outputs/Start-WSL-Maintenance.ps1
 outputs/Update-Project.ps1
@@ -93,7 +92,6 @@ work/linux/claude-files.desktop
 work/linux/claude-firefox.desktop
 work/linux/claude-input-method
 work/linux/claude-input-method-settings
-work/linux/claude-local-desktop.py
 work/linux/claude-local-viewer.desktop
 work/linux/claude-open-file
 work/linux/claude-port-bridge

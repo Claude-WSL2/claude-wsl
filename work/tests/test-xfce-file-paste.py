@@ -115,11 +115,11 @@ def graphical():
             manager.terminate()
 
 
-def remote_desktop():
-    """Resolve the active Xtigervnc desktop via its private Xauthority."""
+def xfce_desktop():
+    """Resolve the active Xfce desktop via its private Xauthority."""
     import shutil
     module = runpy.run_path(str(LINUX / 'claude-clipboard-target'))
-    runtime = Path.home() / 'local-desktop'
+    runtime = Path.home() / 'trial-desktop'
     runtime.mkdir(mode=0o700)
     authority = runtime / 'Xauthority'
     shutil.copyfile(os.environ['XAUTHORITY'], authority)
@@ -143,7 +143,7 @@ def remote_desktop():
                     return False
             time.sleep(.6)
             wait(ready)
-            active = module['Target']('remote')
+            active = module['Target']('trial')
             assert active.kind == 'desktop' and active.current()
             assert os.environ['XAUTHORITY'] == str(authority)
             assert os.environ['DISPLAY'] == saved['DISPLAY']
@@ -212,8 +212,8 @@ if __name__ == '__main__':
             raise SystemExit('Use the private test display')
         terminal()
         graphical()
-        remote_desktop()
+        xfce_desktop()
         attachment()
-        print('Private terminal, password rejection, remote desktop selection, Thunar and GTK passed')
+        print('Private terminal, password rejection, desktop selection, Thunar and GTK passed')
     else:
         main()

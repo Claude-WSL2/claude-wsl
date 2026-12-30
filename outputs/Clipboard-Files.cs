@@ -377,7 +377,7 @@ namespace ClaudeFilePaste
         public void Run(string gateway, string mode, string token)
         {
             Check(System.Net.IPAddress.Parse(gateway).AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork &&
-                  Regex.IsMatch(mode, @"\A(trial|remote|terminal|gui|drop)\z") &&
+                  Regex.IsMatch(mode, @"\A(trial|terminal|gui|drop)\z") &&
                   Regex.IsMatch(token, @"\A([a-f0-9]{32}|none)\z"), "无效的会话");
             Check((mode == "drop") == (Hover != null || textDrop != null) && (Hover == null || !requestedMove), "无效的拖放操作");
             using (var peer = new Process())
@@ -637,8 +637,6 @@ namespace ClaudeFilePaste
             if (mode == "terminal")
                 return (process == "windowsterminal" || process == "conhost" || process == "openconsole") &&
                        caption.Contains("Claude-WSL [" + token + "]");
-            if (mode == "remote")
-                return process == "mstsc" && caption.StartsWith("Local-Desktop", StringComparison.OrdinalIgnoreCase);
             if (process != "msrdc" && process != "mstsc" && process != "wslg") return false;
             if (caption.StartsWith("Claude-WSL Desktop (Trial)", StringComparison.Ordinal)) return mode == "trial";
             return mode == "gui" && caption.Length > 0 &&

@@ -61,20 +61,17 @@ for proc in Path('/proc').glob('[0-9]*'):
             continue
         before = start_time(proc.name)
         env = dict(item.split('=', 1) for item in (proc / 'environ').read_bytes().decode().split('\0') if '=' in item)
-        session_runtime = Path(env.get('XDG_RUNTIME_DIR', '/invalid'))
-        allowed_sessions = {str(RUNTIME): (r':(?:9[0-9]|10[0-9])', str(HOME / '.config/claude-trial-desktop')), '/run/claude-workspace/input-method/local-desktop': (r':20[0-9]', str(HOME / '.config/claude-local-desktop'))}
-        if str(session_runtime) not in allowed_sessions:
+        if env.get('XDG_RUNTIME_DIR') != str(RUNTIME):
             continue
-        display_pattern, config_path = allowed_sessions[str(session_runtime)]
-        if not re.fullmatch(display_pattern, env.get('DISPLAY', '')):
+        if not re.fullmatch(r':(?:9[0-9]|10[0-9])', env.get('DISPLAY', '')):
             continue
-        if env.get('XAUTHORITY') != str(session_runtime / 'Xauthority'):
+        if env.get('XAUTHORITY') != str(RUNTIME / 'Xauthority'):
             continue
-        if env.get('XDG_CONFIG_HOME') != config_path:
+        if env.get('XDG_CONFIG_HOME') != str(HOME / '.config/claude-trial-desktop'):
             continue
         if not env.get('DBUS_SESSION_BUS_ADDRESS', '').startswith('unix:'):
             continue
-        auth_stat = (session_runtime / 'Xauthority').lstat()
+        auth_stat = (RUNTIME / 'Xauthority').lstat()
         if not stat.S_ISREG(auth_stat.st_mode) or auth_stat.st_uid != os.getuid():
             continue
         address = env['DBUS_SESSION_BUS_ADDRESS']

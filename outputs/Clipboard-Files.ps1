@@ -12,7 +12,7 @@ function Initialize-FileHost([switch]$DesktopDrop, [switch]$NativeDialogs) {
 
 # Run the STA file listener only for the lifetime of a launcher.
 function Start-FilePasteHost {
-    param([string]$Gateway, [ValidateSet('trial','remote','terminal','gui')][string]$Kind,
+    param([string]$Gateway, [ValidateSet('trial','terminal','gui')][string]$Kind,
           [string]$Token = 'none', [switch]$DesktopDrop)
     try {
         Initialize-FileHost -DesktopDrop:$DesktopDrop

@@ -46,7 +46,6 @@
   {"component": "gui", "source": "claude-open-file", "path": "/usr/local/bin/claude-open-file", "owner": "root", "group": "root", "mode": "755"},
   {"component": "gui", "source": "update-desktop", "path": "/usr/local/sbin/claude-update-desktop", "owner": "root", "group": "root", "mode": "755"},
   {"component": "gui", "source": "verify-desktop-isolation.py", "path": "/usr/local/sbin/claude-verify-desktop", "owner": "root", "group": "root", "mode": "755"},
-  {"component": "gui", "source": "claude-local-desktop.py", "path": "/usr/local/libexec/claude-local-desktop.py", "owner": "root", "group": "root", "mode": "755"},
   {"component": "gui", "source": "claude-desktop.list", "path": "/etc/apt/sources.list.d/claude-desktop.list", "owner": "root", "group": "root", "mode": "644"},
   {"component": "gui", "source": "claude-desktop-archive-keyring.asc", "path": "/usr/share/keyrings/claude-desktop-archive-keyring.asc", "owner": "root", "group": "root", "mode": "644"},
   {"component": "gui", "source": "mimeapps.list", "path": "/home/claude/.config/mimeapps.list", "owner": "claude", "group": "claude", "mode": "664"},
