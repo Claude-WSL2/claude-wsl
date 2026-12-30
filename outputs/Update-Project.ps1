@@ -58,7 +58,7 @@ try {
             $explicit[$path] = $true
             $key = ''
             foreach ($part in $parts) {
-                if ($part -cnotmatch '\A[A-Za-z0-9_.-]+\z' -or $part.EndsWith('.') -or
+                if ($part -cnotmatch '\A[A-Za-z0-9_.+-]+\z' -or $part.EndsWith('.') -or
                     $part -match '^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)') {
                     throw "更新包路径不安全：$path"
                 }
@@ -141,17 +141,38 @@ try {
     $note = '\Apanel/updates/\d{4}-\d\d-\d\d-(?:[01]\d|2[0-3])[0-5]\d[0-5]\d-[a-z0-9]+(?:-[a-z0-9]+)*\.json\z'
     $runtimeFiles = 'runtime/clash-groups.cjs','runtime/prepare-proxy.cjs','runtime/subscription.cjs',
         'runtime/vendor/js-yaml.LICENSE','runtime/vendor/js-yaml.min.js'
-    $programPath = '\A(?:(?:outputs|panel|modules|shared|work/linux|work/rebuild)/.+|Claude-WSL\.cmd|LICENSE|README\.md|version\.txt|\.gitignore|\.gitattributes)\z'
+    $programPath = '\A(?:(?:outputs|panel|work/linux|work/rebuild)/.+|Claude-WSL\.cmd|LICENSE|README\.md|version\.txt|\.gitignore|\.gitattributes)\z'
+    # apps and access are namespaces. A module itself can be named tests.
+    $moduleRoot = '\A(?:modules/(?:(?:apps|access)/|(?!apps/|access/))|shared/)[a-z0-9]+(?:-[a-z0-9]+)*/'
     foreach ($name in $program) {
         if (!$listed.Add($name)) { $issues += "程序清单重复：$name" }
         if (!$files.Contains($name)) { $issues += "更新包缺少文件：$name" }
-        if (($name -cnotin $runtimeFiles -and $name -cnotmatch $programPath) -or $name -match '^panel/updates/') { $issues += "程序清单路径不允许：$name" }
+        if ($name -cmatch $moduleRoot) {
+            if ($name -match ($moduleRoot + '(?:README\.md\z|tests/)')) { $issues += "程序清单包含开发文件：$name" }
+        } elseif (($name -cnotin $runtimeFiles -and $name -cnotmatch $programPath) -or $name -match '^panel/updates/') { $issues += "程序清单路径不允许：$name" }
     }
     foreach ($name in $files) {
         if (!$listed.Contains($name) -and $name -cnotmatch $note) { $issues += "程序清单缺少 $name" }
     }
     foreach ($name in $required + @('outputs/program-files.list','outputs/Update-Project.ps1','work/rebuild/guest/files.json')) {
         if (!$listed.Contains($name)) { $issues += "程序清单缺少 $name" }
+    }
+    # A source can disappear from both the ZIP and program list together.
+    # Resolve only portable bare names and direct linux children, never package code.
+    $leaf = '[A-Za-z0-9_.+-]+\z'
+    foreach ($row in $manifest) {
+        $name = $row.source
+        if ($name -isnot [string] -or 'source' -cnotin $row.PSObject.Properties.Name) {
+            $issues += 'work/rebuild/guest/files.json 缺少有效的 source'
+            continue
+        }
+        if ($name -cmatch ('\A' + $leaf)) {
+            $name = "work/linux/$name"
+        } elseif ($name -cnotmatch ($moduleRoot + 'linux/' + $leaf)) {
+            $issues += "安装清单来源不允许：$name"
+            continue
+        }
+        if (!$listed.Contains($name) -or !$files.Contains($name)) { $issues += "安装清单缺少来源文件：$name" }
     }
     foreach ($name in 'workspace-launch','claude_launch.py','claude-clipboard-files','claude-clipboard-target','claude-clipboard-terminal','claude-desktop-drop','claude-native-dialogs',
             'claude-trial-desktop','claude-trial-session','claude-clipboard-bridge','claude_trial_launch.py',

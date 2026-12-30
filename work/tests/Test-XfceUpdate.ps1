@@ -67,14 +67,23 @@ try {
     $module = 'modules/example/entry.ps1'
     $shared = 'shared/runtime/example.cjs'
     $note = 'panel/updates/2026-01-01-000000-fixture.json'
-    foreach ($file in $module,$shared,$note) {
+    $guest = 'work/rebuild/guest/files.json'
+    $rows = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $package $guest) | ConvertFrom-Json
+    $linux = 'work/linux/c++','modules/example/linux/test+file','modules/apps/tests/linux/app',
+        'modules/access/my-tool/linux/entry','shared/runtime/linux/helper'
+    foreach ($file in $linux) {
+        $rows += @{source=($file -creplace '^work/linux/', '')}
+    }
+    [IO.File]::WriteAllText((Join-Path $package $guest), (ConvertTo-Json $rows -Depth 8))
+    $fixtures = @($module,$shared,$note) + $linux
+    foreach ($file in $fixtures) {
         $dest = Join-Path $package $file
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
         $body = if ($file -eq $note) { '{}' } else { 'throw "never execute package code"' }
         [IO.File]::WriteAllText($dest, $body)
     }
     $manifest = Join-Path $package 'outputs/program-files.list'
-    $list += $module,$shared
+    $list += @($module,$shared) + $linux
     [IO.File]::WriteAllLines($manifest, [string[]]$list, [Text.Encoding]::UTF8)
     [IO.File]::WriteAllText((Join-Path $package 'version.txt'), "$sha 2026-01-01")
     # Replace the download only. Keep the real archive extraction and update logic.
@@ -93,7 +102,7 @@ try {
     } finally { $z.Dispose() }
     foreach ($pass in 1,2) {
         Invoke-Fixture
-        foreach ($file in $module,$shared,$note) {
+        foreach ($file in $fixtures) {
             if (!(Test-Path -LiteralPath (Join-Path $copy $file) -PathType Leaf)) { throw "Missing $file" }
         }
         foreach ($file in 'Claude-WSL.cmd','outputs/Clipboard-Bridge.cs','outputs/Desktop-Drop.cs','outputs/Native-Dialogs.cs','work/linux/claude-native-dialogs','work/linux/claude-desktop-drop','work/linux/claude-trial-desktop','work/linux/claude-restore-icons') {
@@ -115,6 +124,17 @@ try {
         @{missing='work/linux/claude-clipboard-target'},
         @{missing=$module}, @{missing=$shared},
         @{omit=$module}, @{append=$shared},
+        @{missing=$linux[0]; omit=$linux[0]},
+        @{missing=$linux[1]; omit=$linux[1]},
+        @{missing=$linux[4]; omit=$linux[4]},
+        @{invalid='modules/example/nested/linux/file'},
+        @{invalid='modules/example/linux/sub/file'},
+        @{invalid='modules/example/linux/../entry.ps1'},
+        @{invalid='modules/Bad_slug/linux/file'},
+        @{dev='modules/example/README.md'},
+        @{dev='modules/apps/tests/tests/probe.py'},
+        @{dev='modules/access/my-tool/readme.md'},
+        @{dev='shared/runtime/tests/probe.py'},
         @{extra='release/modules/extra.ps1'},
         @{extra='release/runtime/launch.json'; append='runtime/launch.json'},
         @{extra='release/panel/updates/private.json'},
@@ -140,6 +160,22 @@ try {
                     [void]$z.CreateEntry('release/outputs/Clipboard-Bridge.cs')
                     $expected += 'Clipboard-Bridge.cs'
                 }
+            }
+            if ($case.invalid) {
+                $entries['release/' + $guest].Delete()
+                $writer = [IO.StreamWriter]::new($z.CreateEntry('release/' + $guest).Open())
+                try { $writer.Write((ConvertTo-Json ($rows + @{source=$case.invalid}) -Depth 8)) }
+                finally { $writer.Dispose() }
+                $expected = @($case.invalid,'aaaaaaa')
+                # A misplaced source must fail even if it is an otherwise valid program file.
+                if (!$case.invalid.Contains('..')) {
+                    [void]$z.CreateEntry('release/' + $case.invalid)
+                    $case.append = $case.invalid
+                }
+            }
+            if ($case.dev) {
+                [void]$z.CreateEntry('release/' + $case.dev)
+                $case.append = $case.dev
             }
             if ($case.append -or $case.omit) {
                 $entries['release/outputs/program-files.list'].Delete()
