@@ -93,3 +93,74 @@ test('subscription links use only the running, verified workspace', async t => {
   assert.equal(fs.existsSync(path.join(dir, file)), false);
   assert.equal(bypasses, 0);
 });
+
+test('Windows panel scenario uses one automatic and one manual file refresh', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'panel-live-offline-'));
+  const dir = path.join(root, 'runtime', 'proxy');
+  const appData = path.join(root, 'roaming');
+  const original = process.env.APPDATA;
+  fs.mkdirSync(dir, { recursive: true });
+  for (const name of ['prepare-proxy.cjs', 'subscription.cjs', 'clash-groups.cjs', 'vendor'])
+    fs.cpSync(path.join(__dirname, '../../runtime', name), path.join(root, 'runtime', name), { recursive: true });
+  fs.mkdirSync(appData);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  // Keep the real panel, file reader, cache and group parser. Simulate only
+  // the mihomo controller, launcher schedule and isolated system operations.
+  let nodes;
+  const reads = [];
+  t.mock.method(child, 'spawn', (exe, args) => {
+    assert.equal(exe, 'synthetic-reader');
+    const yaml = require('../../runtime/vendor/js-yaml.min.js');
+    nodes = yaml.load(fs.readFileSync(path.join(args[1], 'nodes.yaml'), 'utf8')).proxies;
+    reads.push(nodes[1].name);
+    return Object.assign(new (require('node:events').EventEmitter)(), { exitCode: 0 });
+  });
+  t.mock.method(require('node:http'), 'get', (options, callback) => {
+    assert.equal(options.host, '127.0.0.1');
+    const reply = require('node:stream').Readable.from([JSON.stringify({ proxies: nodes })]);
+    reply.statusCode = 200;
+    callback(reply);
+    return reply;
+  });
+  delete require.cache[require.resolve('../../runtime/subscription.cjs')];
+  const sub = require('../../runtime/subscription.cjs');
+  const { createPanel, listen } = require('../../panel/server.cjs');
+  const { exerciseSubscription } = require('./panel-live.cjs');
+  const ok = () => ({ code: 0 });
+  const system = {
+    clashVergeConfig: require('../../panel/system.cjs').clashVergeConfig,
+    distro: async () => 'running', closeGate: ok, protect: ok, setEgressIp: ok,
+    hasProxyBinary: () => true, proxyProgram: () => 'synthetic-reader',
+    guardStatus: async () => ({ code: 0, out: JSON.stringify({
+      open: true, monitor_alive: true, kernel_lease: 'elements = { fixture }',
+    }) }),
+    start: async () => {
+      assert.equal(process.env.APPDATA, original);
+      const info = path.join(dir, sub.INFO);
+      if (fs.existsSync(info) && Date.now() - fs.statSync(info).mtimeMs > 86400000)
+        await sub.refresh(dir, system.proxyProgram());
+      return ok();
+    },
+  };
+  const panel = createPanel({ root, system });
+  await listen(panel.server, 0);
+  t.after(() => panel.server.close());
+  const call = async (name, data) => {
+    const response = await fetch('http://127.0.0.1:' + panel.server.address().port + '/api/' + name, {
+      method: data ? 'POST' : 'GET', headers: { 'X-Panel-Token': panel.token }, body: data && JSON.stringify(data),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+  const step = async (label, name, data) => {
+    const { body } = await call(name, data);
+    assert.equal(body.ok, true, label + JSON.stringify(body));
+    return body;
+  };
+  const config = { nodes: [], exit: { type: 'socks5', server: '192.0.2.1', port: 11080,
+    username: 'tester', password: 'test-password' }, egressIp: '8.8.8.8' };
+  await step('initial exit', 'apply', config);
+  await exerciseSubscription(call, step, config, appData, dir);
+  assert.deepEqual(reads, ['🇭🇰 香港 01', 'Daily', 'Manual']);
+  assert.equal(process.env.APPDATA, original);
+});
