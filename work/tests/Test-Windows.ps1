@@ -33,10 +33,15 @@ function Invoke-Launcher($Mode, [string[]]$Command) {
     if ($LASTEXITCODE -ne 0 -and $Command -notcontains '--offline') { throw "$Mode failed with $LASTEXITCODE" }
 }
 function Copy-TestRelease($Destination) {
-    $null = New-Item -ItemType Directory -Path (Join-Path $Destination 'runtime'), (Join-Path $Destination 'work')
-    foreach ($item in 'outputs', 'panel', 'work/linux', 'work/rebuild', 'Claude-WSL.cmd') {
-        Copy-Item -LiteralPath (Join-Path $root $item) -Destination (Join-Path $Destination $item) -Recurse
-    }
+    # Use the same tracked files as an upgrade. Never copy local proxy state
+    # or hard-code directories that can change as features move.
+    $archive = Join-Path $scratch ([Guid]::NewGuid().ToString('N') + '.zip')
+    try {
+        git -C $root archive --format=zip -o $archive HEAD
+        if ($LASTEXITCODE) { throw 'Cannot build test release' }
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::ExtractToDirectory($archive, $Destination)
+    } finally { [IO.File]::Delete($archive) }
 }
 
 function Test-OtherDistribution {
@@ -54,9 +59,11 @@ $local = (Get-NetIPAddress -AddressFamily IPv4 -InterfaceIndex $route.InterfaceI
 Write-Host "PowerShell $($PSVersionTable.PSVersion)"
 
 if ($Case -eq 'new') {
-    Step 'first start without Node.js'
-    & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'outputs/Assist.ps1') node
-    Confirm-That ((& (Join-Path $root 'runtime/node/node.exe') --version) -like 'v22.*') 'a private Node.js is ready'
+    Step 'offline startup and missing media'
+    & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-Bootstrap.ps1')
+    Confirm-That ($LASTEXITCODE -eq 0) 'local bootstrap checks passed'
+    & python.exe -B (Join-Path $PSScriptRoot 'test-bootstrap.py') --runner
+    Confirm-That ($LASTEXITCODE -eq 0) 'private Node 22 starts the local panel'
 }
 
 Step 'check'
@@ -270,7 +277,6 @@ try {
         Invoke-Launcher 'Init'
         $copy = Join-Path $scratch 'new folder'
         Copy-TestRelease $copy
-        foreach ($item in 'prepare-proxy.cjs', 'subscription.cjs', 'clash-groups.cjs', 'vendor') { Copy-Item -LiteralPath (Join-Path $root "runtime/$item") -Destination (Join-Path $copy 'runtime') -Recurse }
         $newProxy = Join-Path $copy 'runtime\proxy\mihomo.exe'
         & (Join-Path $copy 'outputs/Setup.ps1') -Adopt
         Confirm-That ($LASTEXITCODE -eq 0 -and (Get-NetFirewallRule -Name Claude-WSL-Proxy | Get-NetFirewallApplicationFilter).Program -eq $newProxy) 'settings and firewall rule moved'

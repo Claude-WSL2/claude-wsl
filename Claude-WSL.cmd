@@ -1,8 +1,8 @@
 @echo off
 setlocal EnableExtensions
 chcp 65001 >nul
-rem A private Node.js downloaded on first use.
-set "PATH=%PATH%;%~dp0runtime\node"
+rem Prefer the bundled Node.js, keeping PATH support for existing installations.
+set "PATH=%~dp0runtime\node;%PATH%"
 set "command=%~1"
 if not defined command set "command=panel"
 

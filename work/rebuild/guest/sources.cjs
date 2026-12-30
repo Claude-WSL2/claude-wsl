@@ -21,8 +21,10 @@ function sourceNames(rows) {
   for (const row of rows) {
     const name = row?.source;
     const parts = typeof name === 'string' ? name.split('/') : [];
-    const moduleFile = parts.length === 4 && parts[0] === 'modules' && parts[2] === 'linux' &&
-      /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(parts[1]) && validPart(parts[1]);
+    const moduleFile = (parts.length === 4 && ['modules', 'shared'].includes(parts[0]) ||
+      parts.length === 5 && parts[0] === 'modules' && ['apps', 'access'].includes(parts[1])) &&
+      parts.at(-2) === 'linux' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(parts.at(-3)) &&
+      validPart(parts.at(-3));
     if (!(parts.length === 1 || moduleFile) || !validPart(parts.at(-1)))
       throw new Error('Linux 文件来源无效');
     const file = moduleFile ? name : 'work/linux/' + name;

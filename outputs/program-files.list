@@ -3,6 +3,7 @@
 Claude-WSL.cmd
 LICENSE
 outputs/Assist.ps1
+outputs/bootstrap.json
 outputs/Check-WSLg-Display.ps1
 outputs/Clipboard-Bridge.cs
 outputs/Clipboard-Bridge.ps1
@@ -12,6 +13,7 @@ outputs/Connect-Isolated-SSH.cmd
 outputs/Desktop-Drop.cs
 outputs/Native-Dialogs.cs
 outputs/Diagnose.ps1
+outputs/Disk-Space.ps1
 outputs/Download-Proxy.cjs
 outputs/Download.ps1
 outputs/Forward-Port.cjs
