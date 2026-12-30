@@ -402,22 +402,79 @@ $findRoot = {
 $readProject = {
     $root = $Values.Root
     "位置：$($root.Substring(0, [Math]::Min(2, $root.Length)))，路径 $($root.Length) 个字符，含空格：$(YesNo $root.Contains(' '))，含中文等字符：$(YesNo ($root -match '[^\x00-\x7F]'))，在 OneDrive 中：$(YesNo ($root -match 'OneDrive'))，在临时目录中：$(YesNo ($root -match '[\\/]Temp[\\/]'))"
+    # Self-contained counterpart of Stage-Host.ps1's plain-path checks.
+    # Only call with fixed names or validated ASCII components. Never enumerate a folder.
+    function Get-PlainFile($relative, $limit) {
+        $full = $root
+        foreach ($part in $relative.Split('/')) {
+            $full = [IO.Path]::Combine($full, $part)
+            try { $item = Get-Item -LiteralPath $full -Force -ErrorAction Stop }
+            catch [Management.Automation.ItemNotFoundException] { return }
+            if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $item.LinkType -or $item.Name -cne $part) { throw 'unsafe' }
+        }
+        if ($item.PSIsContainer -or $item.Length -gt $limit) { throw 'invalid' }
+        $item
+    }
+    function Get-Digest([byte[]]$bytes) {
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '').ToLowerInvariant() }
+        finally { $sha.Dispose() }
+    }
+    function Get-Print($path) {
+        $file = Get-PlainFile $path 2MB
+        if (!$file) { return '缺少' }
+        # A checkout may use CRLF. Preserve every other byte.
+        $encoding = [Text.Encoding]::GetEncoding(28591)
+        $text = $encoding.GetString([IO.File]::ReadAllBytes($file.FullName))
+        Get-Digest ($encoding.GetBytes($text.Replace("`r`n", "`n")))
+    }
+    function Assert-LocalDirectory($dir) {
+        if ($dir.Parent) { Assert-LocalDirectory $dir.Parent }
+        elseif ($dir.FullName.StartsWith('\\') -or ([IO.DriveInfo]::new($dir.FullName)).DriveType -eq 'Network') { throw 'remote' }
+        if ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'linked' }
+    }
+    try { Assert-LocalDirectory ([IO.DirectoryInfo]$root) }
+    catch { '文件指纹：无法安全读取'; return }
     # Written by GitHub into its archives. A clone has a placeholder instead.
     Item '版本' {
-        $file = Join-Path $root 'version.txt'
-        $text = if (Test-Path -LiteralPath $file) { [IO.File]::ReadAllText($file).Trim() }
+        try { $file = Get-PlainFile 'version.txt' 4KB } catch { return '无法安全读取' }
+        $text = if ($file) { [IO.File]::ReadAllText($file.FullName).Trim() }
         if ($text -match '^([0-9a-f]{7})[0-9a-f]{33} (\d{4}-\d\d-\d\d)') { "$($Matches[2])，$($Matches[1])" } elseif ($text) { 'Git 克隆' } else { '没有版本记录' }
     }
-    # Compared with the repository, these show which version is in use. A checkout may use CRLF.
     $prints = foreach ($path in 'Claude-WSL.cmd', 'outputs/Setup.ps1', 'outputs/Start-Claude-WSL.ps1', 'outputs/Window.ps1', 'outputs/Window.cs', 'panel/server.cjs', 'panel/system.cjs', 'panel/config.cjs', 'runtime/prepare-proxy.cjs', 'runtime/subscription.cjs', 'work/linux/claude-egress-guard', 'work/linux/bootstrap.sh') {
-        $file = Join-Path $root $path
-        if (!(Test-Path -LiteralPath $file)) { "$path 缺少"; continue }
-        $bytes = [Text.Encoding]::GetEncoding(28591).GetBytes([Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($file)).Replace("`r`n", "`n"))
-        $hash = [Security.Cryptography.SHA256]::Create().ComputeHash($bytes)
-        "$path $(([BitConverter]::ToString($hash, 0, 4)).Replace('-', '').ToLowerInvariant())"
+        try {
+            $digest = Get-Print $path
+            "$path $($digest.Substring(0, [Math]::Min(8, $digest.Length)))"
+        } catch { "$path 无法读取" }
     }
     '文件指纹：'
     $prints | ForEach-Object { "  $_" }
+
+    # Never echo manifest text or exception messages. Bound work and report size.
+    try {
+        $list = Get-PlainFile 'outputs/program-files.list' 128KB
+        if (!$list) { '模块指纹：缺少程序清单'; return }
+        $paths = [Collections.Generic.SortedSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        $moduleRoot = '^(?:modules/(?:(?:apps|access)/|(?!apps/|access/))|shared/)[^/]+/'
+        foreach ($path in [IO.File]::ReadAllLines($list.FullName)) {
+            if ($path.Length -gt 240 -or $path -cnotmatch $moduleRoot) { continue }
+            if ($path -cnotmatch '\A(?:[A-Za-z0-9_+-][A-Za-z0-9_.+-]*/)+[A-Za-z0-9_+-][A-Za-z0-9_.+-]*\z' -or
+                $path -match '(?:^|/)(?:(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|/|$)|[^/]*\./)' -or
+                $path -match '/(?:tests?|fixtures?|node_modules)(?:[./_-]|$)|/runtime/proxy/|\.(test|spec)\.' -or
+                $path -match '(?:^|[./_-])(?:private|secrets?|credentials?|tokens?|passwords?)(?:[./_-]|$)' -or
+                $path -notmatch '(?:\.(?:ps1|psm1|cs|cmd|cjs|mjs|js|css|html|py|sh)|/linux/[a-z0-9_+-]+)$') { continue }
+            if (!$paths.Add($path) -or $paths.Count -gt 512) { throw 'invalid list' }
+        }
+        if (!$paths.Count) { '模块指纹：清单中无适用文件'; return }
+        $missing = 0
+        $records = foreach ($path in $paths) {
+            $digest = Get-Print $path
+            if ($digest -eq '缺少') { $missing++ }
+            "$path $digest"
+        }
+        $sum = Get-Digest ([Text.Encoding]::UTF8.GetBytes($records -join "`n"))
+        "模块指纹：$($sum.Substring(0, 12))，清单 $($paths.Count) 项，缺少 $missing 项"
+    } catch { '模块指纹：无法安全读取' }
 }
 $readFiles = {
     function Describe($Label, $Path) {
