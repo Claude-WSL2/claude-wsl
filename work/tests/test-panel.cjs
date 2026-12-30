@@ -482,6 +482,14 @@ test('Explorer checks WSL before touching a share and reports failures', async t
   assert.equal(attempts, 2);
 });
 
+test('project mounts require the interactive Windows authorization window', async t => {
+  const opened = [];
+  const f = await fixture(t, { open: (...args) => opened.push(args.slice(1)) });
+  for (const name of ['mount-project', 'unmount-project'])
+    await f.request('/api/open', { name, path: 'ignored', write: true });
+  assert.deepEqual(opened, [['mount-project', true, null], ['unmount-project', true, null]]);
+});
+
 test('only Xfce accepts a bounded numeric monitor hint', async t => {
   const points = [];
   const f = await fixture(t, { open: (_, name, hold, point) => points.push(point) });

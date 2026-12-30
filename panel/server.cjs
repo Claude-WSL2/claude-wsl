@@ -502,12 +502,12 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       } finally { forget(); }
     },
     open: async ({ name, center }) => {
-      if (!['code', 'desktop', 'browser', 'files', 'trial', 'import-files', 'import-folder', 'import-project', 'paste', 'export', 'diagnose'].includes(name)) throw new config.InputError('请求格式不正确。');
+      if (!['code', 'desktop', 'browser', 'files', 'trial', 'mount-project', 'unmount-project', 'import-files', 'import-folder', 'import-project', 'paste', 'export', 'diagnose'].includes(name)) throw new config.InputError('请求格式不正确。');
       // The result of these is only shown in their window.
       const point = name === 'trial' && Array.isArray(center) && center.length === 2 &&
         center.every(n => Number.isInteger(n) && Math.abs(n) < 100000) ? center.join(',') : null;
       try {
-        await system.open(root, name, name.startsWith('import-') || ['paste', 'export', 'diagnose'].includes(name), point);
+        await system.open(root, name, name.startsWith('import-') || ['paste', 'export', 'diagnose', 'mount-project', 'unmount-project'].includes(name), point);
       } catch {
         throw new config.InputError('无法启动 Windows 启动器，请检查程序目录和 PowerShell。');
       }

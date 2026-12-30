@@ -3,6 +3,9 @@
 Claude-WSL.cmd
 LICENSE
 modules/input-method/linux/claude-input-method-settings
+modules/projects/linux/mounts.py
+modules/projects/windows/Mount-Project.ps1
+modules/projects/windows/ProjectDirectory.cs
 outputs/Assist.ps1
 outputs/bootstrap.json
 outputs/Check-WSLg-Display.ps1
