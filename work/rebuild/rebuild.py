@@ -11,7 +11,9 @@ import sys
 import tarfile
 import tempfile
 
-HERE = Path(__file__).resolve().parent
+from guest import deploy
+
+HERE = deploy.HERE.parent
 WORK = HERE.parent
 SEED = WORK / 'ubuntu-24.04.wsl'
 SEED_SHA = 'bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e'
@@ -44,17 +46,16 @@ def hashfile(path):
     return h.hexdigest()
 
 
+def guest_inputs():
+    listings = {}
+    return {arc: deploy.plain_file(WORK.parent, arc, listings)
+            for arc in deploy.source_names(deploy.load_rows()).values()}
+
+
 def guest_sources():
-    rows = json.loads((HERE / 'guest/files.json').read_text('utf-8'))
-    sources = {}
-    for row in rows:
-        filename = row['source']
-        path = WORK / 'linux' / filename
-        if Path(filename).name != filename or path.is_symlink() or not path.is_file():
-            raise ValueError(f'Invalid guest input: {filename}')
-        sources['work/linux/' + filename] = path
+    sources = guest_inputs()
     for filename in ('deploy.py', 'files.json', 'components.json'):
-        sources['work/rebuild/guest/' + filename] = HERE / 'guest' / filename
+        sources['work/rebuild/guest/' + filename] = deploy.guest_file(filename)
     return sources
 
 

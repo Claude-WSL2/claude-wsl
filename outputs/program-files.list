@@ -3,6 +3,7 @@
 Claude-WSL.cmd
 LICENSE
 outputs/Assist.ps1
+outputs/bootstrap.json
 outputs/Check-WSLg-Display.ps1
 outputs/Clipboard-Bridge.cs
 outputs/Clipboard-Bridge.ps1
@@ -191,6 +192,7 @@ work/rebuild/guest/components.json
 work/rebuild/guest/deploy.py
 work/rebuild/guest/files.json
 work/rebuild/guest/README.md
+work/rebuild/guest/sources.cjs
 work/rebuild/guest/Verify-Live.py
 work/rebuild/host/Initialize-ProxyInputs.ps1
 work/rebuild/host/Install-DesktopTasks.ps1

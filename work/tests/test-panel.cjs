@@ -34,6 +34,9 @@ async function fixture(t, overrides = {}, prepare = () => {}) {
   fs.mkdirSync(path.join(root, 'work/rebuild/guest'), { recursive: true });
   fs.copyFileSync(path.join(project, 'work/rebuild/guest/components.json'), path.join(root, 'work/rebuild/guest/components.json'));
   fs.mkdirSync(path.join(root, 'work/linux'));
+  for (const file of ['work/linux/x', 'work/linux/bootstrap.sh', 'work/linux/policy-rc.d', 'work/rebuild/guest/deploy.py'])
+    fs.writeFileSync(path.join(root, file), 'fixture');
+  fs.writeFileSync(path.join(root, 'work/rebuild/guest/files.json'), JSON.stringify([{ component: 'core', source: 'x', path: '/x' }]));
   if (overrides.version) fs.writeFileSync(path.join(root, 'version.txt'), overrides.version);
   prepare(root);
   const calls = [], jobs = [];
@@ -401,7 +404,7 @@ test('Xfce checks live files even after a successful install and never starts a 
   fs.writeFileSync(path.join(root, 'outputs/Clipboard-Bridge.cs'), 'CLAUDE_CLIPBOARD_MODE=attach-v1');
   fs.writeFileSync(path.join(root, 'work/linux/claude-trial-desktop'), 'launcher');
   fs.writeFileSync(path.join(root, 'work/rebuild/guest/files.json'), JSON.stringify([
-    { path: '/usr/local/bin/claude-trial-desktop', source: 'claude-trial-desktop' }
+    { component: 'desktop', path: '/usr/local/bin/claude-trial-desktop', source: 'claude-trial-desktop' }
   ]));
   await f.request('/api/install', { mode: 'update' }); await settled(f);
   const env = async () => (await f.request('/api/environment')).json();
@@ -924,12 +927,32 @@ test('missing or unreadable announcements do not block the panel', async t => {
   assert.equal((await f.request('/api/status')).status, 200);
 });
 
+test('cold panel GETs stay local without a running distribution', async t => {
+  for (const distro of ['missing', 'stopped']) {
+    const calls = [];
+    const blocked = name => async () => { calls.push(name); throw new Error(name); };
+    const f = await fixture(t, {
+      distro: async () => distro, latestVersion: blocked('check'), updateProject: blocked('apply'),
+      guestState: blocked('guest'), guardStatus: blocked('guard'),
+    });
+    for (const route of ['/', '/api/config', '/api/status', '/api/environment', '/api/updates', '/api/update']) {
+      assert.equal((await f.request(route)).status, 200, route);
+    }
+    assert.deepEqual([...calls, ...f.calls], []);
+  }
+});
+
 test('a new version is offered, installed and followed by the Linux files', async t => {
   const [old, next] = ['a'.repeat(40), 'b'.repeat(40)];
   let checks = 0;
   const f = await fixture(t, { version: `${old} 2026-12-01\n`, latestVersion: async () => { checks++; return { ...ok, out: `${next} 2026-12-25` }; },
     updateProject: async (root, sha) => { f.calls.push('replace ' + sha); return ok; }, setup: async () => ok });
-  const state = (await f.request('/api/update')).json();
+  const cold = (await f.request('/api/update')).json();
+  assert.equal(cold.version.sha, old);
+  assert.equal(cold.available, false);
+  assert.match((await f.request('/api/update-project', {})).text, /检查更新/);
+  assert.equal(checks, 0);
+  const state = (await f.request('/api/update-check', {})).json();
   assert.deepEqual([state.available, state.version.date, state.latest.date], [true, '2026-12-01', '2026-12-25']);
   await f.request('/api/update');
   assert.equal(checks, 1, 'GitHub is not asked on every page load');
@@ -949,11 +972,19 @@ test('a new version is offered, installed and followed by the Linux files', asyn
 test('updates are refused when there is nothing to do or it is unsafe', async t => {
   const sha = 'a'.repeat(40);
   const same = await fixture(t, { version: `${sha} 2026-12-01`, latestVersion: async () => ({ ...ok, out: `${sha} 2026-12-01` }), updateProject: () => assert.fail('replaced') });
+  await same.request('/api/update-check', {});
   assert.match((await same.request('/api/update-project', {})).text, /已经是最新/);
-  const offline = await fixture(t, { latestVersion: async () => ({ code: 1, out: '', err: 'x' }) });
-  assert.match((await offline.request('/api/update')).json().error, /GitHub/);
-  const clone = await fixture(t, { version: '$Format:%H %cs$', latestVersion: async () => ({ ...ok, out: `${sha} 2026-12-01` }) });
+  let online = true;
+  const offline = await fixture(t, { version: 'b'.repeat(40) + ' 2026-01-01',
+    latestVersion: async () => online ? { ...ok, out: sha + ' 2026-12-01' } : { code: 1, out: '', err: 'x' } });
+  assert.equal((await offline.request('/api/update-check', {})).json().available, true);
+  online = false;
+  assert.match((await offline.request('/api/update-check', {})).json().error, /固定 IP.*重试/);
+  assert.equal((await offline.request('/api/update')).json().available, false);
+  assert.match((await offline.request('/api/update-project', {})).text, /检查更新/);
+  const clone = await fixture(t, { version: '$Format:%H %cs$', latestVersion: () => assert.fail('Git checkout') });
   fs.mkdirSync(path.join(clone.dir, '../../.git'));
+  assert.equal((await clone.request('/api/update-check', {})).json().clone, true);
   assert.match((await clone.request('/api/update-project', {})).text, /git pull/);
 });
 
@@ -997,7 +1028,10 @@ test('Ubuntu images and packages require the complete pinned route', async t => 
 
 const announcementExempt = file => file.startsWith('work/tests/') || file.startsWith('.github/');
 const developerGuides = ['AGENTS.md', 'FEATURES.md'];
-const excludedFromRelease = file => announcementExempt(file) || developerGuides.includes(file);
+const moduleDevelopment = /^(?:modules\/(?:(?:apps|access)\/|(?!apps\/|access\/))|shared\/)[^/]+\/(?:README\.md$|tests\/)/;
+const excludedFromRelease = file => announcementExempt(file) || developerGuides.includes(file) || moduleDevelopment.test(file);
+const moduleRoots = ['modules/example', 'modules/apps/example', 'modules/access/example', 'shared/example'];
+const moduleDevFiles = moduleRoots.flatMap(root => [root + '/README.md', root + '/tests/unit/run.py']);
 
 test('shared guide links resolve in a Git checkout', () => {
   for (const file of developerGuides) {
@@ -1017,8 +1051,13 @@ test('the list of program files covers the release and excludes development tool
   assert.equal(status, 0, stderr);
   const listed = fs.readFileSync(path.join(project, 'outputs/program-files.list'), 'utf8').split('\n');
   assert.deepEqual(listed.filter(excludedFromRelease), []);
+  const examples = moduleRoots.flatMap(root => ['LICENSE', 'tests.cjs', 'src/README.md', 'src/tests/run.py']
+    .map(name => root + '/' + name));
+  examples.push('modules/apps/tests/run.cjs', 'modules/access/tests/LICENSE');
+  for (const file of examples) assert.equal(excludedFromRelease(file), false, file);
+  for (const file of moduleDevFiles) assert.equal(excludedFromRelease(file), true, file);
   const attrs = spawnSync('git', ['check-attr', '-z', '--stdin', 'export-ignore'],
-    { cwd: project, encoding: 'utf8', input: stdout });
+    { cwd: project, encoding: 'utf8', input: stdout + [...examples, ...moduleDevFiles].join('\0') + '\0' });
   assert.equal(attrs.status, 0, attrs.stderr);
   const fields = attrs.stdout.split('\0');
   for (let i = 0; i < fields.length - 1; i += 3) {
@@ -1536,7 +1575,7 @@ test('only development changes can omit the announcement', () => {
   const dev = [['A', 'work/tests/tool.py'], ['M', '.github/workflows/test.yml']];
   const note = ['A', 'panel/updates/2026-12-28-150000-example.json'];
   checkAnnouncements(dev);
-  for (const file of developerGuides) {
+  for (const file of [...developerGuides, ...moduleDevFiles]) {
     assert.throws(() => checkAnnouncements([['A', file]]));
     assert.throws(() => checkAnnouncements([...dev, ['M', file]]));
     checkAnnouncements([...dev, ['M', file], note]);
@@ -1558,4 +1597,107 @@ test('a PR to main preserves announcement history', { skip: !notesBase }, () => 
   const changes = [];
   for (let i = 0; i < fields.length; i += 2) changes.push([fields[i], fields[i + 1]]);
   checkAnnouncements(changes);
+});
+
+const { sourceNames, guestSources } = require('../rebuild/guest/sources.cjs');
+test('guest source spelling, portability and collisions agree with the deployer', () => {
+  const release = guestSources(project);
+  const program = fs.readFileSync(path.join(project, 'outputs/program-files.list'), 'utf8').split('\n');
+  for (const name of release.files) assert.ok(program.includes(name), name);
+  const names = values => sourceNames(values.map(source => ({ source })));
+  for (const bad of [null, {}, [], [null], [{}]]) assert.throws(() => sourceNames(bad));
+  for (const bad of ['../x', 'CON.txt', 'modules/X/linux/a', 'modules/x/linux/a/b', 'modules/x/linux/lpt0'])
+    assert.throws(() => names([bad]));
+  assert.throws(() => names(['x', 'X']));
+  assert.equal(names(['x', 'x']).size, 1);
+  const cases = process.env.GUEST_SOURCE_CASES || path.join(__dirname, 'guest-source-cases.json');
+  if (process.env.GUEST_SOURCE_CASES || fs.existsSync(cases)) {
+    const samples = JSON.parse(fs.readFileSync(cases));
+    for (const [source, file] of samples.valid) assert.equal(names([source]).get(source), file);
+    for (const bad of samples.invalid) assert.throws(() => names([bad]));
+    for (const values of samples.acceptedTogether) assert.doesNotThrow(() => names(values));
+    for (const values of samples.conflicts) assert.throws(() => names(values));
+  }
+});
+
+test('guest transfer validates before staging and sends only the declared binary files', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), '安装 目录-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = name => path.join(root, name);
+  const manifest = 'work/rebuild/guest/files.json';
+  const mod = 'modules/demo/linux/x';
+  const expected = [manifest, 'work/rebuild/guest/components.json', 'work/rebuild/guest/deploy.py',
+    'work/linux/bootstrap.sh', 'work/linux/policy-rc.d', 'work/linux/x', mod];
+  for (const name of [...expected, 'runtime/proxy/private', 'modules/demo/README.md', mod + '.test',
+    'work/linux/private', 'work/rebuild/guest/debug.py']) {
+    fs.mkdirSync(path.dirname(file(name)), { recursive: true });
+    fs.writeFileSync(file(name), Buffer.from([0, 255, 13, 10, 128]));
+  }
+  fs.writeFileSync(file('work/rebuild/guest/components.json'), '{"core":{}}');
+  fs.copyFileSync(path.join(project, 'work/rebuild/guest/sources.cjs'), file('work/rebuild/guest/sources.cjs'));
+  const windows = process.platform === 'win32';
+  const env = { ...process.env };
+  if (!windows) {
+    fs.mkdirSync(file('System32'));
+    fs.symlinkSync('/usr/bin/tar', file('System32/tar.exe'));
+    fs.symlinkSync(process.execPath, file('System32/node.exe'));
+    env.SystemRoot = root;
+    env.PATH = file('System32') + ':' + env.PATH;
+  }
+  const archive = file('out.tar');
+  const run = () => spawnSync(windows ? 'powershell.exe' : 'pwsh',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'Test-GuestTransfer.ps1'), root, archive],
+    { env, encoding: 'utf8' });
+  const write = sources => fs.writeFileSync(file(manifest), JSON.stringify(sources.map((source, i) => ({ component: 'core', source, path: '/' + i }))));
+  fs.writeFileSync(file(manifest), '[{"component":"core","source":"../unsafe","source":"x","path":"/x"}]');
+  assert.throws(() => guestSources(root));
+  write(['x', mod, 'missing']);
+  assert.notEqual(run().status, 0);
+  assert.ok(!fs.existsSync(archive + '.started'));
+  write(['x', mod, mod]);
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  const list = spawnSync('tar', ['-tf', archive], { encoding: 'utf8' });
+  assert.deepEqual(list.stdout.trim().split(/\r?\n/).sort(), expected.sort());
+  assert.deepEqual(spawnSync('tar', ['-xOf', archive, mod]).stdout, fs.readFileSync(file(mod)));
+  write(['X']);
+  assert.throws(() => guestSources(root));
+  write([mod]);
+  fs.linkSync(file(mod), file('alias'));
+  assert.throws(() => guestSources(root));
+  fs.unlinkSync(file('alias'));
+  fs.renameSync(file('modules/demo'), file('real'));
+  fs.symlinkSync(file('real'), file('modules/demo'), windows ? 'junction' : 'dir');
+  assert.throws(() => guestSources(root));
+  fs.unlinkSync(file('modules/demo'));
+  fs.renameSync(file('real'), file('modules/demo'));
+  fs.unlinkSync(file('work/linux/policy-rc.d'));
+  assert.throws(() => guestSources(root));
+});
+
+test('module changes affect the Linux version and Xfce hashes, unrelated files do not', async t => {
+  const hash = require('node:crypto').createHash('sha256').update('launcher').digest('hex');
+  const f = await fixture(t, {
+    distro: async () => 'running', guestState: async () => ({ ...ok, out: 'complete\n["core","desktop"]' }),
+    setup: async () => ok, xfce: async () => ({ ...ok, out: 'ready connected\n' + hash })
+  });
+  const file = name => path.resolve(f.dir, '../..', name);
+  fs.mkdirSync(file('outputs'));
+  fs.writeFileSync(file('outputs/Clipboard-Bridge.cs'), '');
+  const source = 'modules/demo/linux/claude-trial-desktop';
+  fs.mkdirSync(path.dirname(file(source)), { recursive: true });
+  fs.writeFileSync(file(source), 'launcher');
+  fs.writeFileSync(file('work/rebuild/guest/files.json'), JSON.stringify([{ component: 'desktop', source, path: '/usr/local/bin/launcher' }]));
+  await f.request('/api/install', { mode: 'update' }); await settled(f);
+  const env = async () => (await f.request('/api/environment')).json();
+  for (const name of ['modules/demo/README.md', source + '.test', 'work/rebuild/guest/README.md', 'work/linux/x'])
+    fs.writeFileSync(file(name), 'unrelated');
+  assert.equal((await env()).guestOutdated, false);
+  assert.equal((await env()).xfce.matches, true);
+  fs.writeFileSync(file(source), 'changed');
+  assert.equal((await env()).xfce.matches, false);
+  fs.unlinkSync(file('outputs/Clipboard-Bridge.cs')); // Isolate the digest from the live comparison.
+  assert.equal((await env()).guestOutdated, true);
+  fs.unlinkSync(file(source));
+  assert.equal((await env()).guestOutdated, true);
 });
