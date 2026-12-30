@@ -56,6 +56,8 @@ jobs:
       - run: python3 work/tests/test-clipboard-files.py
       - run: bash work/tests/test-pointer-launch.sh
       - run: bash modules/input-method/tests/settings.sh
+      - run: python3 -B modules/open-files/tests/test_open_files.py
+      - run: bash modules/open-files/tests/launch.sh
       - run: bash work/tests/test-disk-check.sh
       - run: python3 -B work/rebuild/guest/deploy.py check-sources
   integration:
