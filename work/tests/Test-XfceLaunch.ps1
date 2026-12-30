@@ -25,6 +25,7 @@ if ($test.ClickedBefore -ge 0) {
 }
 function Note([string]$Line) { [IO.File]::AppendAllText((Join-Path $PSScriptRoot 'calls.txt'), $Line + "`n") }
 function Start-Sleep { }
+function Get-DriveSpace([string]$Path) { if ($null -ne $test.FreeMB) { [pscustomobject]@{Name='C'; Free=$test.FreeMB * 1MB} } }
 function Initialize-TrialWindow { }
 function Show-TrialWindow([switch]$Initial) { if ($Initial) { [bool]$test.WindowAfterStart } else { [bool]$test.Window } }
 function Show-TrialMessage([string]$Text, [string]$Title, [string]$Buttons = 'OK') { Note ("$Buttons $Title " + $Text.Replace("`n", ' ')); if ($Buttons -eq 'YesNo') { $test.Answer } else { 'OK' } }
@@ -44,6 +45,7 @@ function Invoke-TrialWsl([string[]]$Arguments) {
 }
 '@
 [IO.File]::WriteAllText((Join-Path $work 'Start-Trial-Desktop.ps1'), $source, $utf8)
+Copy-Item -LiteralPath (Join-Path $root 'outputs/Disk-Space.ps1') -Destination $work
 [IO.File]::WriteAllText((Join-Path $work 'Check-WSLg-Display.ps1'), "'{}'", $utf8)
 # The stages: Run waits for Stop when the case has no exit code for it.
 [IO.File]::WriteAllText((Join-Path $work 'Start-Claude-WSL.ps1'), @'
@@ -106,6 +108,13 @@ try {
     if ($lines -notcontains $closed -or $lines -notcontains 'Run exit code 74') { throw 'Missing original window close diagnostics' }
     Test-Case 'the same Xephyr message after WSLg failed is reported' @{WindowAfterStart=$true; Run=77; RunError=$closed; Running='Claude-WSL'} 1 'Init', 'Run', 'OK' '中途退出'
     Test-Case 'a failed WSL query does not hide a crash' @{WindowAfterStart=$true; Run=74; ListExit=1} 1 'Init', 'Run', 'OK' '运行中意外退出'
+    Test-Case 'a full drive opens nothing and says what to do' @{FreeMB=120} 1 @('OK') 'C 盘只剩 120 MB', '至少留出 5 GB', '全部停止'
+    Test-Case 'an open window is found on a full drive too' @{FreeMB=120; Window=$true; Token=$token} 0 @()
+    Test-Case 'enough space is not mentioned' @{FreeMB=1500; Run=0} 0 'Init', 'Run'
+    Test-Case 'a tight drive is named when a window is missing' @{FreeMB=1500; Token=$token; Answer='No'; Run=$null; Running='Claude-WSL'} 1 'Init', 'Run', 'YesNo', 'OK' 'C 盘只剩 1500 MB，也可能是这个原因'
+    Test-Case 'a tight drive is named on the second click' @{FreeMB=1500; Window=$true; Token=$token; Answer='No'} 0 'YesNo' 'C 盘只剩 1500 MB' -ClickedBefore 12
+    Test-Case 'a read-only Linux disk is explained' @{FreeMB=1500; Run=80; Running='Claude-WSL'} 1 'Init', 'Run', 'OK' '磁盘现在写不进去', 'C 盘只剩 1500 MB，这很可能就是原因', '全部停止'
+    Test-Case 'also after the drive has room again' @{FreeMB=90000; Run=80; Running='Claude-WSL'} 1 'Init', 'Run', 'OK' '曾经写满' '只剩'
     Write-Host 'Xfce launcher checks passed.'
 } finally {
     Remove-Item Env:XFCE_TEST_ENGINE -ErrorAction SilentlyContinue

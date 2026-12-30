@@ -32,10 +32,12 @@
 
 | 功能 | 入口及依赖 |
 | --- | --- |
+| Windows x64 完整包 | [离线制包与验证](work/tests/bootstrap.md)、[依赖锁](outputs/bootstrap.json)、[本地安装](outputs/Assist.ps1) |
 | 命令、安装、程序更新 | [命令分派](Claude-WSL.cmd) → [安装](outputs/Setup.ps1)、[更新](outputs/Update-Project.ps1) 和 [程序清单](outputs/program-files.list) |
 | 面板与代理 | [页面](panel/index.html) → [本地 API](panel/server.cjs) → [配置](panel/config.cjs)、[订阅](runtime/subscription.cjs)、[代理准备](runtime/prepare-proxy.cjs) |
 | 隔离与部署 | [工作区](work/linux/workspace-manager)、[路径与权限](work/rebuild/guest/files.json)、[组件依赖](work/rebuild/guest/components.json)。运行 `python -B work/rebuild/guest/deploy.py check-sources` |
 | 项目与工具 | [项目管理](outputs/Manage-Projects.ps1)、[导入](outputs/Import-to-WSL.ps1)、[隔离 SSH](outputs/Prepare-Isolated-SSH.ps1) |
 | 桌面集成 | [快捷方式](outputs/Shortcuts.ps1)、[剪贴板](outputs/Clipboard-Bridge.ps1)、[Xfce](outputs/Start-Trial-Desktop.ps1) |
 | 输入法 | [设置入口](modules/input-method/linux/claude-input-method-settings)、[初始化](work/linux/claude-input-method)、[离线回归](modules/input-method/tests/settings.sh) |
+| 磁盘空间提示 | [Windows 检查](outputs/Disk-Space.ps1)、[Linux 写入检查](work/linux/workspace-manager) 的 `check_disk`，失败码 80 |
 | 诊断与测试 | [诊断](outputs/Diagnose.ps1)、[测试指南](work/tests/README.md)、[按路径选择测试](work/tests/select-tests.py) |

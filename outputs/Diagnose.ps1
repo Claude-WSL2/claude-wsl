@@ -348,6 +348,12 @@ $readDistribution = {
             $disk = Get-Item -LiteralPath (Join-Path ($ours.BasePath -replace '^\\\\\?\\', '') 'ext4.vhdx')
             "$([Math]::Round($disk.Length / 1GB, 2)) GB，最后写入 $($disk.LastWriteTime.ToString('yyyy-MM-dd HH:mm'))"
         }
+        # Often the system drive, but the distribution can be moved.
+        Item '虚拟磁盘所在盘的剩余空间' {
+            $script:room = [Math]::Round((New-Object IO.DriveInfo([IO.Path]::GetPathRoot(($ours.BasePath -replace '^\\\\\?\\', '')))).AvailableFreeSpace / 1GB, 1)
+            "$script:room GB"
+        }
+        if ($null -ne $script:room) { @{LinuxDriveGB=$script:room} }
     } else {
         'Claude-WSL 发行版：没有登记'
         $folder = Join-Path $env:LOCALAPPDATA 'Claude-WSL-Distro'
@@ -402,22 +408,79 @@ $findRoot = {
 $readProject = {
     $root = $Values.Root
     "位置：$($root.Substring(0, [Math]::Min(2, $root.Length)))，路径 $($root.Length) 个字符，含空格：$(YesNo $root.Contains(' '))，含中文等字符：$(YesNo ($root -match '[^\x00-\x7F]'))，在 OneDrive 中：$(YesNo ($root -match 'OneDrive'))，在临时目录中：$(YesNo ($root -match '[\\/]Temp[\\/]'))"
+    # Self-contained counterpart of Stage-Host.ps1's plain-path checks.
+    # Only call with fixed names or validated ASCII components. Never enumerate a folder.
+    function Get-PlainFile($relative, $limit) {
+        $full = $root
+        foreach ($part in $relative.Split('/')) {
+            $full = [IO.Path]::Combine($full, $part)
+            try { $item = Get-Item -LiteralPath $full -Force -ErrorAction Stop }
+            catch [Management.Automation.ItemNotFoundException] { return }
+            if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $item.LinkType -or $item.Name -cne $part) { throw 'unsafe' }
+        }
+        if ($item.PSIsContainer -or $item.Length -gt $limit) { throw 'invalid' }
+        $item
+    }
+    function Get-Digest([byte[]]$bytes) {
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '').ToLowerInvariant() }
+        finally { $sha.Dispose() }
+    }
+    function Get-Print($path) {
+        $file = Get-PlainFile $path 2MB
+        if (!$file) { return '缺少' }
+        # A checkout may use CRLF. Preserve every other byte.
+        $encoding = [Text.Encoding]::GetEncoding(28591)
+        $text = $encoding.GetString([IO.File]::ReadAllBytes($file.FullName))
+        Get-Digest ($encoding.GetBytes($text.Replace("`r`n", "`n")))
+    }
+    function Assert-LocalDirectory($dir) {
+        if ($dir.Parent) { Assert-LocalDirectory $dir.Parent }
+        elseif ($dir.FullName.StartsWith('\\') -or ([IO.DriveInfo]::new($dir.FullName)).DriveType -eq 'Network') { throw 'remote' }
+        if ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'linked' }
+    }
+    try { Assert-LocalDirectory ([IO.DirectoryInfo]$root) }
+    catch { '文件指纹：无法安全读取'; return }
     # Written by GitHub into its archives. A clone has a placeholder instead.
     Item '版本' {
-        $file = Join-Path $root 'version.txt'
-        $text = if (Test-Path -LiteralPath $file) { [IO.File]::ReadAllText($file).Trim() }
+        try { $file = Get-PlainFile 'version.txt' 4KB } catch { return '无法安全读取' }
+        $text = if ($file) { [IO.File]::ReadAllText($file.FullName).Trim() }
         if ($text -match '^([0-9a-f]{7})[0-9a-f]{33} (\d{4}-\d\d-\d\d)') { "$($Matches[2])，$($Matches[1])" } elseif ($text) { 'Git 克隆' } else { '没有版本记录' }
     }
-    # Compared with the repository, these show which version is in use. A checkout may use CRLF.
     $prints = foreach ($path in 'Claude-WSL.cmd', 'outputs/Setup.ps1', 'outputs/Start-Claude-WSL.ps1', 'outputs/Window.ps1', 'outputs/Window.cs', 'panel/server.cjs', 'panel/system.cjs', 'panel/config.cjs', 'runtime/prepare-proxy.cjs', 'runtime/subscription.cjs', 'work/linux/claude-egress-guard', 'work/linux/bootstrap.sh') {
-        $file = Join-Path $root $path
-        if (!(Test-Path -LiteralPath $file)) { "$path 缺少"; continue }
-        $bytes = [Text.Encoding]::GetEncoding(28591).GetBytes([Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($file)).Replace("`r`n", "`n"))
-        $hash = [Security.Cryptography.SHA256]::Create().ComputeHash($bytes)
-        "$path $(([BitConverter]::ToString($hash, 0, 4)).Replace('-', '').ToLowerInvariant())"
+        try {
+            $digest = Get-Print $path
+            "$path $($digest.Substring(0, [Math]::Min(8, $digest.Length)))"
+        } catch { "$path 无法读取" }
     }
     '文件指纹：'
     $prints | ForEach-Object { "  $_" }
+
+    # Never echo manifest text or exception messages. Bound work and report size.
+    try {
+        $list = Get-PlainFile 'outputs/program-files.list' 128KB
+        if (!$list) { '模块指纹：缺少程序清单'; return }
+        $paths = [Collections.Generic.SortedSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        $moduleRoot = '^(?:modules/(?:(?:apps|access)/|(?!apps/|access/))|shared/)[^/]+/'
+        foreach ($path in [IO.File]::ReadAllLines($list.FullName)) {
+            if ($path.Length -gt 240 -or $path -cnotmatch $moduleRoot) { continue }
+            if ($path -cnotmatch '\A(?:[A-Za-z0-9_+-][A-Za-z0-9_.+-]*/)+[A-Za-z0-9_+-][A-Za-z0-9_.+-]*\z' -or
+                $path -match '(?:^|/)(?:(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|/|$)|[^/]*\./)' -or
+                $path -match '/(?:tests?|fixtures?|node_modules)(?:[./_-]|$)|/runtime/proxy/|\.(test|spec)\.' -or
+                $path -match '(?:^|[./_-])(?:private|secrets?|credentials?|tokens?|passwords?)(?:[./_-]|$)' -or
+                $path -notmatch '(?:\.(?:ps1|psm1|cs|cmd|cjs|mjs|js|css|html|py|sh)|/linux/[a-z0-9_+-]+)$') { continue }
+            if (!$paths.Add($path) -or $paths.Count -gt 512) { throw 'invalid list' }
+        }
+        if (!$paths.Count) { '模块指纹：清单中无适用文件'; return }
+        $missing = 0
+        $records = foreach ($path in $paths) {
+            $digest = Get-Print $path
+            if ($digest -eq '缺少') { $missing++ }
+            "$path $digest"
+        }
+        $sum = Get-Digest ([Text.Encoding]::UTF8.GetBytes($records -join "`n"))
+        "模块指纹：$($sum.Substring(0, 12))，清单 $($paths.Count) 项，缺少 $missing 项"
+    } catch { '模块指纹：无法安全读取' }
 }
 $readFiles = {
     function Describe($Label, $Path) {
@@ -606,6 +669,8 @@ main() {
 export LC_ALL=C PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 say() { printf '%s=%s\n' "$1" "$2"; }
 has() { local key=$1; shift; if "$@" >/dev/null 2>&1; then say "$key" yes; else say "$key" no; fi; }
+# Linux makes the disk read-only once the Windows drive behind it is full. Look, never write.
+disk_readonly() { awk '$2 == "/" {o = $4} END {print o}' "${1:-/proc/mounts}" | tr , '\n' | grep -qxE 'ro|emergency_ro|shutdown'; }
 limit() { timeout -k 1 "$@"; }
 echo @@fields
 say epoch "$(date +%s)"
@@ -613,6 +678,7 @@ say os "$(. /etc/os-release 2>/dev/null; printf %s "$PRETTY_NAME")"
 say kernel "$(uname -r)"
 say uptime "$(cut -d. -f1 /proc/uptime)"
 say disk_free_mb "$(df -Pm / | awk 'NR==2 {print $4}')"
+has disk_readonly disk_readonly
 say memory_free_mb "$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)"
 has stage test -d /var/lib/claude-workstation-rebuild/source/work/linux
 has python test -x /usr/bin/python3
@@ -728,7 +794,7 @@ function Format-Guest([string]$Text) {
     $lines = New-Object Collections.Generic.List[string]
     if (!$sections.ContainsKey('end')) { $lines.Add('下面的内容不完整：发行版没有在时限内答完。') }
     $lines.Add("系统：$(([string]$f.os).Replace('.', $dot))，内核 $(([string]$f.kernel).Replace('.', $dot))，已运行 $($f.uptime) 秒")
-    $lines.Add("剩余空间 $($f.disk_free_mb) MB，可用内存 $($f.memory_free_mb) MB")
+    $lines.Add("磁盘已变成只读：$(switch ($f.disk_readonly) { 'yes' { '是' } 'no' { '否' } default { '没读到' } })，Linux 显示的剩余空间 $($f.disk_free_mb) MB（虚拟磁盘的上限，不是 Windows 盘的实际空间），可用内存 $($f.memory_free_mb) MB")
     if ($f.epoch -match '^\d+$') {
         $drift = [int]([double]$f.epoch - ([DateTime]::UtcNow - [DateTime]'1970-01-01').TotalSeconds)
         $facts['ClockDrift'] = $drift
@@ -811,7 +877,12 @@ function Get-Findings {
     if ($facts['Feature_VirtualMachinePlatform'] -eq $false -and !$facts['DistroRunning']) { 'Windows 功能“虚拟机平台”没有打开，WSL 2 无法启动。' }
     elseif ($facts['Hypervisor'] -eq $false) { '虚拟机平台没有启动，WSL 2 可能无法运行。请看 BIOS 虚拟化是否打开。' }
     if ($facts['RebootPending']) { 'Windows 在等待重启。' }
-    if ($null -ne $facts['FreeGB'] -and $facts['FreeGB'] -lt 10) { "系统盘只剩 $($facts['FreeGB']) GB。" }
+    $room = @(@{Name='系统盘'; GB=$facts['FreeGB']}, @{Name='虚拟磁盘所在的盘'; GB=$facts['LinuxDriveGB']} | Where-Object { $null -ne $_.GB })
+    foreach ($drive in $room) {
+        if ($drive.GB -lt 2) { "$($drive.Name)只剩 $($drive.GB) GB。空间用完后，Linux 窗口会打不开，或者只在任务栏里看得到，新保存的内容也可能丢失。请至少留出 5 GB，再点「全部停止」，然后重新打开。" }
+        elseif ($drive.GB -lt 10 -and $drive.Name -eq '系统盘') { "系统盘只剩 $($drive.GB) GB。" }
+    }
+    if ($g -and $g.disk_readonly -eq 'yes') { 'Linux 的磁盘已变成只读，所以窗口打不开。通常是因为它所在的 Windows 盘写满过。只腾出空间不够，还要点“全部停止”再重新打开。' }
     if ($facts['NetworkingMode'] -and $facts['NetworkingMode'] -ne 'nat') { "WSL 网络模式是 $($facts['NetworkingMode'])，这个项目需要 NAT。" }
     if ($facts['WslSilent']) { 'wsl.exe 没有在时限内响应，WSL 本身可能卡住了。' }
     if ($facts['DisplayElsewhere']) { '显示 Linux 窗口的程序跑在另一个登录会话里，当前桌面看不到它的窗口。常见原因是 Docker Desktop 等后台服务先启动了 WSL。' }
