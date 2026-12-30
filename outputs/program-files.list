@@ -194,6 +194,7 @@ work/rebuild/guest/components.json
 work/rebuild/guest/deploy.py
 work/rebuild/guest/files.json
 work/rebuild/guest/README.md
+work/rebuild/guest/sources.cjs
 work/rebuild/guest/Verify-Live.py
 work/rebuild/host/Initialize-ProxyInputs.ps1
 work/rebuild/host/Install-DesktopTasks.ps1
