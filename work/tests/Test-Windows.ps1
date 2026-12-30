@@ -48,7 +48,27 @@ function Confirm-That($Condition, $Text) {
     Write-Host "ok   $Text"
 }
 
-$public = (Invoke-RestMethod -UseBasicParsing 'https://api.ipify.org').Trim()
+# Discover this disposable runner's pin through the same authenticated exit
+# used by panel-live. The cached WSL image may come from another runner.
+function Get-TestExit([switch]$Guest) {
+    $address = $null
+    foreach ($probe in 'https://api.ipify.org', 'https://ipv4.icanhazip.com') {
+        $options = @('-q', '--silent', '--fail', '--proto', '=https', '--max-time', '8',
+            '--noproxy', 'localhost', '--write-out', '\n%{http_code}')
+        if ($Guest) {
+            $lines = @(& wsl.exe -d Claude-WSL -u root --exec /usr/bin/curl @options --proxy $legacyProxy $probe)
+        } else {
+            $lines = @(& curl.exe @options --proxy "socks5h://tester:test-password@${local}:11080" $probe)
+        }
+        if ($LASTEXITCODE -ne 0 -or $lines.Count -lt 2 -or $lines[-1] -ne '200') { throw 'Test exit probe failed.' }
+        $value = ($lines[0..($lines.Count - 2)] -join ' ').Trim()
+        $ip = $null
+        if (![Net.IPAddress]::TryParse($value, [ref]$ip) -or $ip.AddressFamily -ne 'InterNetwork' -or
+            $ip.ToString() -ne $value -or ($address -and $value -ne $address)) { throw 'Test exit probes disagree.' }
+        $address = $value
+    }
+    $address
+}
 $route = Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' | Sort-Object RouteMetric | Select-Object -First 1
 $local = (Get-NetIPAddress -AddressFamily IPv4 -InterfaceIndex $route.InterfaceIndex | Select-Object -First 1).IPAddress
 Write-Host "PowerShell $($PSVersionTable.PSVersion)"
@@ -73,10 +93,22 @@ if ($Case -in 'update', 'replace') {
         $OldSource = (Resolve-Path -LiteralPath $OldSource).ProviderPath
         & wsl.exe --import Claude-WSL $distribution $Image --version 2
         [IO.File]::WriteAllText((Join-Path $OldSource 'ip.txt'), $public)
+        # The first release accepts a positional HTTP proxy. Limit the temporary
+        # firewall exception to this guest and verify both sides of the install.
+        $legacyProxy = "http://tester:test-password@${local}:11080"
+        $routes = & wsl.exe -d Claude-WSL -u root --exec ip -j route get $local | ConvertFrom-Json
+        if ($LASTEXITCODE -ne 0 -or !$routes.prefsrc) { throw 'Cannot identify the old guest.' }
+        $rule = New-NetFirewallRule -DisplayName 'Old WSL test exit' -Program $exitExe -Direction Inbound -Action Allow -Protocol TCP -LocalAddress $local -LocalPort 11080 -RemoteAddress $routes.prefsrc
         Push-Location $OldSource
-        & wsl.exe -d Claude-WSL -u root --exec /bin/bash work/linux/bootstrap.sh ip.txt
-        if ($LASTEXITCODE -ne 0) { throw 'The old version could not be installed.' }
-        Pop-Location
+        try {
+            if ((Get-TestExit -Guest) -ne $public) { throw 'Old guest exit mismatch.' }
+            & wsl.exe -d Claude-WSL -u root --exec /usr/bin/env -u no_proxy -u NO_PROXY /bin/bash work/linux/bootstrap.sh ip.txt $legacyProxy
+            if ($LASTEXITCODE -ne 0) { throw 'The old version could not be installed.' }
+            if ((Get-TestExit -Guest) -ne $public) { throw 'Old guest exit changed.' }
+        } finally {
+            $rule | Remove-NetFirewallRule
+            Pop-Location
+        }
         & wsl.exe --terminate Claude-WSL
         if ($OldImage) {
             # It never changes, so later runs start from here.
@@ -88,7 +120,7 @@ if ($Case -in 'update', 'replace') {
     & wsl.exe -d Claude-WSL -u claude --exec /usr/bin/cp /etc/hostname /home/claude/projects/keep.txt
     if ($Case -eq 'replace') {
         Step 'replace the old version'
-        Invoke-Script 'Setup.ps1' @('-Reinstall', '-Yes', '-Components', 'core', '-Image', $Image, '-Mihomo', $Mihomo)
+        Invoke-Script 'Setup.ps1' @('-Reinstall', '-Yes', '-Components', 'core', '-ExpectedIp', $public, '-Image', $Image, '-Mihomo', $Mihomo)
     } else {
         Step 'update the old version'
         # The new case downloads mihomo itself. GitHub limits how often a shared address may ask.
@@ -128,12 +160,13 @@ function Start-TestProxy($Name, $Settings) {
     [IO.File]::WriteAllText($file, (($Settings + @{'allow-lan'=$true; mode='direct'; ipv6=$false}) | ConvertTo-Json -Depth 5))
     Start-Process -FilePath $exitExe -ArgumentList @('-d', ('"' + $folder + '"'), '-f', ('"' + $file + '"')) -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $scratch "$Name.log")
 }
-$exit = Start-TestProxy 'exit' @{'socks-port'=11080; 'bind-address'=$local; authentication=@('tester:test-password')}
+$exit = Start-TestProxy 'exit' @{'mixed-port'=11080; 'bind-address'=$local; authentication=@('tester:test-password')}
 $node = Start-TestProxy 'node' @{listeners=@(@{name='node'; type='shadowsocks'; port=19001; listen=$local; cipher='aes-128-gcm'; password='node-password'})}
 try {
     Start-Sleep -Seconds 4
     Confirm-That (!$exit.HasExited -and !$node.HasExited) 'the local node and exit run'
 
+    $public = Get-TestExit
     if ($Case -in 'replace', 'components', 'maintain', 'reinstall', 'uninstall') {
         # CLI paths install before panel-live applies its settings.
         & node.exe (Join-Path $PSScriptRoot 'panel-live.cjs') $local $public 'stage'
