@@ -19,6 +19,19 @@ import bootstrap as b
 
 
 class ArchiveTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'nt', 'Windows process tree')
+    def test_timeout_releases_probe_directory(self):
+        with tempfile.TemporaryDirectory(prefix='bootstrap timeout ') as d:
+            root = Path(d)
+            # The child keeps a file open even after its parent exits.
+            (root / 'Claude-WSL.cmd').write_text(
+                '@echo off\n"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" '
+                '-NoProfile -NonInteractive -Command "$f=[IO.File]::Create(\'held\'); '
+                '[Threading.Thread]::Sleep(60000)"\n', encoding='ascii')
+            with self.assertRaises(subprocess.TimeoutExpired):
+                launch_probe(root, windows_environment(root, str(Path(os.environ['SystemRoot']) / 'System32')), timeout=4)
+            (root / 'held').unlink()
+
     def test_windows_paths(self):
         for names in [['a', 'A'], ['a', 'A/b'], ['../a'], ['a//b'], ['/a'], ['a\\b'],
                       ['C:relative'], ['aux.txt'], ['file.'], ['a:b']]:
@@ -72,6 +85,39 @@ def runner_node():
     raise RuntimeError('Expected a trusted local Node 22 x64 in the runner cache or PATH')
 
 
+def windows_environment(root, search):
+    # Keep Windows PowerShell's system and profile locations, without passing
+    # runner credentials, proxies, Node hooks or the full host search path.
+    windows = {k: os.environ[k] for k in (
+        'SystemRoot', 'windir', 'ComSpec', 'PATHEXT', 'ProgramData', 'ProgramFiles',
+        'ProgramFiles(x86)', 'CommonProgramFiles', 'USERPROFILE', 'LOCALAPPDATA',
+        'APPDATA', 'HOMEDRIVE', 'HOMEPATH', 'USERNAME', 'PROCESSOR_ARCHITECTURE'
+    ) if k in os.environ}
+    return {**windows, 'TEMP': str(root), 'TMP': str(root), 'PATH': search}
+
+
+def launch_probe(root, env, timeout=20):
+    system = Path(env['SystemRoot']) / 'System32'
+    args = [system / 'cmd.exe', '/d', '/c', 'Claude-WSL.cmd', 'panel']
+    # run(timeout=...) kills cmd alone. Its PowerShell child then holds the
+    # working directory open, masking the timeout with WinError 32.
+    with subprocess.Popen(args, cwd=root, env=env, stdin=subprocess.DEVNULL,
+                          creationflags=subprocess.CREATE_NO_WINDOW) as process:
+        try:
+            code = process.wait(timeout)
+        except subprocess.TimeoutExpired:
+            try:
+                subprocess.run([system / 'taskkill.exe', '/PID', str(process.pid), '/T', '/F'],
+                               timeout=10, check=True, stdout=subprocess.DEVNULL)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                process.wait()
+            raise
+        if code:
+            raise subprocess.CalledProcessError(code, args)
+
+
 def smoke(path=None):
     if path:
         b.run(path)
@@ -97,16 +143,20 @@ def smoke(path=None):
         probe.write_text("""param([switch]$Detach)
 if (!$Detach) { exit 2 }
 $ErrorActionPreference = 'Stop'
-$selected = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
+Write-Output 'Window probe reached'
+$selected = & node.exe -p 'process.execPath'
+if ($LASTEXITCODE -ne 0 -or !$selected) { exit 3 }
 [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'selected'), $selected)
 """, encoding='ascii')
         system = Path(os.environ['SystemRoot']) / 'System32'
         env = {'SystemRoot': os.environ['SystemRoot'], 'PATH': str(system), 'TEMP': d, 'TMP': d,
                'USERPROFILE': d, 'CLAUDE_WSL_WINDOW': str(os.getpid())}
-        for search in (str(system), os.environ['PATH']):
-            subprocess.run([system / 'cmd.exe', '/d', '/c', 'Claude-WSL.cmd', 'panel'],
-                           cwd=d, env={**env, 'PATH': search}, stdin=subprocess.DEVNULL,
-                           timeout=20, check=True)
+        alternate = root / 'system-node'
+        alternate.mkdir()
+        shutil.copyfile(node, alternate / 'node.exe')
+        for label, search in [('private only', str(system)), ('competing Node', f'{alternate};{system}')]:
+            print('Testing CMD with', label, flush=True)
+            launch_probe(root, windows_environment(root, search))
             result = root / 'outputs/selected'
             selected = Path(result.read_text('utf-8-sig'))
             result.unlink()
