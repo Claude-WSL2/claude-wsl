@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-29",
+  "items": [
+    {
+      "icon": "desktop",
+      "title": "修复独立 Claude 窗口无法切换中文的问题",
+      "summary": "启用 Windows 文件选择器时，Claude 可以在自己的会话中使用拼音输入法。",
+      "detail": "请更新 Linux 环境，按 Ctrl + Q 完全退出 Claude 后重新打开。在输入框按 Ctrl + 空格切换中英文，输入拼音后按空格选词。修改拼音设置后，请重新启动 Claude。"
+    }
+  ]
+}

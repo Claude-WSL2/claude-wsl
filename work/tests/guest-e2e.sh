@@ -160,9 +160,19 @@ workspace_session() { claude-workspace offline -c "$1"; }
 if workspace_session 'curl -sS --max-time 8 https://api.ipify.org' >"$work/offline" 2>&1 && grep -q 8.8.8.8 "$work/offline"; then echo 'FAIL the offline shell has network'; exit 1; fi
 [[ "$(workspace_session 'tmux ls')" == job:* ]]; echo 'ok   a session can be reached without network'
 workspace_session 'tmux kill-session -t job'
+mount -t tmpfs -o ro tmpfs /var/tmp  # As after the Windows drive was full.
+[[ "$(workspace_session 'id -un' 2>"$work/disk")" == claude ]] && grep -q 磁盘写不进去 "$work/disk"
+umount /var/tmp
+workspace_session 'id -un' 2>&1 | grep -q 磁盘写不进去 && { echo 'FAIL a writable disk is reported'; exit 1; }
+echo 'ok   a read-only disk is named, and the shell still opens'
 expect 'an offline shell leaves the network closed' False manual_close False
 echo 2.5 >"$work/delay"
 workspace init >/dev/null
+mount -t tmpfs -o ro tmpfs /var/tmp
+code=0; workspace run /usr/bin/env CLAUDE_CLIPBOARD_STDIO=1 /usr/local/bin/claude-trial-desktop 2>"$work/disk" || code=$?
+umount /var/tmp
+[[ $code == 80 ]] && grep -q 磁盘写不进去 "$work/disk" || { echo "FAIL Xfce on a read-only disk: $code"; exit 1; }
+echo 'ok   Xfce says why it does not open on a read-only disk'
 expect 'resumes on request through a slow exit' True verified True
 rm "$work/delay"
 
