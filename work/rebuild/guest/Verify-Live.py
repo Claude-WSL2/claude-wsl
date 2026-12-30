@@ -4,25 +4,18 @@ import base64
 import gzip
 import json
 import os
-from pathlib import Path
 import subprocess
+
+import deploy
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--distro", default="Claude-WSL")
     args = parser.parse_args()
-    here = Path(__file__).resolve().parent
-    root = here.parent.parent / "linux"
-    rows = []
-    for row in json.loads((here / "files.json").read_text(encoding="utf-8")):
-        path = root / row["source"]
-        if path.parent != root or path.is_symlink():
-            raise SystemExit("Unexpected source path")
-        data = path.read_bytes()
-        rows.append([row, base64.b64encode(data).decode()])
-    payload = json.dumps({"implementation": (here / "deploy.py").read_text(encoding="utf-8"), "rows": rows,
-                          "components": list(json.loads((here / "components.json").read_text(encoding="utf-8")))})
+    rows = [[row, base64.b64encode(data).decode()] for _, row, data in deploy.source_files()]
+    payload = json.dumps({"implementation": deploy.guest_file("deploy.py").read_text(encoding="utf-8"),
+                          "rows": rows, "components": list(deploy.load_components())})
     check = """
 import argparse, base64, gzip, json, sys
 from pathlib import Path

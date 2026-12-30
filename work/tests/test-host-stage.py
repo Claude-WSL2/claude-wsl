@@ -1,4 +1,4 @@
-"""Exercise the Windows host stage only, with synthetic external media."""
+"""Exercise the offline host stage and its consumers, with synthetic external media."""
 import hashlib
 import json
 from pathlib import Path
@@ -35,6 +35,33 @@ listen(server, 0).then(async () => {
   assert.equal((await get('/api/updates')).editions.length,
     notes.length + require('./panel/updates.json').length);
 }).finally(() => server.close());
+"""
+
+# Load the packaged trust implementation, but never read a real owner or
+# execute the packaged launcher. Pin against the independent source tree.
+REMOTE = r"""
+$ErrorActionPreference = 'Stop'
+# Python may have inherited PowerShell 7's module search path.
+$env:PSModulePath = Join-Path $PSHOME 'Modules'
+$env:ProgramData = (Get-Location).Path
+. .\programdata\ClaudeWslRemote\Common.ps1
+$source = (Resolve-Path -LiteralPath '..\source').Path
+$workspace = (Resolve-Path -LiteralPath '.\workspace').Path
+$pins = @(Get-RemotePins $source)
+foreach ($pin in $pins) {
+    $pin.Path = Join-Path $workspace $pin.Path.Substring($source.Length + 1)
+}
+$owner = [pscustomobject]@{ Workspace = $workspace; PinnedFiles = $pins }
+Assert-RemoteBinding $owner $workspace
+$launch = Join-Path $workspace 'outputs\Launch.ps1'
+$original = [IO.File]::ReadAllBytes($launch)
+try {
+    [IO.File]::AppendAllText($launch, '# changed after verification')
+    try { Assert-RemoteBinding $owner $workspace; throw 'Accepted changed launcher' }
+    catch { if ($_.Exception.Message -notlike 'Pinned dependency changed:*Launch.ps1') { throw } }
+} finally { [IO.File]::WriteAllBytes($launch, $original) }
+Assert-RemoteBinding $owner $workspace
+Write-Output ("Verified {0} staged remote dependencies and rejected modified launcher." -f $pins.Count)
 """
 
 
@@ -93,6 +120,9 @@ def exercise(tmp):
 
     # Exercise the real ZIP writer and readback with an empty synthetic base.
     if sys.platform == 'win32':
+        subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+                        '-Command', REMOTE], cwd=dest, check=True)
+        stage(verify=True)
         base = src / 'work/rebuild/base'
         (base / 'media').mkdir()
         (base / 'media/tools.tar.gz').write_bytes(b'tools')
