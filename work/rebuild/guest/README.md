@@ -12,7 +12,7 @@
 - `modules/access/<功能名>/linux/<文件名>`
 - `shared/<功能名>/linux/<文件名>`
 
-分组仅限 `apps` 和 `access`，不能再嵌套。功能名由小写英文字母和数字组成的非空段以单个连字符连接。文件名只允许英文字母、数字、点、下划线、加号和连字符。每段均禁止末尾点和 Windows 保留设备名。只读取清单指定的普通文件，禁止链接、硬链接、重解析点和大小写冲突。同一来源可以安装到多个目标。不同目录下的同名文件按完整路径区分。例如，输入法设置来自 `modules/input-method/linux/claude-input-method-settings`，初始化脚本仍使用裸文件名 `claude-input-method`。
+分组仅限 `apps` 和 `access`，不能再嵌套。功能名由小写英文字母和数字组成的非空段以单个连字符连接。文件名只允许英文字母、数字、点、下划线、加号和连字符。每段均禁止末尾点和 Windows 保留设备名。只读取清单指定的普通文件，禁止链接、硬链接、重解析点和大小写冲突。同一来源可以安装到多个目标。不同目录下的同名文件按完整路径区分。例如，输入法设置来自 `modules/input-method/linux/claude-input-method-settings`，初始化脚本来自 `modules/input-method/linux/claude-input-method`。
 
 新增来源时，把对应的仓库相对路径列入 `outputs/program-files.list`。Windows 传输和面板摘要使用同一份来源列表，另含部署脚本、两份清单、`bootstrap.sh` 和 `policy-rc.d`。离线包按 `files.json` 收集 Linux 来源，不递归收录模块说明、测试或相邻文件。
 

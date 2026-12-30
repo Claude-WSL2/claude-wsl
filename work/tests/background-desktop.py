@@ -117,6 +117,7 @@ def ole():
 
 def bundle(sample):
     paths = ['work/' + name for name in GUEST] + ['outputs/Manage-Projects.ps1']
+    paths.extend(['modules/input-method/linux/claude-native-input.py', 'modules/input-method/tests/native.py'])
     payload = {name: base64.b64encode((ROOT / name).read_bytes()).decode() for name in paths}
     payload['sample.json'] = base64.b64encode(sample).decode()
     return json.dumps(payload).encode('ascii')
