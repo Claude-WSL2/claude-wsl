@@ -1,13 +1,12 @@
 ﻿# Collect what is needed to find out why the installation or the network fails, in one text
 # file without passwords, links and public addresses. Works with a half-finished installation,
 # without Node.js, without administrator rights and on its own, outside the project folder.
-# It changes nothing: it only starts the distribution when the user agrees, and stops it again.
+# Only collect guest records when the distribution is already running.
 param(
     [string]$Root,               # Project folder. Found automatically when omitted
     [string]$Near,               # Where the single-file version was started from
     [string]$OutputDirectory,    # Downloads when omitted
-    [switch]$Start,              # Start a stopped distribution without asking
-    [switch]$NoStart,            # Leave a stopped distribution alone without asking
+    [switch]$Start, [switch]$NoStart, # Legacy switches, neither starts WSL
     [switch]$NoOpen,             # Do not open the finished file
     [switch]$DefineOnly          # Only define the functions, for the tests
 )
@@ -442,7 +441,7 @@ $readFiles = {
     if ($record.unfinished) { "其中的组件：还没有装完，选的是 $($record.unfinished -join '，')" } else { Item '其中的组件' { $record } }
     $exit = Read-Json (Join-Path $proxy 'exit.json')
     if ($exit) {
-        "固定出口：$($exit.type)，$(if ($exit.type -eq 'subscription') { '用订阅里的节点' } else { "服务器 $($exit.server)，端口已填：$(YesNo $exit.port)，用户名已填：$(YesNo $exit.username)，密码已填：$(YesNo $exit.password)" })"
+        "固定出口：$($exit.type)，$(if ($exit.type -eq 'subscription') { '用订阅里的节点' } else { "服务器已填：$(YesNo $exit.server)，端口已填：$(YesNo $exit.port)，用户名已填：$(YesNo $exit.username)，密码已填：$(YesNo $exit.password)" })"
     } elseif (Test-Path -LiteralPath (Join-Path $proxy 'exit.json')) { '固定出口：exit.json 不是有效的 JSON'; @{BadExit=$true} }
     $subscription = Read-Json (Join-Path $proxy 'subscription.json')
     if ($subscription) {
@@ -496,19 +495,27 @@ $readAdapters = {
 $readSystemProxy = {
     $settings = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
     $on = [bool]$settings.ProxyEnable
-    "系统代理：$(if ($on) { "打开，$($settings.ProxyServer)" } else { '关闭' })"
+    "系统代理：$(if ($on) { "打开" } else { '关闭' })"
     "自动配置脚本：$(if ($settings.AutoConfigURL) { '有' } else { '没有' })"
-    @{SystemProxy=$on}
-    if ($on -and $settings.ProxyServer -match '(?:127\.0\.0\.1|localhost):(\d+)') {
-        $port = [int]$Matches[1]
-        $client = New-Object Net.Sockets.TcpClient
-        try { $alive = $client.ConnectAsync('127.0.0.1', $port).Wait(1500) } catch { $alive = $false } finally { $client.Close() }
-        "系统代理端口有程序在用：$(YesNo $alive)"
-        @{SystemProxyAlive=[bool]$alive}
+    if ($on) {
+        foreach ($entry in ([string]$settings.ProxyServer -split ';')) {
+            # Inspect listeners only. Never resolve a host, load a PAC or connect.
+            if ($entry.Trim() -notmatch '^(?:(?:https?|socks|ftp)=)?(?:https?://)?(127\.0\.0\.1|localhost|\[::1\]):(\d{1,5})/?$') { continue }
+            $address = $Matches[1]
+            $port = [int]$Matches[2]
+            if ($port -lt 1 -or $port -gt 65535) { continue }
+            $local = if ($address -eq 'localhost') { '127.0.0.1','0.0.0.0','::1','::' }
+                     elseif ($address -eq '[::1]') { '::1','::' } else { '127.0.0.1','0.0.0.0' }
+            $alive = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object {
+                $_.LocalPort -eq $port -and $_.LocalAddress -in $local
+            }).Count -gt 0
+            "系统代理回环端口 $port 有程序监听：$(YesNo $alive)"
+            if (!$alive) { @{MissingProxyListener=$true} }
+        }
     }
     foreach ($variable in 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY') {
         $value = [Environment]::GetEnvironmentVariable($variable)
-        if ($value) { "环境变量 ${variable}：$value"; @{ProxyVariable=$true} }
+        if ($value) { "环境变量 ${variable}：已设置"; @{ProxyVariable=$true} }
     }
 }
 $readPrograms = {
@@ -542,38 +549,6 @@ $readFirewall = {
         $blocks = @(Get-NetFirewallApplicationFilter -Program $Values.Exe -ErrorAction SilentlyContinue | Get-NetFirewallRule | Where-Object { "$($_.Action)" -eq 'Block' -and "$($_.Direction)" -eq 'Inbound' -and "$($_.Enabled)" -eq 'True' })
         "阻止专用代理的规则：$($blocks.Count) 条"
         @{FirewallBlocks=$blocks.Count}
-    }
-}
-$readNames = {
-    foreach ($site in $Values.Sites) {
-        try {
-            $address = @([Net.Dns]::GetHostAddresses($site) | Where-Object { $_.AddressFamily -eq 'InterNetwork' } | ForEach-Object { $_.ToString() })[0]
-            $kind = if (!$address) { '没有 IPv4 地址' } elseif ($address -match '^198\.1[89]\.') { 'Clash 等软件的虚拟地址' } elseif ($address -match '^(0|10|127|192\.168|172\.(1[6-9]|2\d|3[01]))\.') { '本机或内网地址，不正常'; @{BadDns=$true} } else { '正常' }
-            foreach ($part in $kind) { if ($part -is [hashtable]) { $part } else { "解析 ${site}：$part" } }
-        } catch { "解析 ${site}：失败"; @{BadDns=$true} }
-    }
-}
-$readWebWithProxy = {
-    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $good = 0
-    foreach ($url in $Values.Urls) {
-        $site = ([Uri]$url).Host
-        $watch = [Diagnostics.Stopwatch]::StartNew()
-        try {
-            $request = [Net.WebRequest]::Create($url)
-            $request.Method = 'HEAD'; $request.Timeout = 9000; $request.UserAgent = 'claude-wsl-setup'
-            $response = $request.GetResponse()
-            $code = [int]$response.StatusCode
-            $response.Close()
-        } catch {
-            $problem = $_.Exception
-            while ($problem.InnerException -and $problem -isnot [Net.WebException]) { $problem = $problem.InnerException }
-            $code = if ($problem.Response) { [int]$problem.Response.StatusCode } elseif ($problem.Status) { "$($problem.Status)" } else { $problem.GetType().Name }
-        }
-        if ($code -is [int]) { $good++ }
-        if ($site -eq 'api.github.com' -and $code -in 403, 429) { @{GitHubRefuses=$code} }
-        "按系统代理设置连接 ${site}：$(if ($code -is [int]) { "通，HTTP $code" } else { "不通，$code" })，$([Math]::Round($watch.Elapsed.TotalSeconds, 1)) 秒"
-        @{WebWithProxy=$good}
     }
 }
 $readTails = {
@@ -646,9 +621,9 @@ has socat test -x /usr/bin/socat
 has dnscrypt test -x /usr/sbin/dnscrypt-proxy
 say marker "$(head -c 40 /var/lib/claude-workstation-rebuild/guest-mode 2>/dev/null)"
 say components "$(head -c 300 /var/lib/claude-workstation-rebuild/components.json 2>/dev/null | tr -d '\n')"
-uid1000=$(getent passwd 1000 | cut -d: -f1)
+uid1000=$(getent -s files passwd 1000 | cut -d: -f1)
 case $uid1000 in '') say uid1000 none;; claude) say uid1000 claude;; *) say uid1000 other;; esac
-has user_egress getent passwd claude-egress
+has user_egress getent -s files passwd claude-egress
 has guard test -x /usr/local/sbin/claude-egress-guard
 has manager test -x /usr/local/sbin/claude-workspace
 say pin "$(head -c 60 /etc/claude-workspace/expected-egress-ip 2>/dev/null)"
@@ -780,22 +755,36 @@ function Format-Guest([string]$Text) {
     $guard = New-Object Collections.Generic.List[string]
     $answer = @($sections['guard']) -join "`n"
     $status = try { $answer | ConvertFrom-Json } catch { $null }
-    if ($status) {
+    $guard.Add('仅列出守卫已有记录，本次诊断未核验当前出口。')
+    if ($status.open -is [bool] -and $status.reason) {
         $facts['GuardOpen'] = [bool]$status.open
         $facts['GuardReason'] = [string]$status.reason
-        $reasons = @{verified='核验通过'; manual_close='手动断网'; egress_check_failed='核验没有通过'; boot_or_policy_change='刚启动，还没有核验'; exit_changed='固定 IP 刚更换'; check_unanswered='一次检测没有响应'
+        $reasons = @{verified='守卫记录'; manual_close='手动断网'; egress_check_failed='核验没有通过'; boot_or_policy_change='刚启动，还没有核验'; exit_changed='固定 IP 刚更换'; check_unanswered='一次检测没有响应'
             recovery_checks_pending='正在复核'; manual_resume_required='等待手动恢复'; monitor_error='守卫出错'; route_missing='WSL 没有默认路由'; preflight_error='启动检测出错'; invalid_proxy_configuration='代理没有启动成功'}
         if ($reasons[[string]$status.reason]) { $facts['GuardReason'] = $reasons[[string]$status.reason] }
-        $guard.Add("出口：$(if ($status.open) { '放行' } else { '断开' })，原因 $($facts['GuardReason'])（$($status.reason)），监视进程在运行：$(if ($status.monitor_alive) { '是' } else { '否' })，内核放行记录：$(if ([string]$status.kernel_lease -match 'elements\s*=') { '有' } else { '没有' })")
+        # Mirror the guard's historical verdict, never infer a live lease from it.
+        $hasTime = $status.checked_at -is [ValueType] -and $status.checked_at -isnot [bool] -and $status.checked_at -gt 0
+        $pin = $null
+        $validPin = $f.pin -match '^\d{1,3}(\.\d{1,3}){3}$' -and [Net.IPAddress]::TryParse($f.pin, [ref]$pin)
+        $matched = @($status.probes | Where-Object {
+            $_.ok -is [bool] -and $_.ok -and $_.ip -eq $f.pin -and
+            $_.endpoint -in 'https://api.ipify.org','https://ipv4.icanhazip.com','https://checkip.amazonaws.com'
+        } | ForEach-Object { $_.endpoint } | Sort-Object -Unique)
+        $conflict = @($status.probes | Where-Object { $_.ip -and $_.ip -ne $f.pin })
+        $record = if (!$status.open) { '断开' }
+                  elseif ($status.reason -eq 'verified' -and $hasTime -and $validPin -and $f.pin -eq $status.expected_ip -and
+                          $matched.Count -ge 2 -and !$conflict.Count) { '上次双探针核验通过' }
+                  else { '未核验' }
+        $guard.Add("出口记录：$record，原因 $($facts['GuardReason'])（$($status.reason)），监视进程在运行：$(if ($status.monitor_alive) { '是' } else { '否' })，内核放行记录：$(if ([string]$status.kernel_lease -match 'elements\s*=') { '有' } else { '没有' })")
         $guard.Add("预期出口 IP：$($status.expected_ip)，网关 $($status.gateway)")
-        if ($status.checked_at -and $status.probes) { $guard.Add("上次检测：$([int]([double]$f.epoch - [double]$status.checked_at)) 秒前") }
+        if ($hasTime -and $status.probes -and $f.epoch -match '^\d+$') { $guard.Add("上次检测：$([Math]::Round([double]$f.epoch - [double]$status.checked_at)) 秒前") }
         foreach ($probe in @($status.probes) + @($status.last_failure.probes | ForEach-Object { if ($_) { $_ | Add-Member -NotePropertyName earlier -NotePropertyValue $true -PassThru -Force } })) {
             if (!$probe) { continue }
-            $seen = if (!$probe.ip) { '没有返回地址' } elseif ([string]$probe.ip -match '^\d{1,3}(\.\d{1,3}){3}$') { "看到 $($probe.ip)"; if (!$probe.earlier -and !$probe.ok) { $facts['WrongExit'] = $true } } else { '返回的不是 IP 地址' }
-            $guard.Add("$(if ($probe.earlier) { '最近一次失败' } else { '这次检测' }) $($probe.endpoint)：$(if ($probe.ok) { '通过' } else { "没通过，$($probe.error)" })，$seen$(if ($null -ne $probe.curl_exit) { "，curl 退出码 $($probe.curl_exit)" })")
+            $seen = if (!$probe.ip) { '没有返回地址' } elseif ([string]$probe.ip -match '^\d{1,3}(\.\d{1,3}){3}$') { "看到 $($probe.ip)"; if (!$probe.earlier -and $validPin -and $probe.ip -ne $f.pin) { $facts['WrongExit'] = $true } } else { '返回的不是 IP 地址' }
+            $guard.Add("$(if ($probe.earlier) { '最近一次失败' } else { '上次检测' }) $($probe.endpoint)：$(if ($probe.ok -is [bool] -and $probe.ok -and $validPin -and $probe.ip -eq $f.pin) { '通过' } else { "没通过，$($probe.error)" })，$seen$(if ($null -ne $probe.curl_exit) { "，curl 退出码 $($probe.curl_exit)" })")
             if (!$probe.earlier -and !$probe.ok -and $probe.error) { $facts['ProbeError'] = @($facts['ProbeError']) + [string]$probe.error }
         }
-    } elseif ($answer) { $guard.Add("守卫没有给出状态：$answer") } else { $guard.Add('守卫没有运行过。') }
+    } else { $guard.Add('没有有效的守卫记录，固定出口未核验。') }
     foreach ($line in $sections['counts']) {
         if ($line -match '^rounds=(\d+)$') { $guard.Add("启动以来失败的检测：$($Matches[1]) 轮") }
         elseif ($line -match '^single=(\d+)$') { $guard.Add("  其中只有一个站点没响应：$($Matches[1]) 轮"); $facts['SingleSite'] = [int]$Matches[1] }
@@ -828,7 +817,6 @@ function Get-Findings {
     if ($facts['DisplayElsewhere']) { '显示 Linux 窗口的程序跑在另一个登录会话里，当前桌面看不到它的窗口。常见原因是 Docker Desktop 等后台服务先启动了 WSL。' }
     if ($facts['LeftoverDisk']) { '发行版没有登记，但安装目录里还有以前的文件。重新安装会装到旁边的新目录。' }
     if ($facts['RegistrationState'] -and $facts['RegistrationState'] -ne 1) { '发行版没有处于正常的已安装状态。' }
-    if ($facts['StartFailed']) { '发行版启动失败，原因见“发行版”一节。' }
     if ($g) {
         if ($g.uid1000 -in 'none', 'other') { 'Linux 账户 claude 还没有建好，说明第一次安装没有走完。' }
         elseif ($g.guard -eq 'no' -or $g.installed_list -eq 'no') { 'Linux 环境没有部署完。' }
@@ -858,14 +846,8 @@ function Get-Findings {
     if ($facts['Listener'] -eq 'foreign') { '端口 17897 被别的程序，或另一个文件夹里的代理占用。' }
     if ($facts['Listener'] -eq 'none' -and $facts['DistroRunning'] -and $facts['File_config.yaml']) { '发行版在运行，但专用代理没有运行。' }
     if ($facts['Listener'] -eq 'ours' -and $g.gateway -and $facts['ListenerAddress'] -ne $g.gateway) { '专用代理监听的地址和 WSL 的网关不一致。' }
-    if ($facts['SystemProxyAlive'] -eq $false) { '系统代理是打开的，但对应端口没有程序在用。' }
-    if ($facts['BadDns']) { '有下载站点的域名解析不正常。' }
-    if ($null -ne $facts['WebDirect'] -and $facts['WebDirect'] -lt $facts['WebTotal']) {
-        if ($facts['WebWithProxy'] -gt 0 -and $facts['SystemProxy']) { "不经过系统代理时，$($facts['WebTotal']) 个下载站点只通 $($facts['WebDirect']) 个。安装程序会先走系统代理。" }
-        else { "$($facts['WebTotal']) 个下载站点只通 $($facts['WebDirect']) 个。" }
-    }
-    if ($facts['GitHubRefuses']) { "GitHub 拒绝了版本查询（HTTP $($facts['GitHubRefuses'])）。常见原因是同一个 IP 查询次数太多。" }
-    if ($facts['GuardOpen'] -eq $false) { "出口守卫断开了网络，原因 $($facts['GuardReason'])。" }
+    if ($facts['MissingProxyListener']) { '系统代理已打开，但有回环端口没有程序监听。' }
+    if ($facts['GuardOpen'] -eq $false) { "出口守卫上次记录为断开，原因 $($facts['GuardReason'])。" }
     $errors = @($facts['ProbeError'] | Where-Object { $_ })
     if ($errors.Count -ge 2 -and !($errors | Where-Object { $_ -notin 'ConnectionRefusedError', 'proxy_unreachable' })) { 'WSL 连不上专用代理。代理没有运行，监听的地址不对，或被防火墙挡住。' }
     if ($errors.Count -ge 2 -and !($errors | Where-Object { $_ -notin 'TimeoutError', 'timeout' })) { '所有检测都超时，可能是 Windows 防火墙挡住了 WSL，也可能是节点或固定 IP 代理不通。' }
@@ -874,6 +856,7 @@ function Get-Findings {
 }
 
 function Invoke-Diagnosis {
+    $facts.Clear()
     $wsl = Join-Path $system32 'wsl.exe'
     $body = New-Object Collections.Generic.List[object]
     function Add-Section([string]$Title, $Lines, [switch]$FreeText) { $body.Add([pscustomobject]@{Title=$Title; Lines=@($Lines); FreeText=[bool]$FreeText}) }
@@ -895,7 +878,6 @@ function Invoke-Diagnosis {
 
     Write-Host '  WSL 版本'
     $lines = New-Object Collections.Generic.List[string]
-    $running = $false
     $facts['WslProgram'] = Test-Path -LiteralPath $wsl
     if ($facts['WslProgram']) {
         $version = Invoke-Native $wsl @('--version') 15
@@ -905,21 +887,9 @@ function Invoke-Diagnosis {
         $status = Invoke-Native $wsl @('--status') 20
         $lines.Add("wsl --status：$(Get-Outcome $status 20)")
         foreach ($line in ($status.Out + "`n" + $status.Err) -split '\r?\n') { if ($line.Trim()) { $lines.Add("  $($line.Trim())") } }
-        $list = Invoke-Native $wsl @('--list', '--running', '--quiet') 20
-        $running = @($list.Out -split '\r?\n' | ForEach-Object { $_.Trim() }) -contains $name
-        if ($version.TimedOut -or $status.TimedOut -or $list.TimedOut) { $facts['WslSilent'] = $true }
+        if ($version.TimedOut -or $status.TimedOut) { $facts['WslSilent'] = $true }
     } else { $lines.Add('没有 wsl.exe') }
-    $facts['DistroRunning'] = $running
     $registered = @(Invoke-Probe '发行版' 10 $readDistribution @{Name=$name})
-    # Asked early, so that nobody has to wait for the question.
-    $canStart = !$running -and $facts['Registered'] -and $facts['RegistrationState'] -eq 1 -and !$facts['WslSilent']
-    $agreed = [bool]$Start
-    if ($canStart -and !$Start -and !$NoStart -and ![Console]::IsInputRedirected) {
-        Write-Host "`nClaude-WSL 现在没有运行，里面的安装记录要启动它才能读到。" -ForegroundColor Cyan
-        Write-Host '读完会自动关闭。期间其他 WSL 系统（包括 Docker Desktop）可能短暂断网。'
-        $agreed = (Read-Host '要启动吗？输入 y 启动，直接按回车则跳过') -match '^\s*[yY]'
-        Write-Host ''
-    }
     foreach ($other in $facts['OtherNames']) { Add-Known $redactor '其他发行版' $other }
     Add-Section 'WSL' ($lines.ToArray() + @(Invoke-Probe 'WSL 设置' 5 $readWslConfig)) -FreeText
 
@@ -944,57 +914,26 @@ function Invoke-Diagnosis {
     Add-Section 'Windows 网络' (@(Invoke-Probe '网卡和路由' 25 $readAdapters @{PlainAliases=$aliases}) + @(Invoke-Probe '系统代理' 10 $readSystemProxy))
     Add-Section '专用代理' (@(Invoke-Probe '代理端口' 15 $readListener @{Exe=$exe}) + @(Invoke-Probe '防火墙' 30 $readFirewall @{Exe=$exe}))
 
-    # The same sites, and the same two ways of reaching them, as the installer.
-    Write-Host '  安装时要用的下载站点'
-    $urls = 'https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt', 'https://releases.ubuntu.com/noble/SHA256SUMS', 'https://api.github.com/repos/MetaCubeX/mihomo/releases/latest', 'https://github.com/MetaCubeX/mihomo/releases', 'https://release-assets.githubusercontent.com/', 'http://archive.ubuntu.com/ubuntu/dists/noble/InRelease'
-    $web = @(Invoke-Probe '域名解析' 15 $readNames @{Sites=@($urls | ForEach-Object { ([Uri]$_).Host })})
-    $curl = Join-Path $system32 'curl.exe'
-    if (Test-Path -LiteralPath $curl) {
-        $sink = if ($env:OS -eq 'Windows_NT') { 'NUL' } else { '/dev/null' }
-        $runs = foreach ($url in $urls) { Start-Native $curl @('--silent', '--show-error', '--head', '--output', $sink, '--connect-timeout', '8', '--max-time', '12', '--user-agent', 'claude-wsl-setup', '--write-out', '%{http_code} %{time_total}', $url) }
-        $facts['WebTotal'] = $urls.Count
-        $facts['WebDirect'] = 0
-        for ($i = 0; $i -lt $urls.Count; $i++) {
-            $answer = Wait-Native $runs[$i] 14
-            $good = $answer.Code -eq 0 -and $answer.Out -match '^[1-5]\d\d '
-            if ($good) { $facts['WebDirect']++ }
-            if ($good -and $urls[$i] -like '*//api.github.com/*' -and $answer.Out -match '^(403|429) ') { $facts['GitHubRefuses'] = $Matches[1] }
-            $web += "不用系统代理连接 $(([Uri]$urls[$i]).Host)：$(if ($good) { "通，HTTP $($answer.Out) 秒" } else { "不通，$(Get-Outcome $answer 14)，$($answer.Err)" })"
-        }
-    } else { $web += '没有 curl.exe，安装程序无法下载。' }
-    $web += @(Invoke-Probe '按系统代理连接' 32 $readWebWithProxy @{Urls=$urls[0..2]})
-    Add-Section '下载站点' $web -FreeText
+    Add-Section '下载站点' @('未检测连通性。诊断不解析下载域名，也不直连或通过代理访问站点。')
 
-    # Files in the distribution can only be read while it runs.
     $lines = New-Object Collections.Generic.List[string]
     foreach ($line in $registered) { $lines.Add($line) }
-    $lines.Add("收集前正在运行：$(if ($running) { '是' } else { '否' })")
-    $started = $false
-    if ($canStart) {
-        if ($agreed) {
-            Write-Host '  启动发行版'
-            $answer = Invoke-Native $wsl @('-d', $name, '-u', 'root', '--exec', '/bin/true') 60
-            $running = $started = $answer.Code -eq 0
-            $lines.Add("为了读取而启动：$(Get-Outcome $answer 60)")
-            if (!$running) { $facts['StartFailed'] = $true; $lines.Add("  $($answer.Out) $($answer.Err)"); if ($answer.TimedOut) { $started = $true } }
-        } else { $lines.Add('没有启动它，所以缺少里面的安装记录和守卫日志。') }
-    }
     $guest = $null
-    if ($running) {
-        Write-Host '  发行版里的安装记录和守卫'
-        $answer = Invoke-Native $wsl @('-d', $name, '-u', 'root', '--exec', '/bin/bash', '-s') 60 $guestScript.Replace("`r", '')
-        if ($answer.Out -match '@@fields') { $guest = Format-Guest $answer.Out }
-        else { $lines.Add("读取失败：$(Get-Outcome $answer 60) $($answer.Err)") }
-    }
-    if ($started) {
-        # Same order as "stop": the guard's rules are shared with other distributions and would survive.
-        if ($guest -and $facts['Guest'].guard -eq 'yes') {
-            $answer = Invoke-Native $wsl @('-d', $name, '-u', 'root', '--exec', '/usr/local/sbin/claude-egress-guard', 'remove') 20
-            if ($answer.Code -ne 0) { $lines.Add("清除守卫规则：$(Get-Outcome $answer 20)。如果其他 WSL 系统不能联网，请运行 wsl --shutdown。") }
-        }
-        $answer = Invoke-Native $wsl @('--terminate', $name) 20
-        $lines.Add("读完后关闭：$(Get-Outcome $answer 20)")
-    }
+    # Avoid a running list cached before the lengthy Windows probes.
+    if ($facts['WslProgram'] -and !$facts['WslSilent'] -and $facts['RegistrationState'] -eq 1) {
+        $list = Invoke-Native $wsl @('--list', '--running', '--quiet') 20
+        if ($list.Code -eq 0 -and !$list.TimedOut) {
+            $running = @($list.Out -split '\r?\n' | ForEach-Object { $_.Trim() }) -contains $name
+            $facts['DistroRunning'] = $running
+            if ($running) {
+                $answer = Invoke-Native $wsl @('-d', $name, '-u', 'root', '--exec', '/bin/bash', '-s') 60 $guestScript.Replace("`r", '')
+                $lines.Add('读取时发行版正在运行。')
+                if ($answer.Out -match '@@fields') { $guest = Format-Guest $answer.Out }
+                else { $lines.Add("读取失败：$(Get-Outcome $answer 60) $($answer.Err)") }
+            } else { $lines.Add('发行版已停止，未启动，跳过 Linux 日志。') }
+        } else { $lines.Add("运行状态未确认：$(Get-Outcome $list 20)。") }
+    } else { $lines.Add('运行状态未确认，未进入发行版。') }
+    if (!$guest) { $lines.Add('未读取守卫记录，固定出口未核验。') }
     if ($guest) { foreach ($line in $guest.Guest) { $lines.Add($line) } }
     Add-Section '发行版' $lines.ToArray() -FreeText
     if ($guest) { Add-Section '出口守卫' $guest.Guard -FreeText; Add-Section 'Linux 日志' $guest.Logs -FreeText }

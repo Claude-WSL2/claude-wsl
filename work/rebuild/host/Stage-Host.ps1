@@ -47,12 +47,17 @@ $sources = [ordered]@{}
 # The offline builder and host templates live outside the restored workspace.
 $program = Get-Content -LiteralPath (Get-Source 'outputs/program-files.list')
 $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+# Keep module boundaries aligned with .gitattributes, including grouped modules.
+$moduleRoot = '^(?:modules/(?:(?:apps|access)/|(?!apps/|access/))|shared/)[^/]+/'
 foreach ($path in $program) {
     Assert-Relative $path
     if (!$seen.Add($path)) { throw "Duplicate program path: $path" }
     if ($path -cin '.gitattributes','.gitignore','README.md','work/rebuild/README.md','work/rebuild/package.py','work/rebuild/rebuild.py' -or
         $path -cmatch '^work/rebuild/(base|host)/') { continue }
-    if ($path -cnotmatch '^(Claude-WSL\.cmd|LICENSE|version\.txt|outputs/.+|panel/.+|modules/.+|runtime/([^/]+\.cjs|vendor/.+)|work/(linux|rebuild/guest)/.+)$' -or
+    if ($path -cmatch $moduleRoot) {
+        if ($path -match ($moduleRoot + '(README\.md$|tests/)')) { throw "Unexpected program path: $path" }
+    }
+    elseif ($path -cnotmatch '^(Claude-WSL\.cmd|LICENSE|version\.txt|outputs/.+|panel/.+|runtime/([^/]+\.cjs|vendor/.+)|work/(linux|rebuild/guest)/.+)$' -or
         $path -match '^panel/updates/') { throw "Unexpected program path: $path" }
     $sources.Add("workspace/$path", (Get-Source $path))
 }
