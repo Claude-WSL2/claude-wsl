@@ -2,6 +2,7 @@
 .gitignore
 Claude-WSL.cmd
 LICENSE
+modules/announcements/announcements.cjs
 outputs/Assist.ps1
 outputs/bootstrap.json
 outputs/Check-WSLg-Display.ps1

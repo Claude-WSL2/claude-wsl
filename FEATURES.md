@@ -4,11 +4,11 @@
 
 ## 公告
 
-[面板服务](panel/server.cjs) 的 `readNotes` 合并 [历史记录](panel/updates.json) 和 [独立公告](panel/updates/)，按日期、文件名倒序排列。GET `/api/updates` 的 `announcements` 按本安装目录的 `runtime/update-notes-read` 查找首个未读键。[页面](panel/index.html) 的 `openIssue` 自动展示 `firstUnread`，POST `/api/updates-read` 只接受当前快照 id，过期请求不会覆盖回执。
+[公告模块](modules/announcements/README.md) 的 `readNotes` 合并 [历史记录](panel/updates.json) 和 [独立公告](panel/updates/)，按日期、文件名倒序排列。[面板服务](panel/server.cjs) 的 GET `/api/updates` 调用 `announcements.read()`，按本安装目录的 `runtime/update-notes-read` 查找首个未读键。[页面](panel/index.html) 的 `openIssue` 自动展示 `firstUnread`，POST `/api/updates-read` 只接受当前快照 id，过期请求不会覆盖回执。
 
 在 `panel/updates/` 新增一个 `YYYY-MM-DD-HHmmss-topic.json` 对象，24 小时制，主题用小写英文、数字和连字符。保留所有历史，安装器动态枚举，无需逐条改清单。`date` 与文件日期一致，`items` 至少一项，用中文填写 `title`、`summary`、`detail`，说明实际变化、用法和限制。`icon` 选 files、desktop、weather、network 或 news，试用项加 `"trial": true`。
 
-`node --test --test-name-pattern=announcement work/tests/test-panel.cjs`。检查 PR 历史时先把环境变量 `PANEL_NOTES_BASE` 设为基线提交。
+独立测试用 `node --test modules/announcements/tests/announcements.test.cjs`，接口和公告规范用 `node --test --test-name-pattern=announcement work/tests/test-panel.cjs`。检查 PR 历史时先把环境变量 `PANEL_NOTES_BASE` 设为基线提交。
 
 ## 启动
 

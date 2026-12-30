@@ -856,6 +856,8 @@ proxy-groups:
   assert.deepEqual(config.rules, ['MATCH,Pinned exit']);
 });
 
+require('../../modules/announcements/tests/announcements.test.cjs');
+
 test('local announcements work offline and keep receipts across restarts, not across same-day changes', async t => {
   const edition = title => ({ date: '2026-12-27', items: [{ title, summary: '介绍', detail: '说明', icon: 'news' }] });
   const first = edition('第一次更新'), second = edition('第二次更新');
