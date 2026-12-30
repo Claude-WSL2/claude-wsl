@@ -37,4 +37,5 @@
 | 隔离与部署 | [工作区](work/linux/workspace-manager)、[路径与权限](work/rebuild/guest/files.json)、[组件依赖](work/rebuild/guest/components.json)。运行 `python -B work/rebuild/guest/deploy.py check-sources` |
 | 项目与工具 | [项目管理](outputs/Manage-Projects.ps1)、[导入](outputs/Import-to-WSL.ps1)、[隔离 SSH](outputs/Prepare-Isolated-SSH.ps1) |
 | 桌面集成 | [快捷方式](outputs/Shortcuts.ps1)、[剪贴板](outputs/Clipboard-Bridge.ps1)、[Xfce](outputs/Start-Trial-Desktop.ps1) |
+| 输入法 | [设置入口](modules/input-method/linux/claude-input-method-settings)、[初始化](work/linux/claude-input-method)、[离线回归](modules/input-method/tests/settings.sh) |
 | 诊断与测试 | [诊断](outputs/Diagnose.ps1)、[测试指南](work/tests/README.md)、[按路径选择测试](work/tests/select-tests.py) |

@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import runpy
 import subprocess
+import tempfile
 import unittest
 import zipfile
 
@@ -31,6 +32,33 @@ class TestCI(unittest.TestCase):
             listed = set(package.read("outputs/program-files.list").decode().splitlines())
             self.assertFalse(any(name.startswith(("work/tests/", ".github/")) for name in files))
             self.assertEqual(files, listed | {name for name in files if name.startswith("panel/updates/")})
+
+    def test_module_archive(self):
+        # check-attr on files alone misses empty directory entries in a ZIP.
+        attrs = Path(__file__).resolve().parents[2] / ".gitattributes"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".gitattributes").write_bytes(attrs.read_bytes())
+            roots = ["modules/example", "modules/apps/tests", "modules/access/tests", "shared/example"]
+            keep = ["linux/run", "vendor/README.md", "vendor/LICENSE", "src/tests/run.py", "tests.cjs"]
+            for module in roots:
+                for name in keep + ["README.md", "tests/unit/check.py"]:
+                    file = root / module / name
+                    file.parent.mkdir(parents=True, exist_ok=True)
+                    file.write_bytes(b"fixture\n")
+
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=root)
+
+            git("init", "-q")
+            git("add", "-f", ".")
+            tree = git("write-tree").decode().strip()
+            with zipfile.ZipFile(io.BytesIO(git("archive", "--format=zip", tree))) as package:
+                for module in roots:
+                    self.assertNotIn(module + "/README.md", package.namelist())
+                    self.assertFalse(any(n.startswith(module + "/tests/") for n in package.namelist()), module)
+                    for name in keep:
+                        self.assertIn(module + "/" + name, package.namelist())
 
     def test_paths(self):
         self.assertEqual(select(["README.md", "panel/index.html"]), light)
