@@ -55,6 +55,7 @@ jobs:
       - run: python3 work/tests/test-import.py
       - run: python3 work/tests/test-clipboard-files.py
       - run: bash work/tests/test-pointer-launch.sh
+      - run: bash modules/input-method/tests/settings.sh
       - run: bash work/tests/test-disk-check.sh
       - run: python3 -B work/rebuild/guest/deploy.py check-sources
   integration:
@@ -107,6 +108,9 @@ jobs:
       - uses: actions/checkout@v5
       - name: Released Linux sources and Windows tar stream
         run: python -B work/tests/test-guest-sources.py
+      - name: Old installation cleanup preflight (no uninstall)
+        shell: cmd
+        run: powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File work\tests\Test-RemovalPlan.ps1
       - name: Proxy lifecycle in Windows PowerShell 5.1
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-ProxyRestart.ps1
@@ -118,6 +122,9 @@ jobs:
       - name: Remote binding and trusted upgrades without system changes
         shell: cmd
         run: powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File work\tests\Test-RemoteTrust.ps1
+      - name: Offline mihomo media and retry
+        shell: cmd
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-OfflineMihomo.ps1
       - name: WSLg pointer scaling
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-WslgPointer.ps1

@@ -186,6 +186,13 @@ function Get-NetTCPConnection {
     Confirm-That ((Read-Record) -match '未核验当前出口.*上次双探针核验通过') 'matching probes are historical only'
     Confirm-That (((Format-Guest "@@fields`n@@guard`n{").Guard -join ' ') -match '没有有效的守卫记录') 'interrupted guard read is inconclusive'
 
+    $facts['Root'] = $fixture
+    $facts['File_mihomo.exe'] = $false
+    Confirm-That ((Get-Findings) -ccontains '缺少 mihomo，请从可信的完整安装包补齐 runtime\proxy\mihomo.exe。') 'missing mihomo requires offline recovery'
+    $facts['File_mihomo.exe'] = $true
+    Confirm-That (!((Get-Findings) -match '缺少 mihomo')) 'present mihomo needs no recovery'
+    $facts.Clear()
+
     # 2. A project folder with private files and a log that repeats them
     foreach ($file in 'Claude-WSL.cmd', 'outputs/Setup.ps1') { Save "$inside/$file" ([IO.File]::ReadAllText((Join-Path $project $file))) }
     Save "$inside/outputs/program-files.list" "shared/ui/opaque-name.cjs`nmodules/apps/demo/linux/missing"

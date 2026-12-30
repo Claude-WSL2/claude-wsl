@@ -908,7 +908,7 @@ function Get-Findings {
     if ([Math]::Abs([int]$facts['ClockDrift']) -gt 60) { 'WSL 的时间和 Windows 差得太多，加密连接会失败。' }
     if ($facts['FailedJob']) { "界面上最后一次操作失败：$($facts['FailedJob'])。" }
     if ($facts['Root']) {
-        if ($facts['File_mihomo.exe'] -eq $false) { '还没有下载代理程序 mihomo。' }
+        if ($facts['File_mihomo.exe'] -eq $false) { '缺少 mihomo，请从可信的完整安装包补齐 runtime\proxy\mihomo.exe。' }
         if ($facts['File_exit.json'] -eq $false) { '还没有保存固定 IP 代理。' }
         if ($facts['BadExit']) { 'exit.json 损坏。' }
     }
