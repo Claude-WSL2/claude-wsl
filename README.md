@@ -333,7 +333,7 @@ Windows 与 Xfce 可以双向复制文字和图片。单次复制失败时可重
 | 把项目导出成 ZIP | `.\Claude-WSL export my-app`，保存在 Windows 的“下载”文件夹 |
 | 在 Windows 浏览器打开开发服务 | `.\Claude-WSL forward 5173`，再打开 `http://localhost:5173` |
 | 断网时接回 tmux 里的任务 | `.\Claude-WSL offline` |
-| 查看断网原因 | `.\Claude-WSL status`。Claude Code 的状态栏也会显示 |
+| 查看断网原因 | `.\Claude-WSL status`。Claude Code 的状态栏也会显示，每 5 秒刷新 |
 | 在隔离环境的 root 终端安装软件包 | `.\Claude-WSL maintenance`，再运行 `apt-get install maven` |
 | 清理以前导入的文件 | `.\Claude-WSL clean-imports` |
 

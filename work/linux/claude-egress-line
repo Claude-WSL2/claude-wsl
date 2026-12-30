@@ -1,5 +1,6 @@
 #!/usr/bin/python3 -I
 """Status line of Claude Code: tells a closed gate apart from a failing service."""
+import ipaddress
 import json
 from pathlib import Path
 import time
@@ -7,6 +8,7 @@ import time
 REASONS = {'manual_close': '手动断网', 'exit_changed': '固定 IP 刚更换，等待核验'}
 # The guard opens the gate again by itself.
 AUTOMATIC = {'recovery_checks_pending': '检测已恢复正常，正在复核', 'route_missing': 'WSL 暂时没有默认路由'}
+LEASE = 12  # As in claude-egress-guard: the network closes this long after a verified check.
 
 def monitor_alive():
     try:
@@ -15,20 +17,33 @@ def monitor_alive():
     except (OSError, ValueError):
         return False
 
+def is_address(value):
+    try:
+        ipaddress.ip_address(value or '')
+        return True
+    except ValueError:
+        return False
+
 try:
     with open('/run/claude-egress-guard/status.json', encoding='utf-8') as stream:
         status = json.load(stream)
-    others = sorted({p['ip'] for p in status.get('probes', []) if p.get('ip') and p['ip'] != status.get('expected_ip')})
-    if status.get('open') and 0 <= time.time() - status.get('checked_at', 0) < 20:
+    # Probes that passed saw the address that was expected then, not a wrong one.
+    others = any(is_address(p.get('ip')) and p['ip'] != status.get('expected_ip') and not p.get('ok')
+                 for p in status.get('probes', []))
+    if status.get('open') and 0 <= time.time() - status.get('verified_at', 0) < LEASE:
         text = '固定 IP 正常'
     elif status.get('open') and monitor_alive():
         text = '暂时断网：正在重新核验固定 IP，通过后会自动联网'
     elif not status.get('open') and status.get('reason') in AUTOMATIC and monitor_alive():
         text = f'暂时断网：{AUTOMATIC[status["reason"]]}，恢复后会自动联网'
     else:
-        reason = REASONS.get(status.get('reason')) or ('出口 IP 不符' if others else '检测站点无响应')
+        reason = status.get('reason')
         if status.get('open'):
             reason = '出口守卫没有运行'
+        elif others and reason != 'manual_close':
+            reason = '出口 IP 不符'
+        else:
+            reason = REASONS.get(reason, '检测站点无响应')
         text = f'已断网：{reason}。在 Windows 上打开 Claude-WSL，点“恢复网络”'
 except (OSError, ValueError, KeyError):
     text = '无法读取网络状态'
