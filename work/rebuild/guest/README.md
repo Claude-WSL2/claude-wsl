@@ -1,6 +1,14 @@
 # Linux 部署源
 
-`files.json` 记录每个安装目标所属的组件、源文件、属主、组和权限。`components.json` 记录每个组件的用途、依赖和 Ubuntu 软件包。普通安装请用根目录的 `.\Claude-WSL setup`，它会调用这里的 `deploy.py`。源文件的完整性由 Git 保证，离线发布包由 `release-sha256.json` 保证。源文件在 `work/linux`。预期的公网出口地址只保存在 `/etc/claude-workspace/expected-egress-ip`，用 `claude-egress-guard set-exit` 修改。
+`files.json` 记录每个安装目标所属的组件、源文件、属主、组和权限。`components.json` 记录每个组件的用途、依赖和 Ubuntu 软件包。普通安装请用根目录的 `.\Claude-WSL setup`，它会调用这里的 `deploy.py`。源文件的完整性由 Git 保证，离线发布包由 `release-sha256.json` 保证。预期的公网出口地址只保存在 `/etc/claude-workspace/expected-egress-ip`，用 `claude-egress-guard set-exit` 修改。
+
+## 来源规则
+
+`files.json` 的 `source` 可以是 `work/linux` 下的裸文件名，也可以是相对仓库根的 `modules/<功能名>/linux/<文件名>`。功能名由小写英文字母和数字组成的非空段以单个连字符连接。文件名只允许英文字母、数字、点、下划线、加号和连字符。每段均禁止末尾点和 Windows 保留设备名。只读取清单指定的普通文件，禁止链接、硬链接、重解析点和大小写冲突。同一来源可以安装到多个目标。当前清单仍全部使用裸文件名。
+
+在 Windows 或 Linux 运行 `python -B work/rebuild/guest/deploy.py check-sources`。开发检出可运行 `python -B work/tests/test-guest-sources.py`。共用样本 `work/tests/guest-source-cases.json` 的 `valid` 是 [来源值, 仓库相对路径] 对，`invalid` 是逐个拒绝的来源值，`acceptedTogether` 和 `conflicts` 分别列出可共存和必须拒绝的来源组合。样本只在测试中使用。
+
+## 只读对照
 
 在 Windows 工作区执行只读对照。它从 stdin 传输清单与内容，在发行版内核对文件、符号链接和身份。系统不会为这次检查创建临时文件。Claude Code 在使用中会调整每模型偏好；当前实例若仅这一项不同，工具会明确报告。对新安装执行 verify 时，系统文件须完整一致，主目录里用户改过的文件只计数。
 
@@ -10,7 +18,7 @@ python work/rebuild/guest/Verify-Live.py --distro Claude-WSL
 
 ## 新实例
 
-先还原软件包与工具层，再以 root 在目标发行版安装。保留 `work/rebuild/guest` 与 `work/linux` 的相对位置。并行演练使用文档保留地址，生效的 WSL 配置禁用磁盘自动挂载、互通和启动命令；带守护启动命令的发布配置保存在 `/etc/wsl.conf.release`。
+先还原软件包与工具层，再以 root 在目标发行版安装。保留 `work/rebuild/guest` 与清单所引用文件的仓库相对位置。并行演练使用文档保留地址，生效的 WSL 配置禁用磁盘自动挂载、互通和启动命令；带守护启动命令的发布配置保存在 `/etc/wsl.conf.release`。
 
 ```sh
 python3 work/rebuild/guest/deploy.py install --rehearsal
