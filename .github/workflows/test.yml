@@ -165,7 +165,9 @@ jobs:
     needs: select
     if: needs.select.outputs.wsl != '[]'
     runs-on: windows-2025
-    timeout-minutes: 60
+    # Cases take 4 to 8 minutes. Starting WSL 2 sometimes freezes the whole hosted runner
+    # (actions/runner-images#14938). Only a job limit ends that, and CI health retries once.
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
