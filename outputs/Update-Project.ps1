@@ -12,22 +12,131 @@ if ($PSVersionTable.PSEdition -eq 'Desktop') {
 if (!$Root) { $Root = Split-Path -Parent $PSScriptRoot }
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
-[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-$headers = @{'User-Agent'='claude-wsl-setup'}
+
+# Bound both discovery and transfer. Drain both pipes while the process runs.
+function Invoke-UpdateWsl([string]$Arguments, [IO.Stream]$Sink, [int]$Seconds, [string]$Source) {
+    $child = New-Object Diagnostics.Process
+    $child.StartInfo.FileName = $wsl
+    $child.StartInfo.Arguments = $Arguments
+    $child.StartInfo.UseShellExecute = $false
+    $child.StartInfo.EnvironmentVariables['WSL_UTF8'] = '1'
+    $child.StartInfo.CreateNoWindow = $true
+    $child.StartInfo.RedirectStandardInput = $true
+    $child.StartInfo.RedirectStandardOutput = $true
+    $child.StartInfo.RedirectStandardError = $true
+    try {
+        # As in Native-Process.ps1, prevent .NET Framework from writing a
+        # console preamble before we can access StandardInput.BaseStream.
+        $previous = [Console]::InputEncoding
+        try {
+            [Console]::InputEncoding = New-Object Text.UTF8Encoding($false)
+            $null = $child.Start()
+        } finally { [Console]::InputEncoding = $previous }
+        $null = $child.StandardError.ReadToEndAsync()
+        $copy = $child.StandardOutput.BaseStream.CopyToAsync($Sink)
+        # PowerShell 5.1 can inherit an OEM code page or a UTF-16 console.
+        $stdin = $child.StandardInput.BaseStream
+        if ($Source) {
+            $bytes = [Text.Encoding]::UTF8.GetBytes($Source)
+            if (!$stdin.WriteAsync($bytes, 0, $bytes.Length).Wait(3000)) { throw $retry }
+        }
+        $stdin.Close()
+        if (!$child.WaitForExit($Seconds * 1000) -or $child.ExitCode -ne 0 -or !$copy.Wait(2000)) { throw $retry }
+    } catch {
+        try { if (!$child.HasExited) { $child.Kill(); $null = $child.WaitForExit(1000) } } catch {}
+        throw $retry
+    } finally { $child.Dispose() }
+}
+
+function Receive-UpdateFile([string]$Url, [string]$Destination, [int]$Seconds) {
+    $wsl = Join-Path $env:SystemRoot 'System32\wsl.exe'
+    $retry = '请启动 Claude-WSL，确认固定 IP 验证通过后重试。'
+    # Listing running distributions does not boot a stopped guest.
+    if (!(Test-Path -LiteralPath $wsl)) { throw $retry }
+    $names = New-Object IO.MemoryStream
+    try {
+        Invoke-UpdateWsl '--list --running --quiet' $names 5
+        $running = [Text.Encoding]::UTF8.GetString($names.ToArray()).Replace([string][char]0, '')
+        if ($running -csplit '\r?\n' -cnotcontains 'Claude-WSL') { throw $retry }
+    } finally { $names.Dispose() }
+
+    # One guest process for both checks and the transfer. Never initialize a
+    # workspace, renew the lease, or consult Windows proxy settings here.
+    $guest = @'
+import ipaddress, json, re, subprocess, sys, time
+from pathlib import Path
+
+def read(*args):
+    return json.loads(subprocess.check_output(args, timeout=3))
+
+def valid_lease(text, gateway):
+    # nft omits the per-element timeout when it matches the set default.
+    match = re.fullmatch(
+        r'\s*table inet claude_egress\s*\{\s*set application_lease\s*\{\s*'
+        r'type ipv4_addr\s+(?:flags timeout\s+)?(?:(timeout 12s)\s+)?'
+        r'elements\s*=\s*\{\s*' + re.escape(gateway) +
+        r'(?: (timeout 12s))? expires (?:(\d{1,2})s)?(?:(\d{1,3})ms)?\s*\}\s*\}\s*\}\s*',
+        text, re.ASCII)
+    if not match or not (match[1] or match[2]):
+        return False
+    seconds, millis = (int(part or 0) for part in match.group(3, 4))
+    return 0 < seconds * 1000 + millis <= 12000
+
+def verified():
+    routes = read('/usr/sbin/ip', '-j', 'route')
+    gateway = next(r['gateway'] for r in routes if r.get('dst') == 'default' and r.get('gateway'))
+    gateway = str(ipaddress.IPv4Address(gateway))
+    pin = str(ipaddress.IPv4Address(Path('/etc/claude-workspace/expected-egress-ip').read_text().strip()))
+    relay = Path('/run/claude-workspace/gateway').read_text().strip()
+    status = read('/usr/local/sbin/claude-egress-guard', 'status')
+    probes = status['probes']
+    sites = {'https://api.ipify.org', 'https://ipv4.icanhazip.com', 'https://checkip.amazonaws.com'}
+    good = {p['endpoint'] for p in probes if p.get('endpoint') in sites and p.get('ok') is True and p.get('ip') == pin}
+    if not (status['open'] is True and status['monitor_alive'] is True and status['reason'] == 'verified'
+            and status['gateway'] == gateway == relay and status['expected_ip'] == pin
+            and 0 <= time.time() - status['verified_at'] < 12 and len(good) >= 2
+            and not any(p.get('ip') and p['ip'] != pin for p in probes)
+            and valid_lease(status['kernel_lease'], gateway)):
+        raise SystemExit(1)
+    return gateway, pin
+
+before = verified()
+result = subprocess.run([
+    '/usr/sbin/ip', 'netns', 'exec', 'claude-work', '/usr/sbin/runuser', '-u', 'claude', '--',
+    '/usr/bin/env', '-i', '/usr/bin/curl', '-q', '--fail', '--silent', '--proto', '=https',
+    '--proxy', 'http://127.0.0.1:3128', '--noproxy', '', '--max-time', sys.argv[2],
+    '--user-agent', 'claude-wsl-setup', '--write-out', '%{stderr}%{http_code}', '--url', sys.argv[1]],
+    stderr=subprocess.PIPE, timeout=int(sys.argv[2]) + 2)
+# curl --fail accepts redirects. Never follow one or consume its response.
+if verified() != before or result.returncode or result.stderr != b'200':
+    raise SystemExit(1)
+'@
+
+    # Keep ZIP bytes out of PowerShell's text pipeline. Only consume the
+    # temporary file after the guest confirms the second guard check.
+    $file = [IO.File]::Create($Destination)
+    try {
+        Invoke-UpdateWsl "-d Claude-WSL -u root --exec /usr/bin/python3 -IB - $Url $Seconds" $file ($Seconds + 15) $guest
+    } finally { $file.Dispose() }
+}
 $work = $null
 try {
+    if ($Repository -cnotmatch '\A[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+\z') { throw '仓库名称不正确。' }
+    $work = Join-Path ([IO.Path]::GetTempPath()) ('claude-wsl-update-' + [Guid]::NewGuid().ToString('N'))
+    $null = New-Item -ItemType Directory -Path $work
     if ($Action -eq 'Check') {
-        $commit = Invoke-RestMethod -UseBasicParsing -TimeoutSec 20 -Headers $headers -Uri "https://api.github.com/repos/$Repository/commits/main"
+        $info = Join-Path $work 'commit.json'
+        Receive-UpdateFile "https://api.github.com/repos/$Repository/commits/main" $info 20
+        $commit = [IO.File]::ReadAllText($info) | ConvertFrom-Json
+        if ($commit.sha -cnotmatch '\A[0-9a-f]{40}\z') { throw '无法识别 GitHub 版本。' }
         # Windows PowerShell keeps the text, newer versions return a date.
         Write-Output ($commit.sha + ' ' + ([DateTime]$commit.commit.committer.date).ToUniversalTime().ToString('yyyy-MM-dd'))
         exit 0
     }
-    if ($Sha -cnotmatch '^[0-9a-f]{40}$') { throw '版本号不正确。' }
+    if ($Sha -cnotmatch '\A[0-9a-f]{40}\z') { throw '版本号不正确。' }
     if (Test-Path -LiteralPath (Join-Path $Root '.git')) { throw '这份程序是用 Git 克隆的，请运行 git pull 更新。' }
-    $work = Join-Path ([IO.Path]::GetTempPath()) ('claude-wsl-update-' + [Guid]::NewGuid().ToString('N'))
-    $null = New-Item -ItemType Directory -Path $work
     $archive = Join-Path $work 'new.zip'
-    try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 300 -Headers $headers -Uri "https://codeload.github.com/$Repository/zip/$Sha" -OutFile $archive }
+    try { Receive-UpdateFile "https://codeload.github.com/$Repository/zip/$Sha" $archive 300 }
     catch { throw "下载新版失败，程序没有改动：$($_.Exception.Message)" }
     # Inspect ZIP metadata before extraction. Windows PowerShell 5.1 can also
     # produce ZIP names with backslashes. Never pass raw names to the filesystem.
@@ -143,7 +252,8 @@ try {
         'runtime/vendor/js-yaml.LICENSE','runtime/vendor/js-yaml.min.js'
     $programPath = '\A(?:(?:outputs|panel|work/linux|work/rebuild)/.+|Claude-WSL\.cmd|LICENSE|README\.md|version\.txt|\.gitignore|\.gitattributes)\z'
     # apps and access are namespaces. A module itself can be named tests.
-    $moduleRoot = '\A(?:modules/(?:(?:apps|access)/|(?!apps/|access/))|shared/)[a-z0-9]+(?:-[a-z0-9]+)*/'
+    $modulePrefix = '\A(?:modules/(?:(?:apps|access)/|(?!apps/|access/))|shared/)'
+    $moduleRoot = $modulePrefix + '[^/]+/'
     foreach ($name in $program) {
         if (!$listed.Add($name)) { $issues += "程序清单重复：$name" }
         if (!$files.Contains($name)) { $issues += "更新包缺少文件：$name" }
@@ -160,6 +270,7 @@ try {
     # A source can disappear from both the ZIP and program list together.
     # Resolve only portable bare names and direct linux children, never package code.
     $leaf = '[A-Za-z0-9_.+-]+\z'
+    $linuxSource = $modulePrefix + '[a-z0-9]+(?:-[a-z0-9]+)*/linux/' + $leaf
     foreach ($row in $manifest) {
         $name = $row.source
         if ($name -isnot [string] -or 'source' -cnotin $row.PSObject.Properties.Name) {
@@ -168,7 +279,7 @@ try {
         }
         if ($name -cmatch ('\A' + $leaf)) {
             $name = "work/linux/$name"
-        } elseif ($name -cnotmatch ($moduleRoot + 'linux/' + $leaf)) {
+        } elseif ($name -cnotmatch $linuxSource) {
             $issues += "安装清单来源不允许：$name"
             continue
         }
