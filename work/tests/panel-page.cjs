@@ -13,8 +13,10 @@ const executable = process.env.PANEL_BROWSER || [
     .flatMap(dir => ['Google/Chrome/Application/chrome.exe', 'Microsoft/Edge/Application/msedge.exe'].map(file => path.join(dir, file))),
 ].find(file => fs.existsSync(file));
 
+const startupTimeout = 30000;
 function pageTest(name, run) {
-  test(name, { skip: !executable && !process.env.CI && 'Set PANEL_BROWSER to Chrome or Edge', timeout: 30000 }, run);
+  test(name, { skip: !executable && !process.env.CI && 'Set PANEL_BROWSER to Chrome or Edge',
+    timeout: startupTimeout + 30000 }, run);
 }
 
 let browser;
@@ -51,13 +53,13 @@ function launch() {
       else request.resolve(reply.result);
     }
   });
-  function send(method, params = {}, sessionId) {
+  function send(method, params = {}, sessionId, timeout = 10000) {
     return new Promise((resolve, reject) => {
       const requestId = ++id;
       const timer = setTimeout(() => {
         pending.delete(requestId);
         reject(new Error(method + ' timed out'));
-      }, 10000);
+      }, timeout);
       pending.set(requestId, {
         resolve(value) { clearTimeout(timer); resolve(value); },
         reject(error) { clearTimeout(timer); reject(error); },
@@ -107,8 +109,12 @@ function install() {
 }
 
 async function openPage(t, fixture, setup = () => {}, data = null) {
+  // Only the first target waits for Chromium to initialize a fresh profile.
+  // Never retry a timed-out command or extend the waits for page interactions.
+  const cold = !browser;
   const { send, errors } = browser ??= launch();
-  const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank' },
+    undefined, cold ? startupTimeout : undefined);
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
   const command = (method, params) => send(method, params, sessionId);
   errors.set(sessionId, []);
