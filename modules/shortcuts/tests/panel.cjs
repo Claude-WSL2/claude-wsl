@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { pageTest, openPage } = require('../../../work/tests/panel-page.cjs');
 const { startPanel, ok } = require('../../../work/tests/panel-api.cjs');
 const { shortcutArgs } = require('../panel/shortcuts.cjs');
 
@@ -93,4 +94,57 @@ test('Claude Desktop starts hidden through the shortcut launcher and reports spa
     return child;
   }) });
   assert.match((await f.request('/api/open', { name: 'desktop' })).json().error, /PowerShell/);
+});
+
+pageTest('shortcut dialog preserves occupied slots and submits only changed locations with WSL stopped', async t => {
+  const writes = [];
+  let starts = 0;
+  const state = {
+    'desktop.panel': true, 'menu.panel': false, 'desktop.code': null, 'menu.code': false,
+    'desktop.files': true, 'menu.files': false, 'desktop.shell': false, 'menu.shell': true,
+  };
+  const f = await fixture(t, {
+    distro: async () => 'stopped',
+    guestState: async () => { starts++; throw new Error('Unexpected guest start'); },
+    shortcuts: async (_, changes) => {
+      if (changes) writes.push(changes);
+      return { ...ok, out: JSON.stringify(state) };
+    },
+  });
+  const guest = path.resolve(f.dir, '../../work/rebuild/guest');
+  fs.mkdirSync(guest, { recursive: true });
+  fs.copyFileSync(path.resolve(__dirname, '../../../work/rebuild/guest/components.json'), path.join(guest, 'components.json'));
+  fs.writeFileSync(path.join(f.dir, '../components.json'), '["core"]');
+  const { evaluate, wait } = await openPage(t, f);
+  assert.equal(await evaluate(() => {
+    document.querySelector('.tabs [value=parts]').click();
+    return $('shortcut').checkVisibility();
+  }), true);
+  const open = async () => {
+    await evaluate(() => $('shortcut').click());
+    await wait(() => $('links').open);
+  };
+  await open();
+  assert.deepEqual(await evaluate(() => [
+    $('linksApply').disabled, $('linksNote').checkVisibility(),
+    [...$('linkRows').rows].map(row => row.cells[0].textContent),
+    [...$('linkRows').querySelectorAll('input')].map(box => box.name),
+    getComputedStyle($('linkRows').querySelector('label')).display,
+  ]), [true, true, ['控制面板', 'Claude Code', '文件管理器（仅可移除）', 'Linux 终端'],
+    ['desktop.panel', 'menu.panel', 'menu.code', 'desktop.files', 'desktop.shell', 'menu.shell'], 'grid']);
+  await evaluate(() => {
+    $('linkRows').querySelector('input').click();
+    $('linksCancel').click();
+  });
+  assert.equal(await evaluate(() => $('links').open), false);
+  assert.deepEqual(writes, []);
+  await open();
+  assert.deepEqual(await evaluate(() => {
+    $('linksDefault').click();
+    return [...$('linkRows').querySelectorAll('input:checked')].map(box => box.name);
+  }), ['desktop.panel', 'menu.panel', 'menu.code', 'menu.shell']);
+  await evaluate(() => $('linksApply').click());
+  await wait(() => !$('links').open && $('message').textContent === '已更新 Windows 快捷方式。');
+  assert.deepEqual(writes, [['add.menu.panel', 'add.menu.code', 'drop.desktop.files']]);
+  assert.equal(starts, 0);
 });

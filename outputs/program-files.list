@@ -3,7 +3,12 @@
 Claude-WSL.cmd
 LICENSE
 modules/input-method/linux/claude-input-method-settings
+modules/shortcuts/panel/shortcuts-button.html
+modules/shortcuts/panel/shortcuts-events.js
 modules/shortcuts/panel/shortcuts.cjs
+modules/shortcuts/panel/shortcuts.css
+modules/shortcuts/panel/shortcuts.html
+modules/shortcuts/panel/shortcuts.js
 modules/shortcuts/windows/Shortcuts.ps1
 modules/shortcuts/windows/Start-App.ps1
 outputs/Assist.ps1

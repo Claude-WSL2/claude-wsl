@@ -4,6 +4,8 @@
 - 已安装的链接继续引用 `panel/icons/*.ico` 和 `outputs/Start-App.ps1`。[图形应用分发](windows/Start-App.ps1) 沿用 Start-Claude-WSL 和 Start-Trial-Desktop 的隔离启动流程。控制面板、Code 和终端走 Claude-WSL.cmd。面板图标由 `panel/logo.ico` 按内容散列缓存到 `runtime/window`，刷新保留自定义图标。
 - [面板](panel/shortcuts.cjs) 为 GET/POST `/api/shortcuts` 生成 PowerShell 参数。POST 的 changes 数组只能对每个位置和应用提交一次 add 或 drop，例如 `add.menu.code`。新增 Code、终端需要 core，Claude Desktop、Firefox、文件管理器需要 gui，Xfce 需要 desktop。安装状态由面板服务提供，WSL 已停止时只查 `runtime/components.json`。列举、移除和添加面板入口无需检查组件。
 
+[资源清单](../../panel/assets.cjs) 按原位置插入 [按钮](panel/shortcuts-button.html)、[对话框](panel/shortcuts.html)、[样式](panel/shortcuts.css)、[列表与保存](panel/shortcuts.js) 和 [事件绑定](panel/shortcuts-events.js)。脚本与主页面共享 LAUNCH、env、api 和 act，沿用页面的忙碌状态与 CSP。
+
 在检出根目录运行。Windows 专项使用临时目录模拟两个位置和启动器，面板专项使用本地接口替身。
 
 ```powershell

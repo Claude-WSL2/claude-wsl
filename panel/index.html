@@ -116,13 +116,7 @@ progress{width:100%;height:10px;margin-top:12px;accent-color:var(--accent)}
 pre{font:12.5px/1.5 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;margin:8px 0 0}
 dialog{max-width:540px;border:4px solid var(--ink);background:var(--card);color:var(--ink);padding:22px}
 dialog::backdrop{background:#0008}dialog p{margin:10px 0}
-#links{width:min(490px,94vw);max-width:94vw}
-#links table{width:100%;border-collapse:collapse;margin:12px 0}
-#links th,#links td{padding:0;border-bottom:1px solid var(--line);text-align:center}
-#links th:first-child{text-align:left}#links th{font-size:14px;padding:8px 0}
-#links td{width:24%}#links td label{display:grid;place-items:center;min-height:40px;cursor:pointer}
-#links td input{margin:0;cursor:inherit}#links tr:has(:focus-visible){background:var(--tile)}
-#links .actions{margin-top:16px}#linksDefault{margin-right:auto}
+/*panel:shortcuts.css*/
 .check{display:flex;gap:10px;color:var(--ink);font-size:15px;margin:14px 0}
 .kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}.kinds .check{margin:0;padding:12px 14px;border:2px solid var(--line);font-weight:600}.kinds .check:has(:checked){border-color:var(--ink);background:var(--card)}
 .row{display:flex;gap:10px;align-items:end}.row label{flex:1}.row button{height:42px;white-space:nowrap}
@@ -421,7 +415,7 @@ summary:hover{color:var(--accent)}
     <button type="button" id="update" hidden>更新</button>
     <button type="button" id="apps" hidden>重新安装应用</button>
     <button type="button" id="launchSettings">启动设置</button>
-    <button type="button" id="shortcut">管理 Windows 快捷方式</button>
+<!--panel:shortcuts-button.html-->
   </div>
 </section>
 <header data-on="care" class="band"><h2>维护</h2><p>出错时先生成诊断报告，再把报告发给帮你的人。</p></header>
@@ -451,17 +445,7 @@ summary:hover{color:var(--accent)}
   </div>
 </dialog>
 
-<dialog id="links" aria-labelledby="linksTitle">
-  <h2 id="linksTitle">Windows 快捷方式</h2>
-  <p class="dim">勾选要创建的位置，取消勾选可移除快捷方式。开始菜单中的入口放在 Claude-WSL 文件夹里。</p>
-  <table><thead><tr><th scope="col">应用</th><th scope="col">桌面</th><th scope="col">开始菜单</th></tr></thead><tbody id="linkRows"></tbody></table>
-  <p class="dim" id="linksNote" hidden>“—”表示位置不可用或已有其他同名文件，将保留原样。</p>
-  <div class="actions end">
-    <button type="button" id="linksDefault">恢复默认</button>
-    <button type="button" id="linksCancel">取消</button>
-    <button type="button" id="linksApply" class="main" disabled>应用更改</button>
-  </div>
-</dialog>
+<!--panel:shortcuts.html-->
 
 <dialog id="bulletin" aria-labelledby="issueTitle">
 <div id="issueBody" tabindex="0" role="region" aria-labelledby="issueTitle">
@@ -1666,44 +1650,7 @@ $('removeYes').onclick = async () => {
   if (!await act('uninstall', { confirm: true, backup: $('removeBackup').checked })) return;
   setupSeen = true; F.egress.value = ''; egressTouched = egressTyped = false;
 };
-function showShortcuts(state) {
-  const rows = $('linkRows'), fields = [];
-  const changes = () => fields.filter(b => b.checked !== b.defaultChecked).map(b => (b.checked ? 'add.' : 'drop.') + b.name);
-  const changed = () => { $('linksApply').disabled = !changes().length; };
-  rows.replaceChildren();
-  $('linksNote').hidden = true;
-  for (const [id, title, part] of [['panel', '控制面板'], ...LAUNCH, ['shell', 'Linux 终端', 'core']]) {
-    const available = !part || env.installed?.includes(part);
-    if (!available && !state['desktop.' + id] && !state['menu.' + id]) continue;
-    const row = document.createElement('tr'), name = document.createElement('th');
-    const text = id === 'browser' ? 'Firefox' : title.replace(/^启动 /, '');
-    name.scope = 'row'; name.textContent = text + (available ? '' : '（仅可移除）');
-    row.append(name);
-    for (const [place, label] of [['desktop', '桌面'], ['menu', '开始菜单']]) {
-      const cell = document.createElement('td'), key = place + '.' + id;
-      row.append(cell);
-      if (typeof state[key] !== 'boolean' || (!available && !state[key])) {
-        cell.textContent = '—'; $('linksNote').hidden = false; continue;
-      }
-      const box = document.createElement('input'), hit = document.createElement('label');
-      box.type = 'checkbox'; box.name = key; box.defaultChecked = state[key];
-      box.setAttribute('aria-label', text + ' · ' + label);
-      box.onchange = changed;
-      box.recommended = available && (place === 'menu' || ['panel', 'desktop', 'code', 'trial'].includes(id));
-      fields.push(box); hit.append(box); cell.append(hit);
-    }
-    rows.append(row);
-  }
-  $('linksDefault').onclick = () => { for (const b of fields) b.checked = b.recommended; changed(); };
-  $('linksApply').onclick = async () => {
-    $('links').close();
-    const result = await act('shortcuts', { changes: changes() });
-    if (result?.ok) say('已更新 Windows 快捷方式。', 'ok');
-    else if (result) say(result.steps.find(s => s.state === 'failed')?.detail || '更新失败，请重新打开快捷方式管理。', 'bad');
-  };
-  changed();
-  $('links').showModal();
-}
+/*panel:shortcuts.js*/
 const launchFlags = ['nativeDialogs', 'restoreWindow', 'filePaste', 'dragDrop'];
 function fillLaunch(settings) {
   for (const key of launchFlags) $(key).checked = settings[key];
@@ -1737,14 +1684,7 @@ $('launchSave').onclick = async () => {
   } catch (e) { $('launchNote').textContent = e.message; }
   finally { $('launchSave').disabled = false; }
 };
-$('linksCancel').onclick = () => $('links').close();
-$('shortcut').onclick = async () => {
-  if (busy) return;
-  busy = true; buttons();
-  try { showShortcuts(await api('shortcuts')); }
-  catch (e) { say(e.message, 'bad'); }
-  finally { busy = false; buttons(); }
-};
+/*panel:shortcuts-events.js*/
 $('reinstall').onclick = async () => { if (!await loaded() || !input()) return; $('askOk').checked = false; $('askYes').disabled = true; $('ask').showModal(); };
 $('askOk').onchange = () => { $('askYes').disabled = !$('askOk').checked; };
 $('askNo').onclick = () => $('ask').close();
