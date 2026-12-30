@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-30",
+  "items": [
+    {
+      "icon": "network",
+      "title": "断网后 Claude Code 状态栏会自动更新",
+      "summary": "状态栏每 5 秒刷新一次。断网、恢复、出口守卫停止或固定 IP 不符时，不用操作就能看到。",
+      "detail": "更新 Linux 环境后，重新打开 Claude Code 生效。改过 Claude Code 设置文件的用户，更新时只补上刷新间隔，其他内容不变。自己写的状态栏、自己设的间隔和无法解析的设置文件保持原样。不想要自动刷新，可以在 ~/.claude/settings.json 的 statusLine 里删掉 refreshInterval。检测站点没有响应时，守卫会先重试，约 12 秒后断网，状态栏随后更新。"
+    }
+  ]
+}

@@ -24,7 +24,7 @@ module.exports = function register(fixture) {
       return calls;
     });
     assert.deepEqual(seen, [
-      { name: 'import-project' }, { name: 'import-files' }, { name: 'import-folder' },
+      { name: 'import-project' }, { name: 'mount-project' }, { name: 'unmount-project' }, { name: 'import-files' }, { name: 'import-folder' },
       { name: 'paste' }, { name: 'export' },
       { folder: 'projects' }, { folder: 'projects' }, { folder: 'projects', allowStart: true },
     ]);
@@ -104,7 +104,7 @@ module.exports = function register(fixture) {
   test('windows whose result has to be read stay open', async t => {
     const seen = [];
     const f = await fixture(t, { open: (root, name, hold) => seen.push([name, hold]) });
-    for (const name of ['code', 'import-files', 'import-folder', 'import-project', 'paste', 'export', 'diagnose']) await f.request('/api/open', { name });
-    assert.deepEqual(seen, [['code', false], ['import-files', true], ['import-folder', true], ['import-project', true], ['paste', true], ['export', true], ['diagnose', true]]);
+    for (const name of ['code', 'import-files', 'import-folder', 'import-project', 'mount-project', 'unmount-project', 'paste', 'export', 'diagnose']) await f.request('/api/open', { name });
+    assert.deepEqual(seen, [['code', false], ['import-files', true], ['import-folder', true], ['import-project', true], ['mount-project', true], ['unmount-project', true], ['paste', true], ['export', true], ['diagnose', true]]);
   });
 };

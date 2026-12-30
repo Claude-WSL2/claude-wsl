@@ -18,8 +18,8 @@ function Read-Owner {
     Get-Content -LiteralPath $script:OwnerFile -Encoding UTF8 -Raw | ConvertFrom-Json
 }
 
-# Ordered for a stable, workspace-independent release fingerprint. The first
-# three are the only valid legacy layout. Never open paths supplied by JSON.
+# Ordered for a stable, workspace-independent release fingerprint.
+# Legacy lists are accepted for explicit rebind only. Launch stays last for provisioning.
 $script:RemoteDependencies = @(
     'outputs\Start-Claude-WSL.ps1'
     'runtime\prepare-proxy.cjs'
@@ -27,6 +27,9 @@ $script:RemoteDependencies = @(
     'runtime\subscription.cjs'
     'runtime\clash-groups.cjs'
     'runtime\vendor\js-yaml.min.js'
+    'outputs\verified-egress.py'
+    'outputs\receive-subscription.py'
+    'outputs\read-subscription.py'
     'outputs\Launch.ps1'
 )
 
@@ -78,10 +81,12 @@ function Assert-RemotePinLayout($Owner, [string]$Workspace) {
     $root = Resolve-RemoteWorkspace $Workspace
     if ($Owner.Workspace -isnot [string] -or $Owner.Workspace.TrimEnd('\') -ine $root) { throw 'Different bound workspace.' }
     $pins = $Owner.PinnedFiles
-    if ($pins -isnot [array] -or $pins.Count -notin @(3,($script:RemoteDependencies.Count - 1),$script:RemoteDependencies.Count)) { throw 'Invalid remote binding.' }
+    if ($pins -isnot [array] -or $pins.Count -notin @(3,6,7,($script:RemoteDependencies.Count - 1),$script:RemoteDependencies.Count)) { throw 'Invalid remote binding.' }
     for ($i=0; $i -lt $pins.Count; $i++) {
         $pin = $pins[$i]
-        if ($pin.Path -isnot [string] -or $pin.Path -ine (Join-Path $root $script:RemoteDependencies[$i]) -or
+        # The previous seven-file layout ended with Launch.ps1.
+        $relative = if ($pins.Count -eq 7 -and $i -eq 6) { $script:RemoteDependencies[-1] } else { $script:RemoteDependencies[$i] }
+        if ($pin.Path -isnot [string] -or $pin.Path -ine (Join-Path $root $relative) -or
             $pin.Sha256 -isnot [string] -or $pin.Sha256 -notmatch '\A[0-9a-f]{64}\z') { throw 'Invalid remote dependency record.' }
     }
 }
@@ -89,7 +94,7 @@ function Assert-RemotePinLayout($Owner, [string]$Workspace) {
 function Assert-RemoteBinding($Owner, [string]$Workspace, [switch]$Provision, $Handles) {
     Assert-RemotePinLayout $Owner $Workspace
     $pins = $Owner.PinnedFiles
-    if ($pins.Count -eq 3 -or (!$Provision -and $pins.Count -ne $script:RemoteDependencies.Count)) { throw 'Incomplete remote binding. Rebind a verified release.' }
+    if ($pins.Count -in @(3,6,7) -or (!$Provision -and $pins.Count -ne $script:RemoteDependencies.Count)) { throw 'Incomplete remote binding. Rebind a verified release.' }
     $actual = @(Get-RemotePins $Workspace -AllowIncompleteBundle:$Provision -Handles $Handles)
     if ($pins.Count -ne $actual.Count) { throw 'Dependency list changed. Rebind a verified release.' }
     for ($i=0; $i -lt $pins.Count; $i++) {

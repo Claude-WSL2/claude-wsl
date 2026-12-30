@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
-const commands = Object.freeze(['import-files', 'import-folder', 'import-project', 'paste', 'export']);
+const commands = Object.freeze(['import-files', 'import-folder', 'import-project', 'paste', 'export', 'mount-project', 'unmount-project']);
 const folders = ['home', 'Downloads', 'projects', 'Desktop'];
 
 function explorer({ system, settledDistro, busy, forget, InputError }) {

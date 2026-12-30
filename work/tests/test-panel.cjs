@@ -237,7 +237,10 @@ test('missing or invalid local mihomo stops before subscription download and set
     checkProxyProgram: async () => valid ? ok : { ...ok, code: 1, out: hint },
     setup: () => assert.fail('unexpected setup'),
   });
-  const result = (await f.request('/api/subscription', { url: 'https://example.invalid/sub' })).json();
+  const result = (await f.request('/api/subscription', { url: 'https://example.invalid/sub?token=private-marker' })).json();
+  assert.equal(result.host, 'example.invalid');
+  assert.doesNotMatch(JSON.stringify(result), /private-marker|\/sub\?token/);
+  assert.doesNotMatch(JSON.stringify(f.jobs), /private-marker|example\.invalid/);
   assert.equal(result.ok, false);
   assert.equal(result.steps.at(-1).detail, hint);
   assert.equal(download.mock.callCount(), 0);
@@ -428,6 +431,14 @@ test('Xfce starts without a console while interactive commands keep theirs', () 
 });
 
 require('../../modules/projects/tests/panel.cjs')(fixture);
+
+test('project mounts require the interactive Windows authorization window', async t => {
+  const opened = [];
+  const f = await fixture(t, { open: (...args) => opened.push(args.slice(1)) });
+  for (const name of ['mount-project', 'unmount-project'])
+    await f.request('/api/open', { name, path: 'ignored', write: true });
+  assert.deepEqual(opened, [['mount-project', true, null], ['unmount-project', true, null]]);
+});
 
 test('only Xfce accepts a bounded numeric monitor hint', async t => {
   const points = [];

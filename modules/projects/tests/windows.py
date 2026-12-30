@@ -19,7 +19,9 @@ def adapt(path, start, end, replacement):
 
 
 with tempfile.TemporaryDirectory(prefix='项目 传输 ') as tmp:
-    base = Path(tmp)
+    # Runner TEMP can contain an 8.3 alias (RUNNER~1) or a junction. Canonicalize
+    # only the fixture root, leaving the receiver's import-directory check intact.
+    base = Path(tmp).resolve(strict=True)
     home = base / 'home'
     home.mkdir()
     outputs = base / 'outputs'
@@ -94,6 +96,17 @@ sys.stdout.buffer.tell = pipe_position
     assert first.read_bytes() == second.read_bytes() == b'changed'
     # Break the second file after a complete first one. Nothing should be published.
     receiver = (base / 'modules/projects/linux/receive.py').read_text('utf-8')
+    # A junction below the fixture root must still be rejected before publication.
+    linked_home = base / 'linked-home'
+    linked_home.mkdir()
+    subprocess.run(['node', '-e', "require('node:fs').symlinkSync('../home/Downloads', 'Downloads', 'junction')"],
+                   cwd=linked_home, check=True)
+    result = subprocess.run([sys.executable, '-I', '-X', 'utf8', '-c', receiver,
+                             '20261230-000000-abcd', 'files'], cwd=base, input=b'E\n',
+                            env=dict(env, HOME=str(linked_home), USERPROFILE=str(linked_home)),
+                            capture_output=True, timeout=10)
+    assert result.returncode and b'The import directory must not be a symbolic link' in result.stderr
+    assert set(batches.iterdir()) == {first.parent, second.parent}
     for name, size in [('second', 10), ('../outside', 1), ('first', 1)]:
         stream = b'F 1 ' + base64.b64encode(b'first') + b'\na'
         stream += f'F {size} '.encode() + base64.b64encode(name.encode()) + b'\nbE\n'
