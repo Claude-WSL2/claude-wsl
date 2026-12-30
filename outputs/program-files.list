@@ -2,6 +2,9 @@
 .gitignore
 Claude-WSL.cmd
 LICENSE
+modules/launch/linux/wslg-pointer
+modules/launch/panel/launch.cjs
+modules/launch/windows/Wslg-Pointer.ps1
 outputs/Assist.ps1
 outputs/bootstrap.json
 outputs/Check-WSLg-Display.ps1

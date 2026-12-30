@@ -4,7 +4,7 @@
 
 ## 来源规则
 
-`files.json` 的 `source` 可以是 `work/linux` 下的裸文件名，也可以是相对仓库根的 `modules/<功能名>/linux/<文件名>`。功能名由小写英文字母和数字组成的非空段以单个连字符连接。文件名只允许英文字母、数字、点、下划线、加号和连字符。每段均禁止末尾点和 Windows 保留设备名。只读取清单指定的普通文件，禁止链接、硬链接、重解析点和大小写冲突。同一来源可以安装到多个目标。当前清单仍全部使用裸文件名。
+`files.json` 的 `source` 可以是 `work/linux` 下的裸文件名，也可以是相对仓库根的 `modules/<功能名>/linux/<文件名>`。功能名由小写英文字母和数字组成的非空段以单个连字符连接。文件名只允许英文字母、数字、点、下划线、加号和连字符。每段均禁止末尾点和 Windows 保留设备名。只读取清单指定的普通文件，禁止链接、硬链接、重解析点和大小写冲突。同一来源可以安装到多个目标。启动指针筛选使用模块来源，与 workspace-launch 同属核心组件。
 
 在 Windows 或 Linux 运行 `python -B work/rebuild/guest/deploy.py check-sources`。开发检出可运行 `python -B work/tests/test-guest-sources.py`。共用样本 `work/tests/guest-source-cases.json` 的 `valid` 是 [来源值, 仓库相对路径] 对，`invalid` 是逐个拒绝的来源值，`acceptedTogether` 和 `conflicts` 分别列出可共存和必须拒绝的来源组合。样本只在测试中使用。
 

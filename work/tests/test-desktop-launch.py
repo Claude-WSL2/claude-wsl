@@ -27,6 +27,7 @@ def exercise(folder, seat):
     out.mkdir()
     (folder / 'panel').mkdir()
     shutil.copyfile(ROOT / 'panel/launch.cjs', folder / 'panel/launch.cjs')
+    shutil.copytree(ROOT / 'modules/launch/panel', folder / 'modules/launch/panel')
     for name in ('Launch.ps1', 'Native-Process.ps1', 'Start-App.ps1', 'Clipboard-Files.ps1', 'Clipboard-Files.cs', 'Native-Dialogs.cs'):
         shutil.copyfile(ROOT / 'outputs' / name, out / name)
     # Inspect the production bridge arguments before any real wsl.exe call.
