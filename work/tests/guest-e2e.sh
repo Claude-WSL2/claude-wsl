@@ -246,6 +246,7 @@ claude-remote-control ensure >/dev/null
 claude-remote-control status | grep -q '"rdp": true' && echo 'ok   RDP transport starts'
 claude-remote-control stop >/dev/null
 runuser -u claude -- python3 -c 'import gi; gi.require_version("Gtk", "3.0"); print("ok   clipboard bridge dependencies")'
+runuser -u claude -- python3 -B "$src/work/tests/test-xfce-geometry.py"
 
 echo '== no proxy on Windows'
 $guard close manual_close
