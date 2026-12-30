@@ -1,0 +1,7 @@
+// Title, hint, then the buttons: action, text, and a full name for screen readers.
+const MOVE = [
+  ['导入项目', '把 Windows 里的项目复制到 ~/projects', ['import-project', '选择', '导入项目']],
+  ['导入文件或文件夹', '保存到 ~/Downloads/Imports', ['import-files', '文件', '导入文件'], ['import-folder', '文件夹', '导入文件夹']],
+  ['粘贴截图或文件', '把剪贴板内容交给 Claude Code', ['paste', '粘贴', '粘贴截图或文件']],
+  ['导出项目', '打包成 ZIP，存到 Windows 的“下载”', ['export', '导出', '导出项目']],
+];

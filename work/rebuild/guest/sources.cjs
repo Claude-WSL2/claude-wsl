@@ -76,6 +76,11 @@ function guestSources(root) {
   }
   const files = [...new Set([...required, ...names.values()])].sort();
   for (const file of files) if (file !== manifest && file !== components) check(file);
+  checkReparsePoints(root, ['.', ...[...dirs.keys()].filter(Boolean), ...files]);
+  return { rows, names, files };
+}
+
+function checkReparsePoints(root, paths) {
   if (process.platform === 'win32') {
     // lstat identifies junctions and symlinks, but not every Windows reparse tag.
     execFileSync(path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'),
@@ -83,12 +88,11 @@ function guestSources(root) {
         $ErrorActionPreference = 'Stop'
         while ($null -ne ($item = [Console]::ReadLine())) {
           if ([IO.File]::GetAttributes($item) -band [IO.FileAttributes]::ReparsePoint) { throw "Reparse point: $item" }
-        }`], { cwd: root, windowsHide: true, input: ['.', ...[...dirs.keys()].filter(Boolean), ...files].join('\n') });
+        }`], { cwd: root, windowsHide: true, input: paths.join('\n') });
   }
-  return { rows, names, files };
 }
 
-module.exports = { sourceNames, guestSources };
+module.exports = { sourceNames, guestSources, checkReparsePoints };
 if (require.main === module) {
   try { console.log(guestSources(process.argv[2]).files.join('\n')); }
   catch (error) { console.error(error.message); process.exitCode = 1; }

@@ -28,7 +28,7 @@ nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px 24px;padding:14px 36p
 .tabs button{background:transparent;color:inherit;font-size:15px}.tabs button[aria-current]{background:#fff;color:#1f1e1d}
 nav footer{display:flex;align-items:center;gap:12px;font-size:14px}
 [data-on]{display:none}[data-page=home] [data-on=home],[data-page=proxy] [data-on=proxy],[data-page=parts] [data-on=parts],[data-page=care] [data-on=care]{display:block}
-#moved{place-self:center;padding:20px;text-align:center;font-size:17px}
+/*panel:moved.css*/
 h1{font-size:18px;margin:0;font-weight:700;white-space:nowrap}
 h2{font-size:18px;margin:0;line-height:1.4}h3{font-size:15px;font-weight:600;margin:0}
 section{padding:0 36px;margin:24px 0;max-width:1240px}
@@ -250,7 +250,7 @@ summary:hover{color:var(--accent)}
 </style>
 </head>
 <body>
-<p id="moved" hidden>Claude-WSL 现在有自己的窗口了，请在新窗口里操作。<br>这个网页可以关掉。</p>
+<!--panel:moved.html-->
 <svg hidden><symbol id="i-code" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM7 9l3 3-3 3M12 15h5"/></symbol><symbol id="i-desktop" viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4z"/></symbol><symbol id="i-browser" viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></symbol><symbol id="i-files" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol><symbol id="i-trial" viewBox="0 0 24 24"><path d="M3 4h18v12H3zM9 20h6M12 16v4"/></symbol>
   <symbol id="i-note-news" viewBox="0 0 20 20" shape-rendering="crispEdges"><path fill="#203042" d="M1 7h6V6h2V5h2V4h2V3h2v13h-2v-1h-2v-1H9v-1H7v-1H6v1h1v2h1v3H4v-2H3v-2H2v-2H1zM16 8h2v3h-2z"/><path fill="#d96140" d="M7 8h2V7h2V6h2V5h1v9h-1v-1h-2v-1H9v-1H7z"/><path fill="#ffac78" d="M7 8h2V7h2V6h2v2h-2v1H7z"/><path fill="#fff" d="M2 8h4v3H2zM4 13h1v2H4zM5 15h1v2H5z"/><path fill="#ce542e" d="M16 5h1V4h2v1h-1v1h-2zM16 13h2v1h1v1h-2v-1h-1z"/></symbol>
   <symbol id="i-note-files" viewBox="0 0 20 20" shape-rendering="crispEdges"><path fill="#49352b" d="M1 4h1V3h6v1h2v1h8v1h1v10h-1v1H2v-1H1z"/><path fill="#e58a3e" d="M2 4h6v1h1v1h9v10H2z"/><path fill="#fff9ec" d="M4 7h12v6H4z"/><path fill="#73452b" d="M2 9h6V8h2V7h8v9H2z"/><path fill="#ffc352" d="M2 10h7V9h2V8h7v8H2z"/><path fill="#fff2a5" d="M2 10h7v1H2zM9 9h2v1H9zM11 8h7v1h-7z"/><path fill="#ec933c" d="M2 15h16v1H2z"/><path fill="#fff5ca" d="M4 12h1v2H4z"/></symbol>
@@ -335,22 +335,10 @@ summary:hover{color:var(--accent)}
       <div id="launch" class="launch"></div>
       <p id="desktopHint" class="dim gap" hidden>再次点击 Claude Desktop 可返回已有窗口。点 × 关闭当前窗口，在 Claude 中按 Ctrl+Q 退出应用。其他隔离任务会继续运行。</p>
       <p id="xfceStatus" class="dim gap" role="status" hidden></p>
-      <h3 id="explorerTitle" class="gap">用 Windows 资源管理器打开</h3>
-      <div id="explorer" class="actions note" role="group" aria-labelledby="explorerTitle">
-        <button type="button" data-folder="home">主目录</button>
-        <button type="button" data-folder="Downloads">下载</button>
-        <button type="button" data-folder="projects">项目</button>
-        <button type="button" data-folder="Desktop" id="explorerDesktop" hidden>桌面</button>
-      </div>
-      <p class="dim note">可以双向拖放文件。修改或删除会直接影响 Linux 原件。</p>
+<!--panel:projects-explorer.html-->
     </div>
     <div>
-      <h2>搬运文件</h2>
-      <div id="move"></div>
-      <details><summary>粘贴和导入说明</summary>
-        <p id="importHint" class="dim" hidden>在 Xfce 中直接粘贴截图可得到图片。用面板导入截图或文件会保存到 ~/Downloads/Imports，并尝试复制 Linux 路径。导入项目则保存在 ~/projects。</p>
-        <p class="dim">文件粘贴试用：在资源管理器复制文件或文件夹，切到 Linux 窗口按 Ctrl+V，终端按 Ctrl+Shift+V。剪切会在校验成功后由资源管理器移除原件。</p>
-      </details>
+<!--panel:projects-transfers.html-->
     </div>
   </div>
 </section>
@@ -930,8 +918,7 @@ function showStatus(s) {
   // Another version answers after an update.
   if (running !== undefined && running !== (s.version ?? null)) return location.reload();
   if (running === undefined) welcomeVersion(s.version);
-  // A tab that is still open from a version without its own window.
-  $('moved').hidden = !s.window || inWindow; $('nav').hidden = $('main').hidden = !$('moved').hidden;
+/*panel:moved.js*/
   // Only the first status can open the bulletin. Polling must never interrupt setup or editing.
   if (running === undefined && ['running', 'stopped'].includes(s.distro) && !$('main').hidden) openIssue(true);
   running = s.version ?? null;
@@ -1368,13 +1355,7 @@ const LAUNCH = [
   ['desktop', 'Claude Desktop', 'gui'], ['code', '启动 Claude Code', 'core'], ['browser', '浏览器', 'gui'], ['files', '文件管理器', 'gui'],
   ['trial', 'Xfce 桌面', 'desktop'],
 ];
-// Title, hint, then the buttons: action, text, and a full name for screen readers.
-const MOVE = [
-  ['导入项目', '把 Windows 里的项目复制到 ~/projects', ['import-project', '选择', '导入项目']],
-  ['导入文件或文件夹', '保存到 ~/Downloads/Imports', ['import-files', '文件', '导入文件'], ['import-folder', '文件夹', '导入文件夹']],
-  ['粘贴截图或文件', '把剪贴板内容交给 Claude Code', ['paste', '粘贴', '粘贴截图或文件']],
-  ['导出项目', '打包成 ZIP，存到 Windows 的“下载”', ['export', '导出', '导出项目']],
-];
+/*panel:projects-transfers.js*/
 function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
   svg.setAttribute('class', 'icon'); svg.setAttribute('aria-hidden', 'true'); use.setAttribute('href', '#i-' + name); svg.append(use);
@@ -1415,15 +1396,7 @@ async function watchXfce() {
     if (!opening || state.session === 'unknown' || (state.session === 'ready' && state.clipboard !== 'waiting')) return;
   }
 }
-for (const b of $('explorer').querySelectorAll('button')) b.onclick = async () => {
-  const folder = b.dataset.folder;
-  let result = await act('explorer', { folder });
-  if (result?.stopped) {
-    if (!confirm('打开目录会启动 Claude-WSL，可能影响其他 WSL 发行版和 Docker Desktop 的网络。继续？')) return;
-    result = await act('explorer', { folder, allowStart: true });
-  }
-  if (result?.ok) say('正在用资源管理器打开 Linux ' + b.textContent + '。', 'ok');
-};
+/*panel:projects-explorer.js*/
 async function launch(name) {
   if (name === 'trial') {
     const center = [Math.round(window.screenX + window.outerWidth / 2), Math.round(window.screenY + window.outerHeight / 2)];
@@ -1472,13 +1445,7 @@ async function loadEnvironment() {
     b.prepend(icon(name));
     return b;
   }));
-  $('move').replaceChildren(...MOVE.map(([title, hint, ...actions]) => {
-    const row = document.createElement('div'), text = document.createElement('div'), h = document.createElement('h3'), p = document.createElement('p'), group = document.createElement('div');
-    row.className = 'task'; p.className = 'dim'; group.className = 'actions'; h.textContent = title; p.textContent = hint;
-    group.append(...actions.map(([name, label, full]) => { const b = button(label, '', () => launch(name)); b.setAttribute('aria-label', full); return b; }));
-    text.append(h, p); row.append(text, group);
-    return row;
-  }));
+/*panel:projects-render-transfers.js*/
   last ? showStatus(last) : buttons();
 }
 const box = name => $('parts').querySelector(`[value=${name}]`);
