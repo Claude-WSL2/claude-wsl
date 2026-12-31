@@ -21,4 +21,11 @@
 - 保持 Windows PowerShell 5.1 兼容和原编码、BOM，遵循 `.gitattributes`。用户操作或限制变化同步中文 [README](README.md)。程序文件变更核对 [清单](outputs/program-files.list)，Linux 路径、权限和依赖核对[部署说明](work/rebuild/guest/README.md)。发布程序不得依赖开发资料。
 - 仅全部位于 `work/tests/`、`.github/` 的变更免公告。其余 PR 按[公告](FEATURES.md#公告)新增一期。运行专项测试、`node --test work/tests/test-panel.cjs` 和 `git diff --check`。按[CI](.github/workflows/test.yml)补充回归。只提交任务文件，推送新分支并向 main 提草稿 PR，说明原因、影响和验证。维护者的 PR 转为可评审就会自动开启自动合并，所以转换、合并和关闭都先由维护者决定，不绕过保护。
 
+## 多个检出与临时工作树
+
+- 本机有多个检出、工作树或解压副本时，先核对每一份的远程地址、分支和未提交改动，再选定一份修改。不要把同一处修改批量写进其他副本，测试也要指向实际改动的那一份。
+- 任务开始和结束时运行 `git worktree list --porcelain`，只清理已完成任务的临时工作树。本仓库用 squash 合并，分支提交不会出现在主线历史中。先更新 `origin/main`，再确认对应 PR 已合入，且本地 HEAD 就是合并时的 PR 头提交。无法确认就保留。
+- 移除前运行 `git status --porcelain --ignored -uall`。有未提交、未跟踪或需要保留的忽略文件时跳过，只有确认能重新生成的缓存可以忽略。锁定、正在合并或变基、其他任务在用的工作树也跳过。
+- 只在所属主检出用 `git worktree remove <路径>` 移除，不加 `--force`，不直接删目录，不顺带删分支。失败就保留并说明原因。
+
 旧检出首次切换或拉取前，先把忽略的同名 AGENTS.md 移到仓库外并核对备份。个人环境说明留在父工作区，勿覆盖共享文件或提交本机配置。
