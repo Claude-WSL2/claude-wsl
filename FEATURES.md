@@ -48,6 +48,7 @@
 | 隔离与部署 | [工作区](work/linux/workspace-manager)、[路径与权限](work/rebuild/guest/files.json)、[组件依赖](work/rebuild/guest/components.json)。运行 `python -B work/rebuild/guest/deploy.py check-sources` |
 | 项目与工具 | [项目与文件](modules/projects/README.md)（导入、粘贴、ZIP 导出、历史清理、资源管理器、实时挂载），[面板片段](modules/projects/panel/)，[挂载入口](modules/projects/windows/Mount-Project.ps1)，[管理入口](outputs/Manage-Projects.ps1)、[导入入口](outputs/Import-to-WSL.ps1)、[隔离 SSH](outputs/Prepare-Isolated-SSH.ps1) |
 | 输入法 | [模块与测试](modules/input-method/README.md)、[共享会话](modules/input-method/linux/claude-input-method)、[原生选图会话](modules/input-method/linux/claude-native-input.py)、[Xfce](modules/input-method/linux/claude-xfce-input.sh)、[设置入口](modules/input-method/linux/claude-input-method-settings) |
+| Claude Code 与登录 | [模块与测试](modules/claude-code/README.md)、[启动命令](modules/claude-code/linux/claude-code)、[安装脚本](modules/claude-code/linux/install-claude.sh)、[默认设置](modules/claude-code/linux/settings.json) |
 | 快捷方式与图标 | [模块与专项测试](modules/shortcuts/README.md) → [快捷方式对话框](modules/shortcuts/panel/shortcuts.js)、[面板校验与参数](modules/shortcuts/panel/shortcuts.cjs)、[Windows 链接](modules/shortcuts/windows/Shortcuts.ps1)、[图形应用启动](modules/shortcuts/windows/Start-App.ps1) |
 | 桌面集成 | [剪贴板](outputs/Clipboard-Bridge.ps1)、[Xfce](outputs/Start-Trial-Desktop.ps1) |
 | 浏览器与文件打开 | [模块说明](modules/open-files/README.md)、[链接与 MIME 分派](modules/open-files/linux/claude_open_files.py)、[离线测试](modules/open-files/tests/test_open_files.py) |

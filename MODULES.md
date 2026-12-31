@@ -41,7 +41,8 @@
 | 4 | 桌面窗口和共享文件传输见[拖放](FEATURES.md#拖放) | 迁往 `modules/desktop`、`shared/file-transfer` |
 | 4 | [文件粘贴](docs/modules/file-paste.md)、[原生文件对话框](docs/modules/native-dialogs.md)、[文件拖放](docs/modules/drag-drop.md) | 原路径，各一个 PR |
 | 5 | [剪贴板](docs/modules/clipboard.md)、[Xfce](docs/modules/xfce.md) | 原路径 |
-| 5 | [Claude Code](docs/modules/claude-code.md)、[应用维护](docs/modules/app-maintenance.md) | 原路径 |
+| 5 | [Claude Code](modules/claude-code/README.md) | 已迁移 |
+| 5 | [应用维护](docs/modules/app-maintenance.md) | 原路径 |
 | 5 | [OpenAI](docs/modules/apps/openai.md)、[Cursor 与 Devin](docs/modules/apps/cursor.md)、[Chrome](docs/modules/apps/chrome.md) | 原路径 |
 | 5 | [开发工具](docs/modules/dev-tools.md)、[开发数据库](docs/modules/dev-data.md) | 原路径 |
 | 6 | [本机 SSH](docs/modules/access/local-ssh.md)、[远程桌面](docs/modules/access/remote-desktop.md)、[远程 SSH](docs/modules/access/remote-ssh.md)、[Android](docs/modules/access/android.md) | 原路径 |
