@@ -207,7 +207,7 @@ summary:hover{color:var(--accent)}
     <button type="button" value="parts">安装内容</button>
     <button type="button" value="care">维护</button>
   </div>
-  <footer><span id="version"></span><!--panel:announcements-button.html--><button type="button" class="link" id="check">检查更新</button></footer>
+  <footer><span id="version"></span><!--panel:announcements-button.html--><!--panel:program-update-button.html--></footer>
 </nav>
 <main id="main" data-page="home">
 
@@ -253,9 +253,7 @@ summary:hover{color:var(--accent)}
   </div>
 </section>
 
-<section data-on="home" class="card" id="news" hidden>
-  <div class="head"><div><p id="newsText"></p><p class="dim" id="newsHint"></p></div><button type="button" class="main" id="newsGo"></button></div>
-</section>
+<!--panel:program-update.html-->
 
 <section data-on="home" class="card" id="old" hidden>
   <div class="head"><div><p>找到了以前用的 Claude-WSL</p><p class="dim" id="oldText"></p></div><div class="actions"><button type="button" class="main" id="adopt">沿用旧版设置</button><button type="button" id="dropFirst">卸载旧版…</button></div></div>
@@ -822,15 +820,6 @@ const TYPING = [...CHEER, '更新程序', '安装 WSL'];
 // A slow first status read should not cut the greeting short. Background polls stay quiet.
 const loading = setTimeout(() => { if (!document.hidden) penguin('walk'); }, 3200);
 let active = '', connecting = false, pendingMove = '';
-// A program update restarts the server. Celebrate once in the new page, not in the one being replaced.
-function welcomeVersion(version) {
-  let expected;
-  try {
-    expected = sessionStorage.getItem('penguinUpdate');
-    sessionStorage.removeItem('penguinUpdate');
-  } catch {}
-  if (version && expected === version) penguin('jump');
-}
 function showJob(job, direct = false) {
   const now = job?.running ? job.title : '';
   // A short job may finish in the POST itself. A later poll of that result must not replay the jump.
@@ -1371,35 +1360,8 @@ $('install').onclick = () => setup('install');
 $('update').onclick = () => { if (env.unfinished || confirm('更新会关闭 Claude-WSL 里正在运行的程序，请先保存工作。继续？')) setup('update'); };
 /*panel:announcements.js*/
 
-// ---- new versions of this program, then of the Linux files
-let update = null, running;
-function showUpdate() {
-  const v = update?.version;
-  $('version').textContent = v ? '版本 ' + v.date : '';
-  const program = update?.available && !update.clone, linux = !program && env?.guestOutdated && env.distro !== 'missing';
-  $('news').hidden = !program && !linux;
-  $('newsText').textContent = program ? `有新版本（${update.latest.date}）` : '还差一步：更新 Linux 环境';
-  $('newsHint').textContent = program ? '代理设置和 Linux 里的文件都会保留，正在运行的 Claude 不受影响。' : '程序已是新版，Linux 里还是旧版。更新会关闭 Claude-WSL 里正在运行的程序，请先保存工作。';
-  $('newsGo').textContent = program ? '更新程序' : '更新 Linux 环境';
-  $('newsGo').onclick = program ? async () => {
-    const target = update.latest.sha;
-    const r = await act('update-project');
-    if (!r) return;
-    if (!r.ok) return say(r.steps.at(-1).detail, 'bad');
-    try { sessionStorage.setItem('penguinUpdate', target); } catch {}
-    say('更新完成，正在重新打开界面……', 'wait');
-  } : () => $('update').click();
-}
-async function loadUpdate(now) {
-  try { update = now ? await api('update-check', {}) : await api('update'); } catch (e) { if (now) say(e.message, 'bad'); return; }
-  showUpdate();
-  if (!now) return;
-  if (update.error) say(update.error, 'wait');
-  else if (update.clone) say('这份程序是用 Git 克隆的，请运行 git pull 更新。', 'wait');
-  else if (!update.version) say('无法识别当前版本。请重新下载一次压缩包并覆盖，以后就能在这里更新。', 'wait');
-  else if (!update.available) say('已经是最新版本。', 'ok');
-}
-$('check').onclick = () => loadUpdate(true);
+let running;
+/*panel:program-update.js*/
 $('apps').onclick = () => act('apps');
 $('updateApps').onclick = () => { if (confirm('会更新 Ubuntu 安全补丁、Node.js、Firefox 和 Claude Desktop，可能需要几分钟。请先保存工作，并关闭 Linux 里的 Firefox、Claude Desktop 和 ChatGPT。继续？')) act('update-apps'); };
 $('diagnose').onclick = async () => { if ((await act('open', { name: 'diagnose' }))?.ok) say('请看弹出的黑色窗口，大约需要一分钟。完成后会自动打开报告。', 'ok'); };
