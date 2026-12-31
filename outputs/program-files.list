@@ -27,6 +27,13 @@ modules/app-maintenance/linux/retry-curl
 modules/app-maintenance/linux/update-apps
 modules/app-maintenance/linux/update-desktop
 modules/app-maintenance/windows/Start-WSL-Maintenance.ps1
+modules/apps/openai/linux/chatgpt-archive-keyring.gpg
+modules/apps/openai/linux/chatgpt.desktop
+modules/apps/openai/linux/chatgpt.sources
+modules/apps/openai/linux/codex-desktop-isolated
+modules/apps/openai/linux/computer-use-linux-mcp
+modules/apps/openai/linux/icon-trial-codex-cli.desktop
+modules/apps/openai/linux/icon-trial-codex.desktop
 modules/claude-code/linux/claude-code
 modules/claude-code/linux/claude-code-collaboration.md
 modules/claude-code/linux/install-claude.sh
@@ -176,9 +183,6 @@ work/linux/apt-proxy.conf
 work/linux/bash-profile
 work/linux/bashrc
 work/linux/bootstrap.sh
-work/linux/chatgpt-archive-keyring.gpg
-work/linux/chatgpt.desktop
-work/linux/chatgpt.sources
 work/linux/claude-android-bridge
 work/linux/claude-android-vpn
 work/linux/claude-browser
@@ -207,8 +211,6 @@ work/linux/claude-trial-desktop
 work/linux/claude-trial-session
 work/linux/claude_launch.py
 work/linux/claude_trial_launch.py
-work/linux/codex-desktop-isolated
-work/linux/computer-use-linux-mcp
 work/linux/cursor-desktop-isolated
 work/linux/cursor-ext-backup
 work/linux/cursor-isolated-bridge
@@ -223,8 +225,6 @@ work/linux/google-chrome.gpg
 work/linux/google-chrome.sources
 work/linux/gradle.properties
 work/linux/icon-trial-claude.desktop
-work/linux/icon-trial-codex-cli.desktop
-work/linux/icon-trial-codex.desktop
 work/linux/icon-trial-files.desktop
 work/linux/icon-trial-firefox.desktop
 work/linux/icon-trial-terminal.desktop
