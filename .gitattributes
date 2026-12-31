@@ -11,6 +11,7 @@ version.txt export-subst
 /.github export-ignore
 /AGENTS.md export-ignore
 /FEATURES.md export-ignore
+/MODULES.md export-ignore
 # Only module-root guides and test directories are development files.
 /modules/*/README.md export-ignore
 /modules/*/tests export-ignore

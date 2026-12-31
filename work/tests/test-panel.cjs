@@ -866,20 +866,26 @@ test('Ubuntu images and packages require the complete pinned route', async t => 
 });
 
 const announcementExempt = file => file.startsWith('work/tests/') || file.startsWith('.github/');
-const developerGuides = ['AGENTS.md', 'FEATURES.md'];
+const developerGuides = ['AGENTS.md', 'FEATURES.md', 'MODULES.md'];
 const moduleDevelopment = /^(?:modules\/(?:(?:apps|access)\/|(?!apps\/|access\/))|shared\/)[^/]+\/(?:README\.md$|tests\/)/;
 const excludedFromRelease = file => announcementExempt(file) || developerGuides.includes(file) || moduleDevelopment.test(file);
 const moduleRoots = ['modules/example', 'modules/apps/example', 'modules/access/example', 'shared/example'];
 const moduleDevFiles = moduleRoots.flatMap(root => [root + '/README.md', root + '/tests/unit/run.py']);
 
 test('shared guide links resolve in a Git checkout', () => {
-  for (const file of developerGuides) {
+  const tracked = spawnSync('git', ['ls-files', '-z', 'modules', 'shared'], { cwd: project, encoding: 'utf8' });
+  assert.equal(tracked.status, 0, tracked.stderr);
+  const guides = tracked.stdout.split('\0').filter(file => moduleDevelopment.test(file) && file.endsWith('/README.md'));
+  const anchors = file => fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(line => /^#{1,6} /.test(line))
+    .map(line => line.replace(/^#+ /, '').toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, '').replaceAll(' ', '-'));
+  for (const file of [...developerGuides, ...guides]) {
     const source = fs.readFileSync(path.join(project, file), 'utf8');
     for (const [, target] of source.matchAll(/\]\(([^)]+)\)/g)) {
+      if (/^https?:/.test(target)) continue;
       const [name, section] = target.split('#');
-      const dest = path.join(project, name || file);
-      assert.ok(fs.existsSync(dest), target);
-      if (section) assert.ok(fs.readFileSync(dest, 'utf8').split(/\r?\n/).includes('## ' + section), target);
+      const dest = name ? path.join(project, path.dirname(file), name) : path.join(project, file);
+      assert.ok(fs.existsSync(dest), `${file}: ${target}`);
+      if (section) assert.ok(anchors(dest).includes(section), `${file}: ${target}`);
     }
   }
 });
