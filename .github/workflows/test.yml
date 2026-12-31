@@ -61,6 +61,7 @@ jobs:
       - run: python3 -B shared/file-transfer/tests/test-transfer.py
       - run: python3 work/tests/test-clipboard-files.py
       - run: bash work/tests/test-pointer-launch.sh
+      - run: bash work/tests/test-node-warning.sh
       - run: bash modules/input-method/tests/settings.sh
       - run: bash modules/input-method/tests/shared.sh
       - run: bash work/tests/xfce-input.sh
