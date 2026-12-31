@@ -34,9 +34,9 @@
 | --- | --- | --- |
 | 1 | [Linux 部署](work/rebuild/guest/README.md)、[离线重建](work/rebuild/README.md)、[主机恢复](work/rebuild/host/README.md) | 固定位置，不搬 |
 | 1 | [程序更新](docs/modules/program-update.md)、[安装下载](docs/modules/download.md) | 原路径 |
-| 2 | 面板外壳见[面板资源](FEATURES.md#面板资源)，更新公告见[公告](FEATURES.md#公告) | 外壳固定在 `panel/`，公告迁往 `modules/announcements` |
-| 3 | [快捷方式](modules/shortcuts/README.md)、[项目与文件](modules/projects/README.md)、[端口转发](modules/forward/README.md) | 已迁移 |
-| 3 | 启动设置见[启动](FEATURES.md#启动)，诊断见[其他入口](FEATURES.md#其他入口) | 迁往 `modules/launch`、`modules/diagnostics` |
+| 2 | 面板外壳见[面板资源](FEATURES.md#面板资源) | 固定在 `panel/`，不搬 |
+| 2 | [更新公告](modules/announcements/README.md) | 已迁移 |
+| 3 | [启动设置](modules/launch/README.md)、[诊断](modules/diagnostics/README.md)、[快捷方式](modules/shortcuts/README.md)、[项目与文件](modules/projects/README.md)、[端口转发](modules/forward/README.md) | 已迁移 |
 | 4 | [输入法](modules/input-method/README.md)、[浏览器与文件打开](modules/open-files/README.md) | 已迁移 |
 | 4 | 桌面窗口和共享文件传输见[拖放](FEATURES.md#拖放) | 迁往 `modules/desktop`、`shared/file-transfer` |
 | 4 | [文件粘贴](docs/modules/file-paste.md)、[原生文件对话框](docs/modules/native-dialogs.md)、[文件拖放](docs/modules/drag-drop.md) | 原路径，各一个 PR |
