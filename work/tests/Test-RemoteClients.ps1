@@ -5,8 +5,8 @@ $source = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../rebuild/host/progr
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('remote-clients-' + [guid]::NewGuid().ToString('N'))
 $inner = Join-Path $scratch 'inner_keys'
 $fixture = @{owner=$true; admin=$true; rules=@{}; failFirewall=$false; tail='Running'}
-$python = @(Get-Command python3, python -CommandType Application -ErrorAction SilentlyContinue | Where-Object {
-    & $_.Source -c 'import sys; sys.exit(sys.version_info < (3, 8))' 2>$null; $LASTEXITCODE -eq 0 })[0].Source
+# Windows has a python3 alias that only opens the Microsoft Store.
+$python = if ($env:OS -eq 'Windows_NT') { 'python' } else { 'python3' }
 function Check([bool]$Ok, [string]$Label) { if (!$Ok) { throw "FAIL $Label" } }
 function Edit([string]$Text, [string]$Old, [string]$New) {
     if (!$Text.Contains($Old)) { throw "The source no longer contains $Old" }
@@ -23,10 +23,12 @@ function New-NetFirewallRule {
 function Manage([hashtable]$Options) {
     try { "$(& (Join-Path $scratch 'Manage-Remote.ps1') @Options)" } catch { 'REFUSED ' + $_.Exception.Message }
 }
+# Python writes CRLF on Windows; WSL does not.
+function Read-Inner { [IO.File]::ReadAllText($inner).Replace("`r`n", "`n") }
 function Get-State {
     $rules = @($fixture.rules.Keys | Sort-Object | ForEach-Object { "$_=$($fixture.rules[$_])" }) -join ';'
     (@('state/authorized_keys', 'state/clients.json' | ForEach-Object { [IO.File]::ReadAllText((Join-Path $scratch $_)).Trim() }) +
-        [IO.File]::ReadAllText($inner).Trim() + $rules) -join "`n--`n"
+        (Read-Inner).Trim() + $rules) -join "`n--`n"
 }
 function Refuse([hashtable]$Options, [string]$Reason) {
     $before = Get-State
@@ -105,7 +107,7 @@ function Invoke-LinuxPython([string]$Code, [string[]]$Arguments = @()) {
     Check ([IO.File]::ReadAllText((Join-Path $scratch 'state/authorized_keys')) -ceq (
         "from=`"100.64.0.2`",$restrict ssh-ed25519 AAAAHostOne claude-remote:laptop`n" +
         "from=`"100.64.0.3`",$restrict ssh-ed25519 AAAAHostTwo claude-remote:tablet`n")) 'host keys are bound to their address'
-    $keys = [IO.File]::ReadAllText($inner)
+    $keys = Read-Inner
     Check ($keys.StartsWith("$local`n") -and $keys.Contains('no-agent-forwarding,no-X11-forwarding ssh-ed25519 AAAAWslTwo claude-remote:tablet')) 'workspace keys'
     Check ($fixture.rules['ClaudeWslRemote-tablet'] -ceq 'Inbound Allow TCP 100.64.0.1:22222 from 100.64.0.3 on Tailscale') 'firewall is limited to the device'
     foreach ($same in @{Name='laptop'}, @{TailIP='100.64.0.2'}, @{HostPublicKey=$laptop.HostPublicKey}, @{WslPublicKey=$laptop.WslPublicKey}) {
@@ -117,7 +119,7 @@ function Invoke-LinuxPython([string]$Code, [string[]]$Arguments = @()) {
     Check ((Manage @{Action='RevokeClient'; Name='tablet'}) -like 'Client revoked*') 'revoke tablet'
     Check ((Get-State) -ceq $one) 'revocation removes only this device'
     Check ((Manage @{Action='RevokeClient'; Name='laptop'}) -like 'Client revoked*') 'revoke laptop'
-    Check ([IO.File]::ReadAllText($inner) -ceq "$local`n") 'the local Cursor key stays'
+    Check ((Read-Inner) -ceq "$local`n") 'the local Cursor key stays'
     Check ($fixture.rules.Count -eq 0 -and ![IO.File]::ReadAllText((Join-Path $scratch 'state/authorized_keys')).Trim()) 'no remote access remains'
     Write-Output 'PASS revocation'
 } finally {
