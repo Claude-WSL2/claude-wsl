@@ -17,6 +17,8 @@ modules/announcements/panel/icons.html
 modules/announcements/panel/view.css
 modules/announcements/panel/view.html
 modules/announcements/panel/view.js
+modules/dev-tools/linux/gradle.properties
+modules/dev-tools/linux/maven-settings.xml
 modules/diagnostics/windows/Diagnose.ps1
 modules/forward/linux/claude-port-bridge
 modules/forward/windows/Forward-Port.cjs
@@ -193,7 +195,6 @@ work/linux/devservices-my.cnf
 work/linux/dnscrypt-proxy.toml
 work/linux/google-chrome.gpg
 work/linux/google-chrome.sources
-work/linux/gradle.properties
 work/linux/icon-trial-claude.desktop
 work/linux/icon-trial-codex-cli.desktop
 work/linux/icon-trial-codex.desktop
@@ -204,7 +205,6 @@ work/linux/install-apps
 work/linux/install-claude.sh
 work/linux/install-tools.sh
 work/linux/jdtls
-work/linux/maven-settings.xml
 work/linux/mc
 work/linux/mysql
 work/linux/network.nft
