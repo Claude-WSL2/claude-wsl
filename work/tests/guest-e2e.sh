@@ -190,6 +190,11 @@ workspace init >/dev/null
 log=/run/claude-egress-guard/monitor.log
 before=$(wc -l <"$log")
 written() { tail -n "+$((before + 1))" "$log"; }
+verified_at() { $guard status | python3 -c 'import json,sys; print(json.load(sys.stdin)["verified_at"])'; }
+# Switch between two checks: sites that disagree within one check are a failure of their own.
+last=$(verified_at)
+for _ in {1..50}; do [[ "$(verified_at)" == "$last" ]] || break; sleep 0.2; done
+[[ "$(verified_at)" != "$last" ]] || { echo 'FAIL the monitor made no check'; exit 1; }
 reply busy; sleep 30
 [[ "$(written | wc -l)" == 1 ]] || { echo 'FAIL the same failure is written again'; written; exit 1; }
 echo 'ok   the same failure is written once'
@@ -286,7 +291,17 @@ runuser -u claude -- env HOME=/home/claude python3 "$src/work/tests/vnc-auth.py"
 claude-remote-control ensure >/dev/null
 claude-remote-control status | grep -q '"rdp": true' && echo 'ok   RDP transport starts'
 claude-remote-control stop >/dev/null
+# The removed local RDP desktop left these when Windows restarted while it was open.
+marker=/etc/claude-workspace/local-desktop-owner.json flag=/etc/claude-workspace/remote-desktop.enabled
+echo '{"owner":"claude-local-desktop-v1","boot_id":"earlier","feature_was_enabled":false}' >"$marker"
+chmod 0600 "$marker"; touch "$flag"
+workspace init >/dev/null
+if [[ -e "$marker" || -e "$flag" ]] || nft list table inet claude_egress | grep -q claude_remote_desktop_v1; then
+    echo 'FAIL the port of an earlier local desktop stays open'; exit 1
+fi
+echo 'ok   the port of an earlier local desktop is closed'
 runuser -u claude -- python3 -c 'import gi; gi.require_version("Gtk", "3.0"); print("ok   clipboard bridge dependencies")'
+runuser -u claude -- python3 -B "$src/work/tests/test-xfce-geometry.py"
 
 echo '== no proxy on Windows'
 $guard close manual_close

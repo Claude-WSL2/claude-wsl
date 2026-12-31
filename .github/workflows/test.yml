@@ -127,6 +127,8 @@ jobs:
       - name: Every script parses in Windows PowerShell 5.1
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-Syntax.ps1
+      - name: Project transfers in a temporary home without WSL
+        run: python -B modules/projects/tests/windows.py
       - name: Offline Windows bundle and remote launch dependencies
         run: python -B work/tests/test-host-stage.py
       - name: Remote binding and trusted upgrades without system changes

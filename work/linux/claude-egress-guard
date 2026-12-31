@@ -546,60 +546,6 @@ elif action in ('boot', 'ensure', 'resume'):
         print(json.dumps(status))
         if not status['open']:
             raise SystemExit(1)
-elif action == 'local-remote-policy':
-    if len(sys.argv) != 3 or sys.argv[2] not in ('on', 'off'):
-        raise SystemExit('Expected local-remote-policy on or off')
-    enabled = sys.argv[2] == 'on'
-    with Lock():
-        previous = read_status()
-        gateway = current_gateway()
-        if (STATE / 'gateway').read_text().strip() != gateway:
-            raise SystemExit('Initialize the workspace after a gateway change first')
-        result = call(['/usr/sbin/nft','-j','list','table','inet','claude_egress'])
-        if result.returncode:
-            raise SystemExit('Initialize the workspace guard first')
-        rules = json.loads(result.stdout).get('nftables', [])
-        changes = []
-        for item in rules:
-            rule = item.get('rule', {})
-            if rule.get('comment') == 'claude_remote_desktop_v1':
-                chain = rule.get('chain')
-                if chain not in ('input','output'):
-                    raise SystemExit('Unexpected desktop rule chain')
-                changes.append(f'delete rule inet claude_egress {chain} handle {int(rule["handle"])}')
-        if enabled:
-            remote_uid = pwd.getpwnam('xrdp').pw_uid
-            changes += [
-                f'add rule inet claude_egress input iifname "eth0" ip saddr {gateway} tcp dport 3390 accept comment "claude_remote_desktop_v1"',
-                f'add rule inet claude_egress output oifname "eth0" ip daddr {gateway} tcp sport 3390 ct direction reply ct state established accept comment "claude_remote_desktop_v1"',
-                f'insert rule inet claude_egress output ip daddr 127.0.0.1 tcp dport 59191 meta skuid != {remote_uid} reject comment "claude_remote_desktop_v1"']
-        # Change only the display rules; retain the kernel application lease and all other policy.
-        if changes:
-            nft('\n'.join(changes)+'\n')
-        flag = Path('/etc/claude-workspace/remote-desktop.enabled')
-        if enabled:
-            flag.touch(mode=0o644)
-        else:
-            flag.unlink(missing_ok=True)
-        (STATE/'feature-remote-desktop').write_text('yes' if enabled else 'no')
-        changed_at = time.time()
-        start_monitor()
-    # The normal monitor performs fresh fixed-exit probes; never manufacture or renew a lease here.
-    if previous.get('open'):
-        deadline = time.monotonic()+10
-        while time.monotonic()<deadline:
-            status = read_status()
-            if status.get('checked_at',0)>changed_at:
-                break
-            time.sleep(.1)
-        else:
-            # The monitor and its existing 12-second lease own fail-closed behavior.
-            # A display-operation deadline must not turn a transient wait into a manual close.
-            print(json.dumps({'open':False,'reason':'local_policy_verification_timeout','operation_failed':True}))
-            raise SystemExit(1)
-    else:
-        status = read_status()
-    print(json.dumps(status))
 elif action == 'remote-policy':
     with Lock():
         was_open = bool(read_status().get('open', False))
