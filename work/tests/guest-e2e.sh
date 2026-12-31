@@ -236,7 +236,7 @@ fi
 if [[ "$part" == guard ]]; then echo 'All guard tests passed.'; exit; fi
 
 touch "$work/packages"
-(cd "$src" && bash work/tests/xfce-input.sh && python3 work/tests/test-xfce-session.py)
+(cd "$src" && bash work/tests/xfce-input.sh && python3 modules/xfce/tests/test-session.py)
 echo '== add components, keep user edits'
 echo '# mine' >>/home/claude/.bashrc
 # An edited file of a release without the refresh, as Claude Code itself writes it.
@@ -324,7 +324,7 @@ if [[ -e "$marker" || -e "$flag" ]] || nft list table inet claude_egress | grep 
 fi
 echo 'ok   the port of an earlier local desktop is closed'
 runuser -u claude -- python3 -c 'import gi; gi.require_version("Gtk", "3.0"); print("ok   clipboard bridge dependencies")'
-runuser -u claude -- python3 -B "$src/work/tests/test-xfce-geometry.py"
+runuser -u claude -- python3 -B "$src/modules/xfce/tests/test-geometry.py"
 
 echo '== no proxy on Windows'
 $guard close manual_close

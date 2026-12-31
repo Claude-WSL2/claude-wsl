@@ -7,12 +7,8 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).ProviderPath
 if ($LASTEXITCODE) { throw 'Panel icon tests failed' }
 # Exercise the launcher's title filter without activating a real desktop.
 & {
-    $launcher = [IO.File]::ReadAllText((Join-Path $root 'outputs/Start-Trial-Desktop.ps1'))
-    $start = $launcher.IndexOf('function Initialize-TrialWindow')
-    $end = $launcher.IndexOf('function Enter-TrialMutex')
-    $functions = $launcher.Substring($start, $end - $start)
-    $functions = $functions.Replace('return [TrialWindow]::Restore($Initial.IsPresent)', 'return [TrialWindow]::MatchesTitle($title)')
-    . ([scriptblock]::Create($functions))
+    . (Join-Path $root 'modules/xfce/windows/Trial-Session.ps1')
+    function Show-TrialWindow { Initialize-TrialWindow; return [TrialWindow]::MatchesTitle($title) }
     function Get-TrialToken { throw 'Unexpected restart prompt' }
     $title = 'Claude-WSL Desktop (Trial)'
     if (!(Show-TrialWindow)) { throw 'Missing plain desktop title' }

@@ -8,4 +8,4 @@
 - **用户数据。** 保留扩展、配置和快照。恢复支持只看计划的 `-n`，默认不带回列表以外的扩展。
 - `jdtls` 复用 Cursor 的 Java 扩展，缺少扩展时提示后退出，不另行下载。
 
-没有单独的专项测试。来源和权限运行 `python -B work/rebuild/guest/deploy.py check-sources`。迁移时先补两个安装名、缺少应用和扩展备份的离线用例。**扩大排查：** 启动后没有窗口时看 [Xfce](../xfce.md)。
+没有单独的专项测试。来源和权限运行 `python -B work/rebuild/guest/deploy.py check-sources`。迁移时先补两个安装名、缺少应用和扩展备份的离线用例。**扩大排查：** 启动后没有窗口时看 [Xfce](../../../modules/xfce/README.md)。
