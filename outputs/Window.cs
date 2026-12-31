@@ -16,7 +16,7 @@ namespace ClaudeWsl
 {
     public sealed class PanelWindow : Form
     {
-        const string Name_ = "Claude-WSL";
+        const string Name_ = "Claude-WSL", DataName = "claude-wsl-window-";
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int command);
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
@@ -62,7 +62,7 @@ namespace ClaudeWsl
         PanelWindow(string root, string url, bool dark)
         {
             this.root = root; this.url = url; this.dark = dark;
-            data = Path.Combine(Path.GetTempPath(), "claude-wsl-window-" + Process.GetCurrentProcess().Id);
+            data = Path.Combine(Path.GetTempPath(), DataName + Process.GetCurrentProcess().Id);
             float scale;
             // Not of this window, which would create it before its size is known.
             using (var g = Graphics.FromHwnd(IntPtr.Zero)) scale = g.DpiX / 96;
@@ -151,6 +151,22 @@ namespace ClaudeWsl
             {
                 try { Directory.Delete(data, true); } catch (Exception) { Thread.Sleep(200); }
             }
+            RemoveLeftovers();
+        }
+        // Slow processes, or a computer that was switched off, leave the data of an earlier window behind.
+        static void RemoveLeftovers()
+        {
+            try
+            {
+                foreach (var folder in Directory.GetDirectories(Path.GetTempPath(), DataName + "*"))
+                {
+                    int id;
+                    if (!int.TryParse(Path.GetFileName(folder).Substring(DataName.Length), out id)) continue;
+                    try { Process.GetProcessById(id).Dispose(); }  // Its window may still be open.
+                    catch (ArgumentException) { try { Directory.Delete(folder, true); } catch (Exception) { } }
+                }
+            }
+            catch (Exception) { }  // The next window tries again.
         }
 
         // ---- the panel and what it needs
