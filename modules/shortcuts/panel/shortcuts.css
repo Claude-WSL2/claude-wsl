@@ -1,0 +1,7 @@
+#links{width:min(490px,94vw);max-width:94vw}
+#links table{width:100%;border-collapse:collapse;margin:12px 0}
+#links th,#links td{padding:0;border-bottom:1px solid var(--line);text-align:center}
+#links th:first-child{text-align:left}#links th{font-size:14px;padding:8px 0}
+#links td{width:24%}#links td label{display:grid;place-items:center;min-height:40px;cursor:pointer}
+#links td input{margin:0;cursor:inherit}#links tr:has(:focus-visible){background:var(--tile)}
+#links .actions{margin-top:16px}#linksDefault{margin-right:auto}

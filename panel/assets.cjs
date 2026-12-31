@@ -8,6 +8,11 @@ const fragments = [
   ['moved.css', 'panel/moved.css'],
   ['moved.html', 'panel/moved.html'],
   ['moved.js', 'panel/moved.js'],
+  ['shortcuts-button.html', 'modules/shortcuts/panel/shortcuts-button.html'],
+  ['shortcuts-events.js', 'modules/shortcuts/panel/shortcuts-events.js'],
+  ['shortcuts.css', 'modules/shortcuts/panel/shortcuts.css'],
+  ['shortcuts.html', 'modules/shortcuts/panel/shortcuts.html'],
+  ['shortcuts.js', 'modules/shortcuts/panel/shortcuts.js'],
 ];
 
 function validate() {

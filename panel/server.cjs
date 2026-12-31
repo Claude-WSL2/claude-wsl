@@ -5,6 +5,7 @@ const { spawn } = require('node:child_process');
 const path = require('node:path');
 const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
 const { guestSources } = require('../work/rebuild/guest/sources.cjs');
+const shortcuts = require('../modules/shortcuts/panel/shortcuts.cjs');
 const config = require('./config.cjs');
 const launch = require('./launch.cjs');
 const page = require('./assets.cjs');
@@ -533,23 +534,11 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       if (!launch.save(root, input)) throw new config.InputError('启动设置无效，请检查指针尺寸和选项。');
       return launch.read(root);
     },
-    shortcuts: input => {
-      const changes = input?.changes;
-      const valid = /^(add|drop)\.(desktop|menu)\.(panel|code|desktop|browser|files|shell|trial)$/;
-      if (!Array.isArray(changes) || !changes.length || changes.length > 14 ||
-          changes.some(c => typeof c !== 'string' || !valid.test(c)) ||
-          new Set(changes.map(c => c.split('.').slice(1).join('.'))).size !== changes.length)
-        throw new config.InputError('快捷方式选项无效。');
-      return runJob('应用快捷方式', async step => {
-        const parts = { code: 'core', shell: 'core', desktop: 'gui', browser: 'gui', files: 'gui', trial: 'desktop' };
-        const needs = changes.filter(c => c.startsWith('add.')).map(c => parts[c.split('.')[2]]).filter(Boolean);
-        if (needs.length) {
-          const { installed } = await installation(await settledDistro());
-          if (needs.some(part => !installed?.includes(part))) throw new Error('应用未安装或安装记录已变化，请刷新后重试。');
-        }
-        await step('更新桌面和开始菜单', () => system.shortcuts(root, changes));
-      });
-    },
+    shortcuts: input => shortcuts.apply(input, {
+      runJob,
+      installedComponents: async () => installation(await settledDistro()),
+      save: changes => system.shortcuts(root, changes),
+    }),
     apps: () => follow('安装应用', VERIFY, onText => system.installApps(root, onText)),
     'update-apps': () => follow('更新应用和系统补丁', VERIFY, onText => system.updateApps(root, onText)),
     start: async () => { await requireBinary(); return runJob('恢复网络', start); },
