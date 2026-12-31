@@ -10,6 +10,12 @@ work/linux/preview-imports.py
 work/linux/preview-notify.py
 work/linux/preview-attention.py
 LICENSE
+modules/announcements/announcements.cjs
+modules/announcements/panel/button.html
+modules/announcements/panel/icons.html
+modules/announcements/panel/view.css
+modules/announcements/panel/view.html
+modules/announcements/panel/view.js
 modules/forward/linux/claude-port-bridge
 modules/forward/windows/Forward-Port.cjs
 modules/input-method/linux/claude-input-method
