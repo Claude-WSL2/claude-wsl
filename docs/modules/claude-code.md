@@ -7,4 +7,4 @@
 - **用户配置。** 更新不覆盖用户改过的设置，唯一例外是给自带状态栏补 `refreshInterval`，每版只补一次。账号和会话记录不进日志或仓库。
 - 只安装基础组件时也要能进入终端并登录。旧 CLI 保持可用。
 
-运行 `python3 -B work/tests/test-status-line.py`。参数用例在 `work/tests/guest-e2e.sh`，只在一次性 Linux 环境运行。**扩大排查：** 安装失败看[应用维护](app-maintenance.md)，状态栏的出口提示看[固定出口](egress.md)。
+运行 `python3 -B work/tests/test-status-line.py`。参数用例在 `work/tests/guest-e2e.sh`，只在一次性 Linux 环境运行。**扩大排查：** 安装失败看[应用维护](../../modules/app-maintenance/README.md)，状态栏的出口提示看[固定出口](egress.md)。
