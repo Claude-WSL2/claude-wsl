@@ -17,6 +17,15 @@ modules/announcements/panel/icons.html
 modules/announcements/panel/view.css
 modules/announcements/panel/view.html
 modules/announcements/panel/view.js
+modules/apps/cursor/linux/anysphere.gpg
+modules/apps/cursor/linux/cursor-desktop-isolated
+modules/apps/cursor/linux/cursor-ext-backup
+modules/apps/cursor/linux/cursor-wslg-url.desktop
+modules/apps/cursor/linux/cursor-wslg.desktop
+modules/apps/cursor/linux/cursor.sources
+modules/apps/cursor/linux/devin-desktop.desktop
+modules/apps/cursor/linux/jdtls
+modules/apps/cursor/windows/Start-Cursor-Linux-WSL.ps1
 modules/diagnostics/windows/Diagnose.ps1
 modules/forward/linux/claude-port-bridge
 modules/forward/windows/Forward-Port.cjs
@@ -135,7 +144,6 @@ version.txt
 shared/file-transfer/linux/claude_file_transfer.py
 shared/file-transfer/windows/Batch.cs
 work/linux/android-bridge-server.py
-work/linux/anysphere.gpg
 work/linux/apt-proxy.conf
 work/linux/bash-profile
 work/linux/bashrc
@@ -179,15 +187,9 @@ work/linux/claude_launch.py
 work/linux/claude_trial_launch.py
 work/linux/codex-desktop-isolated
 work/linux/computer-use-linux-mcp
-work/linux/cursor-desktop-isolated
-work/linux/cursor-ext-backup
 work/linux/cursor-isolated-bridge
 work/linux/cursor-isolated-sshd
 work/linux/cursor-sshd_config
-work/linux/cursor-wslg-url.desktop
-work/linux/cursor-wslg.desktop
-work/linux/cursor.sources
-work/linux/devin-desktop.desktop
 work/linux/devservices
 work/linux/devservices-my.cnf
 work/linux/dnscrypt-proxy.toml
@@ -203,7 +205,6 @@ work/linux/icon-trial-terminal.desktop
 work/linux/install-apps
 work/linux/install-claude.sh
 work/linux/install-tools.sh
-work/linux/jdtls
 work/linux/maven-settings.xml
 work/linux/mc
 work/linux/mysql

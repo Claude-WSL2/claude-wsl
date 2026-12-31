@@ -42,7 +42,8 @@
 | 4 | [文件粘贴](docs/modules/file-paste.md)、[原生文件对话框](docs/modules/native-dialogs.md)、[文件拖放](docs/modules/drag-drop.md) | 原路径，各一个 PR |
 | 5 | [剪贴板](docs/modules/clipboard.md)、[Xfce](docs/modules/xfce.md) | 原路径 |
 | 5 | [Claude Code](docs/modules/claude-code.md)、[应用维护](docs/modules/app-maintenance.md) | 原路径 |
-| 5 | [OpenAI](docs/modules/apps/openai.md)、[Cursor 与 Devin](docs/modules/apps/cursor.md)、[Chrome](docs/modules/apps/chrome.md) | 原路径 |
+| 5 | [Cursor 与 Devin](modules/apps/cursor/README.md) | 已迁移 |
+| 5 | [OpenAI](docs/modules/apps/openai.md)、[Chrome](docs/modules/apps/chrome.md) | 原路径 |
 | 5 | [开发工具](docs/modules/dev-tools.md)、[开发数据库](docs/modules/dev-data.md) | 原路径 |
 | 6 | [本机 SSH](docs/modules/access/local-ssh.md)、[远程桌面](docs/modules/access/remote-desktop.md)、[远程 SSH](docs/modules/access/remote-ssh.md)、[Android](docs/modules/access/android.md) | 原路径 |
 | 7 | [订阅](docs/modules/subscriptions.md)、[代理](docs/modules/proxy.md)、[固定出口](docs/modules/egress.md)、[隔离工作区](docs/modules/workspace.md)、[安装与卸载](docs/modules/setup.md) | 原路径，风险最高 |
