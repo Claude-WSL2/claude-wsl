@@ -296,7 +296,7 @@ def clipboard():
         parent, child = socket.socketpair()
         command = [sys.executable, str(binary)]
         if reconnect:
-            command = [sys.executable, '-c', binary.read_text().replace(
+            command = [sys.executable, '-c', f'__file__ = {str(binary)!r}\n' + binary.read_text().replace(
                 "control = attach(sys.argv[2]) if sys.argv[1:2] == ['--attach'] else None",
                 f'control = socket.socket(fileno={child.fileno()})')]
         with parent, child, subprocess.Popen(command, pass_fds=(child.fileno(),),
