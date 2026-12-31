@@ -6,7 +6,6 @@ outputs/Attachments.cmd
 outputs/Preview-Imports.ps1
 outputs/Preview-Shell.cs
 outputs/Start-Preview.ps1
-work/linux/preview-imports.py
 work/linux/preview-notify.py
 work/linux/preview-attention.py
 LICENSE
@@ -81,6 +80,7 @@ modules/program-update/panel/view.js
 modules/projects/linux/export.py
 modules/projects/linux/imports.py
 modules/projects/linux/list.py
+modules/projects/linux/preview-imports.py
 modules/projects/linux/receive.py
 modules/projects/panel/explorer.html
 modules/projects/panel/explorer.js
@@ -92,6 +92,7 @@ modules/projects/windows/Import-to-WSL.ps1
 modules/projects/windows/Manage-Projects.ps1
 modules/projects/linux/mounts.py
 modules/projects/windows/Mount-Project.ps1
+modules/projects/windows/Preview-Imports.ps1
 modules/projects/windows/ProjectDirectory.cs
 modules/shortcuts/panel/shortcuts-button.html
 modules/shortcuts/panel/shortcuts-events.js

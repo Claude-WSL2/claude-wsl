@@ -54,5 +54,4 @@
 `Preview*` 文件的归属已定，代码还在原路径：
 
 - `outputs/Preview-Shell.cs`、`work/linux/preview-notify.py`、`work/linux/preview-attention.py` 归新模块[托盘与提醒](docs/modules/tray.md)。
-- `outputs/Preview-Imports.ps1`、`outputs/Attachments.cmd`、`work/linux/preview-imports.py` 归[项目与文件](modules/projects/README.md)。它们清理的是该模块导入的副本。
 - `outputs/Preview.cmd`、`outputs/Start-Preview.ps1` 归[启动设置](modules/launch/README.md)。它们只把旧参数换成临时启动选项，保留原路径。
