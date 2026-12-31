@@ -64,6 +64,7 @@ jobs:
       - run: python3 -B modules/file-paste/tests/test-terminal.py
       - run: python3 -B modules/native-dialogs/tests/test-transfer.py
       - run: python3 -B modules/drag-drop/tests/test-drop.py
+      - run: python3 -B modules/clipboard/tests/test-content.py
       - run: bash work/tests/test-pointer-launch.sh
       - run: bash work/tests/test-node-warning.sh
       - run: bash modules/input-method/tests/settings.sh
@@ -155,7 +156,7 @@ jobs:
         run: node --test modules/launch/tests/test-handoff.cjs
       - name: Xfce clipboard protocol and reconnect
         shell: cmd
-        run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File work\tests\Test-ClipboardBridge.ps1
+        run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File modules\clipboard\tests\Test-ClipboardBridge.ps1
       - name: Xfce window recovery and archive updates
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-XfceUpdate.ps1

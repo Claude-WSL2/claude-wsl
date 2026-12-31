@@ -190,7 +190,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       const { rows: all, names } = sources || guestSources(root);
       const rows = all
         .filter(r => r.path.startsWith('/usr/local/share/claude-trial/') ||
-          /^(claude-trial-(desktop|session|app)|claude_trial_launch\.py|claude_launch\.py|claude-restore-icons|claude-clipboard-bridge|claude-browser|claude-files|claude-desktop-isolated|claude-open-file)$/.test(path.posix.basename(r.source)));
+          /^(claude-trial-(desktop|session|app)|claude_trial_launch\.py|claude_launch\.py|claude-restore-icons|claude-clipboard-bridge|claude_clipboard_content\.py|claude-browser|claude-files|claude-desktop-isolated|claude-open-file)$/.test(path.posix.basename(r.source)));
       if (!rows.length) return { windows, session: 'unknown' };
       const report = await system.xfce(rows.map(r => r.path));
       const [state, ...hashes] = report.out.split(/\r?\n/);

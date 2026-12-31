@@ -274,6 +274,8 @@ portal = runpy.run_path("/usr/local/libexec/claude-native-dialogs")
 assert portal["receive"].__code__.co_filename == "/usr/local/libexec/claude_dialog_transfer.py"
 drop = runpy.run_path("/usr/local/libexec/claude-desktop-drop")
 assert drop["fetch"].__code__.co_filename == "/usr/local/libexec/claude_drop_content.py"
+bridge = runpy.run_path("/usr/local/libexec/claude-clipboard-bridge")
+assert bridge["content"]["relative_files"].__code__.co_filename == "/usr/local/libexec/claude_clipboard_content.py"
 '
 for pass in 1 2; do
     sleep 1  # The installer names backup archives with second resolution.

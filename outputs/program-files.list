@@ -10,6 +10,8 @@ work/linux/preview-imports.py
 work/linux/preview-notify.py
 work/linux/preview-attention.py
 LICENSE
+modules/clipboard/linux/claude_clipboard_content.py
+modules/clipboard/windows/ClipboardContent.cs
 modules/desktop/windows/DesktopWindow.cs
 modules/announcements/announcements.cjs
 modules/announcements/panel/button.html
