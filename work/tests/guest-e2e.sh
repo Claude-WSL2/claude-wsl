@@ -310,7 +310,7 @@ echo '== remote desktop'
 workspace run claude-remote-session >"$work/session.log" 2>&1 &
 sleep 9
 password=$(claude-remote-control credential)
-runuser -u claude -- env HOME=/home/claude python3 "$src/work/tests/vnc-auth.py" "$password"
+runuser -u claude -- env HOME=/home/claude python3 "$src/modules/access/remote-desktop/tests/vnc-auth.py" "$password"
 claude-remote-control ensure >/dev/null
 claude-remote-control status | grep -q '"rdp": true' && echo 'ok   RDP transport starts'
 claude-remote-control stop >/dev/null

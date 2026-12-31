@@ -77,6 +77,7 @@ jobs:
       - run: bash modules/claude-code/tests/launch.sh
       - run: python3 -B modules/apps/openai/tests/test_openai.py
       - run: python3 -B modules/access/local-ssh/tests/test_local_ssh.py
+      - run: python3 -B modules/access/remote-desktop/tests/test_remote_desktop.py
       - run: bash work/tests/test-apt.sh
       - run: bash work/tests/test-disk-check.sh
       - run: python3 -B work/rebuild/guest/deploy.py check-sources
@@ -136,6 +137,9 @@ jobs:
       - name: Local SSH preparation without WSL
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File modules\access\local-ssh\tests\Test-LocalSsh.ps1
+      - name: Remote desktop tasks stay disabled after installation
+        shell: cmd
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File modules\access\remote-desktop\tests\Test-DesktopTasks.ps1
       - name: Proxy lifecycle in Windows PowerShell 5.1
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-ProxyRestart.ps1
