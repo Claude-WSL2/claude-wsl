@@ -60,8 +60,10 @@ stub /usr/local/bin/pgrep 'exit 1'
 stub /usr/local/bin/gpg 'echo "fpr:::::::::${fingerprint:-0000}:"'
 export PATH=/usr/local/bin:$PATH
 run 1 bash "$linux/update-desktop"; silent 'apt '
-fingerprint=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE run 9 bash "$linux/update-desktop"; says 'apt '
-echo 'ok   an unknown signing key stops the installation before any download'
+fingerprint=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE run 9 bash "$linux/update-desktop"
+[[ "$(grep -c '^apt ' /tmp/log)" == 2 ]] || fail 'two updates expected'
+says 'Dir::Etc::sourcelist=/etc/apt/sources.list.d/claude-desktop.list'
+echo 'ok   an unknown signing key stops the installation before any download, and only its own source can fail it'
 stub /usr/local/bin/pgrep true
 run 1 bash "$linux/update-desktop"; says 'close the Linux Claude Desktop'; silent 'apt '
 run 3 bash "$linux/update-apps"; says '请先保存工作'; silent 'apt '; silent '== '

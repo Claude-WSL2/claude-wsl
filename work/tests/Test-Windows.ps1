@@ -279,6 +279,17 @@ try {
         Invoke-Launcher 'InstallApps'
         Invoke-Launcher 'Run' @('/opt/firefox/firefox', '--version')
         Invoke-Launcher 'Run' @('/usr/bin/dpkg-query', '-W', 'claude-desktop', 'xfce4-session', 'xrdp')
+
+        Step 'Firefox from Mozilla replaces an earlier download'
+        # Windows PowerShell drops double quotes inside arguments, so there are none.
+        $package = 'readlink /opt/firefox | grep -qx /usr/lib/firefox && apt-mark showhold | grep -qx firefox && test -s /opt/firefox/browser/chrome/icons/default/default64.png && grep -q ''^Exec=firefox '' /usr/share/applications/firefox.desktop'
+        $page = 'rm -f ~/page.png; timeout 120 /opt/firefox/firefox --headless --profile ~/.mozilla/claude-workspace --screenshot ~/page.png about:license; test -s ~/page.png && test -s ~/.mozilla/claude-workspace/places.sqlite'
+        Invoke-Launcher 'Run' @('/bin/bash', '-c', $package)
+        & wsl.exe -d Claude-WSL -u root --exec /bin/bash -c 'set -e; rm /opt/firefox; cp -a /usr/lib/firefox /opt/firefox; apt-mark unhold firefox; dpkg --purge firefox; rm /etc/apt/sources.list.d/mozilla.sources'
+        Confirm-That ($LASTEXITCODE -eq 0) 'only the downloaded program is left'
+        Invoke-Launcher 'Run' @('/bin/bash', '-c', $page)
+        Invoke-Script 'Start-WSL-Maintenance.ps1' @('-Mode', 'UpdateApps')
+        Invoke-Launcher 'Run' @('/bin/bash', '-c', "$package && $page")
     }
 
     if ($Case -eq 'maintain') {

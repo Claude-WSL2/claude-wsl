@@ -59,6 +59,7 @@ jobs:
       - run: python3 -B modules/projects/tests/test_mounts.py
       - run: docker run --rm --network none -v "$PWD:/src:ro" ubuntu:24.04 bash /src/work/tests/test-update-apps.sh
       - run: docker run --rm --network none -v "$PWD:/src:ro" ubuntu:24.04 bash /src/modules/app-maintenance/tests/install-apps.sh
+      - run: bash modules/app-maintenance/tests/firefox.sh
       - run: python3 -B shared/file-transfer/tests/test-transfer.py
       - run: python3 work/tests/test-clipboard-files.py
       - run: python3 -B modules/file-paste/tests/test-terminal.py
