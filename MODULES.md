@@ -38,8 +38,7 @@
 | 2 | [更新公告](modules/announcements/README.md) | 已迁移 |
 | 3 | [启动设置](modules/launch/README.md)、[诊断](modules/diagnostics/README.md)、[快捷方式](modules/shortcuts/README.md)、[项目与文件](modules/projects/README.md)、[端口转发](modules/forward/README.md) | 已迁移 |
 | 4 | [输入法](modules/input-method/README.md)、[浏览器与文件打开](modules/open-files/README.md) | 已迁移 |
-| 4 | 桌面窗口和共享文件传输见[拖放](FEATURES.md#拖放) | 迁往 `modules/desktop`、`shared/file-transfer` |
-| 4 | [文件粘贴](modules/file-paste/README.md) | 已迁移 |
+| 4 | [桌面窗口](modules/desktop/README.md)、[共享文件传输](shared/file-transfer/README.md)、[文件粘贴](modules/file-paste/README.md) | 已迁移 |
 | 4 | [原生文件对话框](docs/modules/native-dialogs.md)、[文件拖放](docs/modules/drag-drop.md) | 原路径，各一个 PR |
 | 5 | [剪贴板](docs/modules/clipboard.md)、[Xfce](docs/modules/xfce.md) | 原路径 |
 | 5 | [Claude Code](docs/modules/claude-code.md)、[应用维护](docs/modules/app-maintenance.md) | 原路径 |
