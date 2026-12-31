@@ -6,4 +6,4 @@
 - `gui` 提供 Firefox 偏好、mpv 配置、MIME 默认值、Firefox 和 Thunar 桌面项、D-Bus FileManager1 和注册命令。Claude Code 的 claude-cli 链接由独立桌面项处理。共享关联引用的 `claude-local-viewer.desktop` 及可选 Chrome 的启动器、桌面项和软件源仍由 `work/linux/` 提供。桌面默认关联与显式调用 xdg-open 的分派各自生效。
 - [部署清单](../../work/rebuild/guest/files.json) 定义目标和权限。保留 `work/linux/` 下未列为安装目标的浏览器验证和关闭脚本。更新 Linux 环境时需连同入口和辅助文件一起部署。
 
-在仓库根目录运行 `python -B modules/open-files/tests/test_open_files.py` 和 `bash modules/open-files/tests/launch.sh`。两者均离线，不启动应用。完整桌面回归由 `work/tests/guest-e2e.sh` 在一次性 Linux 环境运行。
+在仓库根目录运行 `python -B modules/open-files/tests/test_open_files.py` 和 `bash modules/open-files/tests/launch.sh`。两者均离线，不启动真实应用。完整桌面回归由 `work/tests/guest-e2e.sh` 在一次性 Linux 环境运行。
