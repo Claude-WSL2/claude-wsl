@@ -16,4 +16,4 @@ python3 -B modules/apps/cursor/tests/test_cursor.py
 pwsh -NoProfile -File modules/apps/cursor/tests/Test-CursorLaunch.ps1
 ```
 
-第二条不覆盖收到 20 后打开 Xfce 的分支。**扩大排查：** 启动后没有窗口时看 [Xfce](../../../docs/modules/xfce.md)。
+第二条不覆盖收到 20 后打开 Xfce 的分支。**扩大排查：** 启动后没有窗口时看 [Xfce](../../xfce/README.md)。

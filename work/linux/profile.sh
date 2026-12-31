@@ -5,7 +5,9 @@ export https_proxy="$HTTPS_PROXY"
 export NO_PROXY=localhost,127.0.0.1
 export no_proxy="$NO_PROXY"
 unset ALL_PROXY all_proxy ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN
-export PATH="$HOME/.local/bin:/opt/node/bin:/usr/local/bin:/usr/bin:/bin"
+export PATH=/opt/node/bin:/usr/local/bin:/usr/bin:/bin
+if [ -x /opt/node/bin/node ]; then PATH=/usr/local/libexec/claude-node:$PATH; fi
+PATH="$HOME/.local/bin:$PATH"
 if [ -x /usr/local/bin/claude-browser ]; then export BROWSER=/usr/local/bin/claude-browser; fi
 export DISPLAY=:0
 export GALLIUM_DRIVER=d3d12
