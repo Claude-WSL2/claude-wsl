@@ -330,22 +330,10 @@ summary:hover{color:var(--accent)}
       <div id="launch" class="launch"></div>
       <p id="desktopHint" class="dim gap" hidden>再次点击 Claude Desktop 可返回已有窗口。右键托盘图标可切换窗口、查看网络和提醒状态、管理附件。点 × 关闭当前窗口，在 Claude 中按 Ctrl+Q 退出应用。其他隔离任务会继续运行。</p>
       <p id="xfceStatus" class="dim gap" role="status" hidden></p>
-      <h3 id="explorerTitle" class="gap">用 Windows 资源管理器打开</h3>
-      <div id="explorer" class="actions note" role="group" aria-labelledby="explorerTitle">
-        <button type="button" data-folder="home">主目录</button>
-        <button type="button" data-folder="Downloads">下载</button>
-        <button type="button" data-folder="projects">项目</button>
-        <button type="button" data-folder="Desktop" id="explorerDesktop" hidden>桌面</button>
-      </div>
-      <p class="dim note">可以双向拖放文件。修改或删除会直接影响 Linux 原件。</p>
+<!--panel:projects-explorer.html-->
     </div>
     <div>
-      <h2>搬运文件</h2>
-      <div id="move"></div>
-      <details><summary>粘贴和导入说明</summary>
-        <p id="importHint" class="dim" hidden>在 Xfce 中直接粘贴截图可得到图片。用面板导入截图或文件会保存到 ~/Downloads/Imports，并尝试复制 Linux 路径。导入项目则保存在 ~/projects。</p>
-        <p class="dim">文件粘贴试用：在资源管理器复制文件或文件夹，切到 Linux 窗口按 Ctrl+V，终端按 Ctrl+Shift+V。剪切会在校验成功后由资源管理器移除原件。</p>
-      </details>
+<!--panel:projects-transfers.html-->
     </div>
   </div>
 </section>
@@ -1353,15 +1341,7 @@ const LAUNCH = [
   ['desktop', 'Claude Desktop', 'gui'], ['code', '启动 Claude Code', 'core'], ['browser', '浏览器', 'gui'], ['files', '文件管理器', 'gui'],
   ['trial', 'Xfce 桌面', 'desktop'],
 ];
-// Title, hint, then the buttons: action, text, and a full name for screen readers.
-const MOVE = [
-  ['导入项目', '把 Windows 里的项目复制到 ~/projects', ['import-project', '选择', '导入项目']],
-  ['挂载项目', '直接访问 Windows 原目录，默认只读', ['mount-project', '挂载', '挂载项目'], ['unmount-project', '取消挂载', '查看或取消挂载']],
-  ['导入文件或文件夹', '保存到 ~/Downloads/Imports', ['import-files', '文件', '导入文件'], ['import-folder', '文件夹', '导入文件夹']],
-  ['粘贴截图或文件', '把剪贴板内容交给 Claude Code', ['paste', '粘贴', '粘贴截图或文件']],
-  ['管理导入附件', '筛选和清理 Linux 副本', ['preview-imports', '管理', '管理附件']],
-  ['导出项目', '打包成 ZIP，存到 Windows 的“下载”', ['export', '导出', '导出项目']],
-];
+/*panel:projects-transfers.js*/
 function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
   svg.setAttribute('class', 'icon'); svg.setAttribute('aria-hidden', 'true'); use.setAttribute('href', '#i-' + name); svg.append(use);
@@ -1402,15 +1382,7 @@ async function watchXfce() {
     if (!opening || state.session === 'unknown' || (state.session === 'ready' && state.clipboard !== 'waiting')) return;
   }
 }
-for (const b of $('explorer').querySelectorAll('button')) b.onclick = async () => {
-  const folder = b.dataset.folder;
-  let result = await act('explorer', { folder });
-  if (result?.stopped) {
-    if (!confirm('打开目录会启动 Claude-WSL，可能影响其他 WSL 发行版和 Docker Desktop 的网络。继续？')) return;
-    result = await act('explorer', { folder, allowStart: true });
-  }
-  if (result?.ok) say('正在用资源管理器打开 Linux ' + b.textContent + '。', 'ok');
-};
+/*panel:projects-explorer.js*/
 async function launch(name) {
   if (name === 'trial') {
     const center = [Math.round(window.screenX + window.outerWidth / 2), Math.round(window.screenY + window.outerHeight / 2)];
@@ -1459,13 +1431,7 @@ async function loadEnvironment() {
     b.prepend(icon(name));
     return b;
   }));
-  $('move').replaceChildren(...MOVE.map(([title, hint, ...actions]) => {
-    const row = document.createElement('div'), text = document.createElement('div'), h = document.createElement('h3'), p = document.createElement('p'), group = document.createElement('div');
-    row.className = 'task'; p.className = 'dim'; group.className = 'actions'; h.textContent = title; p.textContent = hint;
-    group.append(...actions.map(([name, label, full]) => { const b = button(label, '', () => launch(name)); b.setAttribute('aria-label', full); return b; }));
-    text.append(h, p); row.append(text, group);
-    return row;
-  }));
+/*panel:projects-render-transfers.js*/
   last ? showStatus(last) : buttons();
 }
 const box = name => $('parts').querySelector(`[value=${name}]`);
