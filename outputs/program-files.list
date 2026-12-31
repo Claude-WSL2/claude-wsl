@@ -36,6 +36,9 @@ modules/launch/panel/launch.cjs
 modules/launch/panel/launch.html
 modules/launch/panel/launch.js
 modules/launch/windows/Wslg-Pointer.ps1
+modules/native-dialogs/linux/claude_dialog_transfer.py
+modules/native-dialogs/linux/portals.conf
+modules/native-dialogs/windows/FileDialogs.cs
 modules/open-files/linux/claude-browser.sh
 modules/open-files/linux/claude-code-url-handler.desktop
 modules/open-files/linux/claude-files.desktop
@@ -215,7 +218,6 @@ work/linux/mysql
 work/linux/network.nft
 work/linux/nsswitch.conf
 work/linux/policy-rc.d
-work/linux/portals.conf
 work/linux/profile.sh
 work/linux/redis-cli
 work/linux/resolv.conf

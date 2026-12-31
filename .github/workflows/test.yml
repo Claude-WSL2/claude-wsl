@@ -61,6 +61,7 @@ jobs:
       - run: python3 -B shared/file-transfer/tests/test-transfer.py
       - run: python3 work/tests/test-clipboard-files.py
       - run: python3 -B modules/file-paste/tests/test-terminal.py
+      - run: python3 -B modules/native-dialogs/tests/test-transfer.py
       - run: bash work/tests/test-pointer-launch.sh
       - run: bash work/tests/test-node-warning.sh
       - run: bash modules/input-method/tests/settings.sh
@@ -164,6 +165,9 @@ jobs:
       - name: Windows file paste and simulated Shell acknowledgement
         shell: cmd
         run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File work\tests\Test-ClipboardFiles.ps1
+      - name: Native dialog framing and verified saves
+        shell: cmd
+        run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File modules\native-dialogs\tests\Test-NativeDialogs.ps1
       - name: Native Shell move of a disposable file
         shell: cmd
         run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File modules\file-paste\tests\Test-ClipboardShell.ps1
