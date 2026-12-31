@@ -16,4 +16,4 @@ python3 -B modules/claude-code/tests/test_settings.py
 python3 -B work/tests/test-status-line.py
 ```
 
-最后一条另外检查状态栏的出口提示。部署后的参数和配置保留用例在 `work/tests/guest-e2e.sh`，只在一次性 Linux 环境运行。**扩大排查：** 安装失败看[应用维护](../../docs/modules/app-maintenance.md)，状态栏的出口提示看[固定出口](../../docs/modules/egress.md)。
+最后一条另外检查状态栏的出口提示。部署后的参数和配置保留用例在 `work/tests/guest-e2e.sh`，只在一次性 Linux 环境运行。**扩大排查：** 安装失败看[应用维护](../app-maintenance/README.md)，状态栏的出口提示看[固定出口](../../docs/modules/egress.md)。
