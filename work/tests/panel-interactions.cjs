@@ -45,6 +45,17 @@ module.exports = function interactions(fixture) {
     assert.deepEqual([...new Set(missing)], []);
   });
 
+  pageTest('missing mihomo is shown only after an explicit negative status', async t => {
+    const { evaluate } = await openPage(t, await fixture(t));
+    assert.deepEqual(await evaluate(() => {
+      const state = proxyBinary => {
+        buttons(proxyBinary === null ? null : { distro: 'running', proxyBinary });
+        return [$('missingProxy').hidden, $('start').disabled, $('apply').disabled];
+      };
+      return [state(null), state(false), state(true)];
+    }), [[true, true, true], [false, true, true], [true, false, false]]);
+  });
+
   pageTest('the bulletin carries the full logo independently of the animated home canvas', async t => {
     const { evaluate } = await openPage(t, await fixture(t));
     assert.equal(await evaluate(() => document.querySelector('#bulletin svg g[shape-rendering]').outerHTML), logo.match(/<g .*<\/g>/)[0]);

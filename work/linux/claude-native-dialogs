@@ -1,7 +1,6 @@
 #!/usr/bin/python3 -I
 """FileChooser portal on a private session bus for one isolated Claude Desktop."""
 import base64
-from contextlib import contextmanager
 import hashlib
 import io
 import json
@@ -9,7 +8,6 @@ import os
 from pathlib import Path
 import re
 import runpy
-import shutil
 import stat
 import subprocess
 import sys
@@ -23,7 +21,7 @@ files = runpy.run_path(str(Path(__file__).with_name('claude-clipboard-files')))
 require = files['require']
 PORTAL = '/org/freedesktop/portal/desktop'
 BUS = 'org.freedesktop.DBus'
-FCITX = '/usr/bin/fcitx5'
+input_method = runpy.run_path(str(Path(__file__).with_name('claude-native-input.py')))['input_method']
 CHOOSER = Gio.DBusNodeInfo.new_for_xml(
     '<node><interface name="org.freedesktop.portal.FileChooser">'
     '<property name="version" type="u" access="read"/>' +
@@ -79,9 +77,30 @@ class Upload(io.RawIOBase):
             self.ended = record(self.source) in (b'.', b'!')
 
 
-def receive(source, home, active):
+def mounted_projects():
+    # Only advertise mounts visible in this application's private namespace.
+    for line in Path('/proc/self/mountinfo').read_text().splitlines():
+        fields = line.split()
+        if re.fullmatch('/run/claude-projects/[a-f0-9]{32}', fields[4]):
+            index = fields.index('-')
+            if fields[index + 1] == '9p':
+                source = re.sub(r'\\([0-7]{3})', lambda m: chr(int(m[1], 8)), fields[index + 2])
+                yield source, Path(fields[4])
+
+
+def receive(source, home, active, projects=()):
     upload = Upload(source)
     try:
+        if projects:
+            first = record(source)
+            if first.startswith(b'project '):
+                index = int(first[8:])
+                require(0 <= index < len(projects) and active())
+                return [projects[index][1]]
+            if first in (b'.', b'!'):
+                upload.ended = True
+                raise Cancelled()
+            upload.pending = base64.b64decode(first, validate=True)
         with io.BufferedReader(upload) as stream:
             version, batch, action, count = files['line'](stream, first=True).split()
             require(version == files['VERSION'] and action == 'copy')
@@ -167,8 +186,11 @@ class Portal:
         code, paths = 1, []
         try:
             if method == 'OpenFile':
-                prompt('open', multiple=bool(options.get('multiple')), directory=bool(options.get('directory')))
-                paths = receive(sys.stdin.buffer, Path.home(), self.active)
+                directory = bool(options.get('directory'))
+                projects = list(mounted_projects()) if directory else []
+                prompt('open', multiple=bool(options.get('multiple')), directory=directory,
+                       projects=[source for source, _ in projects])
+                paths = receive(sys.stdin.buffer, Path.home(), self.active, projects)
             else:
                 self.save(options.get('current_name', 'download'))
             code = 0
@@ -232,52 +254,6 @@ class Portal:
                     raise Cancelled()
             finally:
                 watch.cancel()
-
-
-@contextmanager
-def input_method(portal):
-    # dbus-run-session isolates the chooser from the desktop's Fcitx bus.
-    # Keep the shared daemon as the only XIM owner and isolate config writes.
-    with tempfile.TemporaryDirectory(prefix='claude-ime-') as tmp:
-        folder = Path(tmp) / 'fcitx5'
-        folder.mkdir(mode=0o700)
-        for name in ('config', 'profile'):
-            source = Path.home() / '.config/fcitx5' / name
-            if source.is_file() and not source.is_symlink():
-                shutil.copyfile(source, folder / name)
-        try:
-            daemon = subprocess.Popen(
-                [FCITX, '--disable=wayland,cloudpinyin,xim'],
-                env=dict(os.environ, XDG_CONFIG_HOME=tmp), stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except FileNotFoundError:
-            yield 'xim'
-            return
-        try:
-            service = ('org.fcitx.Fcitx5',)
-            module = 'xim'
-            for _ in range(40):
-                if daemon.poll() is not None:
-                    break
-                try:
-                    owner = portal.dbus('GetConnectionUnixProcessID', '(s)', service)
-                except GLib.Error as error:
-                    if not error.matches(Gio.dbus_error_quark(), Gio.DBusError.NAME_HAS_NO_OWNER):
-                        raise
-                    time.sleep(.05)
-                    continue
-                if owner == daemon.pid:
-                    module = 'fcitx'
-                break
-            yield module
-        finally:
-            if daemon.poll() is None:
-                daemon.terminate()
-                try:
-                    daemon.wait(timeout=3)
-                except subprocess.TimeoutExpired:
-                    daemon.kill()
-                    daemon.wait()
 
 
 def main():

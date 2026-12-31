@@ -53,15 +53,18 @@ foreach ($pin in $pins) {
 }
 $owner = [pscustomobject]@{ Workspace = $workspace; PinnedFiles = $pins }
 Assert-RemoteBinding $owner $workspace
-$launch = Join-Path $workspace 'outputs\Launch.ps1'
-$original = [IO.File]::ReadAllBytes($launch)
-try {
-    [IO.File]::AppendAllText($launch, '# changed after verification')
-    try { Assert-RemoteBinding $owner $workspace; throw 'Accepted changed launcher' }
-    catch { if ($_.Exception.Message -notlike 'Pinned dependency changed:*Launch.ps1') { throw } }
-} finally { [IO.File]::WriteAllBytes($launch, $original) }
-Assert-RemoteBinding $owner $workspace
-Write-Output ("Verified {0} staged remote dependencies and rejected modified launcher." -f $pins.Count)
+if ($pins.Count -ne 10) { throw 'Incomplete staged remote dependencies' }
+foreach ($file in 'Launch.ps1','verified-egress.py','receive-subscription.py','read-subscription.py') {
+    $target = Join-Path $workspace "outputs\$file"
+    $original = [IO.File]::ReadAllBytes($target)
+    try {
+        [IO.File]::AppendAllText($target, '# changed after verification')
+        try { Assert-RemoteBinding $owner $workspace; throw "Accepted changed $file" }
+        catch { if ($_.Exception.Message -notlike "Pinned dependency changed:*$file") { throw } }
+    } finally { [IO.File]::WriteAllBytes($target, $original) }
+    Assert-RemoteBinding $owner $workspace
+}
+Write-Output ("Verified {0} staged remote dependencies and rejected modified launcher and subscription helpers." -f $pins.Count)
 """
 
 

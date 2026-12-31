@@ -11,7 +11,8 @@ async function startPanel(t, root, overrides = {}) {
   const calls = [], jobs = [];
   const log = name => async (...a) => { calls.push(name === 'ip' ? `ip ${a[0]}` : name); return ok; };
   const system = {
-    distro: async () => 'running', hasProxyBinary: () => true, protect: log('protect'), closeGate: log('close'),
+    distro: async () => 'running', hasProxyBinary: () => true, checkProxyProgram: async () => ok,
+    protect: log('protect'), closeGate: log('close'),
     setEgressIp: log('ip'), start: log('start'), stop: log('stop'), saveJob: (_, job) => { jobs.push(job); },
     guardStatus: async () => ({ ...ok, out: JSON.stringify({ open: true, monitor_alive: true, expected_ip: '8.8.8.8', kernel_lease: 'elements = { 172.20.0.1 }' }) }),
     checks: async () => ({ ...ok, out: '[{"Name":"Node.js","Ok":true,"Detail":"22","Later":false}]' }),
