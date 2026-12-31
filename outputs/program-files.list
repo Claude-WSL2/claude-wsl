@@ -20,6 +20,8 @@ modules/announcements/panel/view.js
 modules/diagnostics/windows/Diagnose.ps1
 modules/download/windows/Download-Proxy.cjs
 modules/download/windows/Download.ps1
+modules/drag-drop/linux/claude_drop_content.py
+modules/drag-drop/windows/DropData.cs
 modules/file-paste/linux/claude_terminal_paste.py
 modules/file-paste/windows/PasteHost.cs
 modules/forward/linux/claude-port-bridge

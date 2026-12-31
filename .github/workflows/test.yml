@@ -62,6 +62,7 @@ jobs:
       - run: python3 work/tests/test-clipboard-files.py
       - run: python3 -B modules/file-paste/tests/test-terminal.py
       - run: python3 -B modules/native-dialogs/tests/test-transfer.py
+      - run: python3 -B modules/drag-drop/tests/test-drop.py
       - run: bash work/tests/test-pointer-launch.sh
       - run: bash work/tests/test-node-warning.sh
       - run: bash modules/input-method/tests/settings.sh

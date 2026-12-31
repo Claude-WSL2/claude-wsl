@@ -29,6 +29,7 @@
   {"component": "core", "source": "shared/file-transfer/linux/claude_file_transfer.py", "path": "/usr/local/libexec/claude_file_transfer.py", "owner": "root", "group": "root", "mode": "644"},
   {"component": "core", "source": "modules/file-paste/linux/claude_terminal_paste.py", "path": "/usr/local/libexec/claude_terminal_paste.py", "owner": "root", "group": "root", "mode": "644"},
   {"component": "core", "source": "claude-clipboard-terminal", "path": "/usr/local/libexec/claude-clipboard-terminal", "owner": "root", "group": "root", "mode": "755"},
+  {"component": "gui", "source": "modules/drag-drop/linux/claude_drop_content.py", "path": "/usr/local/libexec/claude_drop_content.py", "owner": "root", "group": "root", "mode": "644"},
   {"component": "gui", "source": "claude-desktop-drop", "path": "/usr/local/libexec/claude-desktop-drop", "owner": "root", "group": "root", "mode": "644"},
   {"component": "gui", "source": "preview-notify.py", "path": "/usr/local/libexec/preview-notify.py", "owner": "root", "group": "root", "mode": "644"},
   {"component": "gui", "source": "preview-attention.py", "path": "/usr/local/libexec/preview-attention.py", "owner": "root", "group": "root", "mode": "644"},

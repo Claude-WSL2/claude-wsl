@@ -91,6 +91,7 @@ docker run --rm --network none -v "$PWD:/src:ro" ubuntu:24.04 bash /src/work/tes
 python3 work/tests/test-clipboard-files.py
 python3 -B modules/file-paste/tests/test-terminal.py
 python3 -B modules/native-dialogs/tests/test-transfer.py
+python3 -B modules/drag-drop/tests/test-drop.py
 powershell.exe -NoProfile -STA -File work/tests/Test-ClipboardFiles.ps1
 powershell.exe -NoProfile -STA -File modules/file-paste/tests/Test-ClipboardShell.ps1
 powershell.exe -NoProfile -STA -File modules/native-dialogs/tests/Test-NativeDialogs.ps1
