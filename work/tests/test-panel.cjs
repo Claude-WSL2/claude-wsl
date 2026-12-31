@@ -799,20 +799,26 @@ test('Ubuntu images and packages require the complete pinned route', async t => 
 });
 
 const announcementExempt = file => file.startsWith('work/tests/') || file.startsWith('.github/');
-const developerGuides = ['AGENTS.md', 'FEATURES.md'];
+const developerGuides = ['AGENTS.md', 'FEATURES.md', 'MODULES.md'];
 const moduleDevelopment = /^(?:modules\/(?:(?:apps|access)\/|(?!apps\/|access\/))|shared\/)[^/]+\/(?:README\.md$|tests\/)/;
-const excludedFromRelease = file => announcementExempt(file) || developerGuides.includes(file) || moduleDevelopment.test(file);
+const excludedFromRelease = file => announcementExempt(file) || developerGuides.includes(file) || file.startsWith('docs/') || moduleDevelopment.test(file);
 const moduleRoots = ['modules/example', 'modules/apps/example', 'modules/access/example', 'shared/example'];
 const moduleDevFiles = moduleRoots.flatMap(root => [root + '/README.md', root + '/tests/unit/run.py']);
 
 test('shared guide links resolve in a Git checkout', () => {
-  for (const file of developerGuides) {
+  const tracked = spawnSync('git', ['ls-files', '-z', 'docs', 'modules', 'shared'], { cwd: project, encoding: 'utf8' });
+  assert.equal(tracked.status, 0, tracked.stderr);
+  const guides = tracked.stdout.split('\0').filter(file => /^docs\/.*\.md$/.test(file) || moduleDevelopment.test(file) && file.endsWith('/README.md'));
+  const anchors = file => fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(line => /^#{1,6} /.test(line))
+    .map(line => line.replace(/^#+ /, '').toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, '').replaceAll(' ', '-'));
+  for (const file of [...developerGuides, ...guides]) {
     const source = fs.readFileSync(path.join(project, file), 'utf8');
     for (const [, target] of source.matchAll(/\]\(([^)]+)\)/g)) {
+      if (/^https?:/.test(target)) continue;
       const [name, section] = target.split('#');
-      const dest = path.join(project, name || file);
-      assert.ok(fs.existsSync(dest), target);
-      if (section) assert.ok(fs.readFileSync(dest, 'utf8').split(/\r?\n/).includes('## ' + section), target);
+      const dest = name ? path.join(project, path.dirname(file), name) : path.join(project, file);
+      assert.ok(fs.existsSync(dest), `${file}: ${target}`);
+      if (section) assert.ok(anchors(dest).includes(section), `${file}: ${target}`);
     }
   }
 });
@@ -837,6 +843,13 @@ test('the list of program files covers the release and excludes development tool
     // Directory attributes are not inherited by children in git check-attr.
     if (!announcementExempt(file)) assert.equal(fields[i + 2] === 'set', excludedFromRelease(file), file);
   }
+  // An empty folder in the archive would survive the removal of an old copy.
+  const archive = spawnSync('git', ['archive', 'HEAD'], { cwd: project, maxBuffer: 64 << 20 });
+  assert.equal(archive.status, 0, String(archive.stderr));
+  const entries = spawnSync('tar', ['-tf', '-'], { input: archive.stdout, encoding: 'utf8' });
+  assert.equal(entries.status, 0, entries.stderr);
+  const names = entries.stdout.split(/\r?\n/).filter(Boolean);
+  assert.deepEqual(names.filter(n => n.endsWith('/') && !names.some(f => f !== n && f.startsWith(n))), []);
   // Setup enumerates the running copy's announcement directory independently.
   const dynamic = fs.readdirSync(path.join(project, 'panel/updates')).filter(n => noteFile.test(n));
   listed.push(...dynamic.map(n => 'panel/updates/' + n));
