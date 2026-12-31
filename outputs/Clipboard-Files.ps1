@@ -1,4 +1,4 @@
-function Initialize-FileHost([switch]$DesktopDrop, [switch]$NativeDialogs) {
+function Initialize-FileHost([switch]$DesktopDrop, [switch]$NativeDialogs, [switch]$DesktopShell) {
     if ('ClaudeFilePaste.Host' -as [type]) { return }
     $source = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Clipboard-Files.cs') -Raw -Encoding UTF8
     if ($DesktopDrop) {
@@ -6,6 +6,9 @@ function Initialize-FileHost([switch]$DesktopDrop, [switch]$NativeDialogs) {
     }
     if ($NativeDialogs) {
         $source += Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Native-Dialogs.cs') -Raw -Encoding UTF8
+    }
+    if ($DesktopShell) {
+        $source += Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Preview-Shell.cs') -Raw -Encoding UTF8
     }
     Add-Type -TypeDefinition $source -ReferencedAssemblies System.Windows.Forms,System.Drawing,System.Web.Extensions,System.Core
 }

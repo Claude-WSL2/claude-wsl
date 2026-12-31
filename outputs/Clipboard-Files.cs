@@ -726,6 +726,10 @@ namespace ClaudeFilePaste
         {
             if (m.Msg == 0x031D && window != IntPtr.Zero && sequence != Shell.GetClipboardSequenceNumber())
                 InvalidateTarget();
+            if (m.Msg == 0x031D && job == null && !handling && !stopped && Handle != IntPtr.Zero)
+            {
+                try { Tick(); } catch (Exception) { Disarm(); }
+            }
             if (m.Msg != 0x0312) { base.WndProc(ref m); return; }
             if (handling || job != null || !Active()) return;
             handling = true;

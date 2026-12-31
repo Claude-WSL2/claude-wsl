@@ -1,7 +1,7 @@
 # Windows PowerShell 5.1 STA. Never use the host clipboard or perform a real move.
 param(
     [switch]$ExportBackgroundSample,
-    [ValidateSet('ready','prepare','send','reply')][string]$PrivateClaudeStep
+    [ValidateSet('ready','prepare','send','reply','measure')][string]$PrivateClaudeStep
 )
 $ErrorActionPreference = 'Stop'
 if ($PrivateClaudeStep) {
@@ -73,6 +73,18 @@ public static class PrivateDesktop {
             Start-Sleep -Milliseconds 300
         }
         exit 13
+    }
+    if ($PrivateClaudeStep -eq 'measure') {
+        Invoke-TestButton (Find-NamedControl 'New')
+        $edit=Get-TestEditor
+        if (!$edit -or $edit.Current.Value.Trim()) {exit 21}
+        $sample=([string][char]0x4e2d+[char]0x6587+' ABC 0123456789 ')*256
+        try {
+            $edit.SetValue($sample)
+            Start-Sleep -Milliseconds 500
+            if ($edit.Current.Value.Trim() -ne $sample.Trim()) {exit 22}
+        } finally { $edit.SetValue('') }
+        exit 0
     }
     if ($env:CW_PROMPT -notmatch '^test [0-9a-f]{12} reply only ok$') { exit 14 }
     if ($PrivateClaudeStep -eq 'prepare') {

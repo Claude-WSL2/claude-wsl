@@ -31,7 +31,8 @@ function Get-LaunchPlan([string]$Mode, [string[]]$Command, [string]$Options) {
     }
 }
 
-function Get-WorkspaceArguments([string]$Action, [string]$Gateway, [string[]]$Command, [switch]$NativeDialogs) {
+function Get-WorkspaceArguments([string]$Action, [string]$Gateway, [string[]]$Command, [switch]$NativeDialogs,
+                                [switch]$DesktopAlerts, [switch]$Xim) {
     if ($null -eq $Command) { $Command = @() }
     $address = [Net.IPAddress]::Parse($Gateway)
     if ($address.AddressFamily -ne 'InterNetwork') { throw 'Expected an IPv4 gateway.' }
@@ -41,7 +42,12 @@ function Get-WorkspaceArguments([string]$Action, [string]$Gateway, [string[]]$Co
             throw 'Expected the standalone Claude Desktop entry.'
         }
         $prefix += @('--cd','/')
-        $Command = @('/usr/bin/env','CLAUDE_NATIVE_DIALOGS=1') + $Command
+        $native = @('/usr/bin/env','CLAUDE_NATIVE_DIALOGS=1')
+        if ($DesktopAlerts) {
+            $native += if ($env:CLAUDE_NO_DESKTOP_ATTENTION -eq '1') { 'CLAUDE_DESKTOP_ALERTS=standard' } else { 'CLAUDE_DESKTOP_ALERTS=auto' }
+        }
+        if ($Xim) { $native += 'CLAUDE_DESKTOP_XIM=1' }
+        $Command = $native + $Command
     }
     $prefix + @('--exec','/usr/local/sbin/claude-workspace',$Action,$address.ToString()) + $Command
 }
