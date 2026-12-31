@@ -11,7 +11,7 @@ OLD_REDIS="$L/opt/pkgroot/usr/bin/redis-server"
 OLD_LIBRARIES="$L/opt/pkgroot/usr/lib/x86_64-linux-gnu"
 CONFIG="$L/etc/my.cnf"
 DATA="$L/var/mysql/data"
-MISSING='is not installed, add the devdata component in Windows: .\Claude-WSL.cmd setup -Components devdata'
+MISSING='is not installed, run in the Claude-WSL folder in Windows: powershell -ExecutionPolicy Bypass -File .\outputs\Setup.ps1 -Components devdata'
 
 up() { timeout 1 bash -c "</dev/tcp/127.0.0.1/$1" 2>/dev/null; }
 

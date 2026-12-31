@@ -184,7 +184,7 @@ echo {PORTS[service]} >> "$HOME/up"
         for action in ('start', 'init'):
             result = self.run_script(self.script, action)
             self.assertEqual(result.returncode, 1)
-            self.assertIn('setup -Components devdata', result.stdout)
+            self.assertIn('Setup.ps1 -Components devdata', result.stdout)
             self.assertFalse(self.data.exists())
 
     def test_init(self):

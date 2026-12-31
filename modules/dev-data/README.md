@@ -4,7 +4,7 @@
 
 ## 使用
 
-安装时勾选“开发数据库”，或在 Windows 运行 `.\Claude-WSL.cmd setup -Components devdata`。然后在 Claude-WSL 终端运行：
+安装时勾选“开发数据库”，或在 Windows 的程序目录运行 `powershell -ExecutionPolicy Bypass -File .\outputs\Setup.ps1 -Components devdata`。然后在 Claude-WSL 终端运行：
 
 ```sh
 devservices init    # 只需一次，创建空的 MySQL 数据库
@@ -25,7 +25,7 @@ mysql -u root -p    # 用临时密码登录，先执行 ALTER USER USER() IDENTI
 
 旧离线介质自带 MySQL、Redis 和 MinIO，程序在 `~/.local/opt`，数据在 `~/.local/var`。更新只换脚本，两处都不删除。
 
-- **还没装 Ubuntu 的包。** 面板的“更新”不会给已有组件补装软件包，脚本继续用旧程序。运行一次上面的 `setup -Components devdata` 才会换。
+- **还没装 Ubuntu 的包。** 面板的“更新”不会给已有组件补装软件包，脚本继续用旧程序。运行一次上面的 `Setup.ps1` 命令才会换。
 - **MySQL 能直接换。** 脚本读取数据目录里 `mysql.ibd` 记录的版本。从 8.0.30 到 Ubuntu 当前版本之间的数据直接交给 Ubuntu 的程序。第一次升级不可撤销，所以先完整复制到 `~/.local/var/mysql/data.before-ubuntu`，空间不够就不启动。确认数据无误后可自行删除副本。
 - **MySQL 不能直接换。** 数据来自更新的版本（例如 8.4），或早于 8.0.30 时，Ubuntu 的程序不会碰它，脚本继续用旧程序并说明原因。旧程序已不在时停止启动，数据保持原样。要换成 Ubuntu 的版本，用旧程序启动后以 `mysqldump` 导出自己的库，停止服务，把 `data` 目录改名留存，再 `init`、`start` 并导入。
 - **Redis。** 旧介质用的就是 Ubuntu 24.04 的 7.0.15，数据文件不用转换。
