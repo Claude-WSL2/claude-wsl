@@ -20,7 +20,7 @@ def wait(check):
         if check():
             return
         time.sleep(.05)
-    raise AssertionError('Timed out waiting for test window or pane')
+    raise AssertionError('Timed out waiting for test window, pane or process')
 
 
 def terminal():
@@ -185,9 +185,20 @@ def attachment():
     window.destroy()
 
 
+def ended():
+    try:
+        while os.waitpid(-1, os.WNOHANG)[0]:
+            pass
+    except ChildProcessError:
+        return True
+
+
 def main():
     if os.geteuid() == 0:
         raise SystemExit('Use an unprivileged test account')
+    # Services of the private bus outlive it, and xfconfd saves its settings while it exits.
+    # Adopt them (PR_SET_CHILD_SUBREAPER) so that the folder is removed only after the last one ended.
+    assert C.CDLL(None).prctl(36, 1, 0, 0, 0) == 0
     with tempfile.TemporaryDirectory() as tmp:
         name = ':' + str(2000 + secrets.randbelow(20000))
         env = dict(HOME=tmp, PATH='/usr/bin:/bin', XDG_RUNTIME_DIR=tmp, LANG='C.UTF-8', DISPLAY=name,
@@ -204,6 +215,8 @@ def main():
                        cwd=tmp, env=env, timeout=30, check=True)
             finally:
                 server.terminate()
+                server.wait()
+                wait(ended)
 
 
 if __name__ == '__main__':
