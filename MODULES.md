@@ -42,8 +42,7 @@
 | 4 | [桌面窗口](modules/desktop/README.md)、[共享文件传输](shared/file-transfer/README.md)、[文件粘贴](modules/file-paste/README.md)、[原生文件对话框](modules/native-dialogs/README.md)、[文件拖放](modules/drag-drop/README.md) | 已迁移 |
 | 5 | [剪贴板](modules/clipboard/README.md)、[Xfce](modules/xfce/README.md)、[Claude Code](modules/claude-code/README.md)、[应用维护](modules/app-maintenance/README.md) | 已迁移 |
 | 5 | [托盘与提醒](docs/modules/tray.md) | 原路径 |
-| 5 | [OpenAI](modules/apps/openai/README.md)、[Cursor 与 Devin](modules/apps/cursor/README.md) | 已迁移 |
-| 5 | [Chrome](docs/modules/apps/chrome.md) | 原路径 |
+| 5 | [OpenAI](modules/apps/openai/README.md)、[Cursor 与 Devin](modules/apps/cursor/README.md)、[Chrome](modules/apps/chrome/README.md) | 已迁移 |
 | 5 | [开发工具](docs/modules/dev-tools.md)、[开发数据库](docs/modules/dev-data.md) | 原路径 |
 | 6 | [本机 SSH](docs/modules/access/local-ssh.md)、[远程桌面](docs/modules/access/remote-desktop.md)、[远程 SSH](docs/modules/access/remote-ssh.md)、[Android](docs/modules/access/android.md) | 原路径 |
 | 7 | [订阅](docs/modules/subscriptions.md)、[代理](docs/modules/proxy.md)、[固定出口](docs/modules/egress.md)、[隔离工作区](docs/modules/workspace.md)、[安装与卸载](docs/modules/setup.md) | 原路径，风险最高 |

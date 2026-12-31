@@ -27,6 +27,10 @@ modules/app-maintenance/linux/retry-curl
 modules/app-maintenance/linux/update-apps
 modules/app-maintenance/linux/update-desktop
 modules/app-maintenance/windows/Start-WSL-Maintenance.ps1
+modules/apps/chrome/linux/claude-chrome
+modules/apps/chrome/linux/claude-chrome.desktop
+modules/apps/chrome/linux/google-chrome.gpg
+modules/apps/chrome/linux/google-chrome.sources
 modules/apps/cursor/linux/anysphere.gpg
 modules/apps/cursor/linux/cursor-desktop-isolated
 modules/apps/cursor/linux/cursor-ext-backup
@@ -190,8 +194,6 @@ work/linux/bootstrap.sh
 work/linux/claude-android-bridge
 work/linux/claude-android-vpn
 work/linux/claude-browser
-work/linux/claude-chrome
-work/linux/claude-chrome.desktop
 work/linux/claude-clipboard-bridge
 work/linux/claude-clipboard-files
 work/linux/claude-clipboard-terminal
@@ -221,8 +223,6 @@ work/linux/cursor-sshd_config
 work/linux/devservices
 work/linux/devservices-my.cnf
 work/linux/dnscrypt-proxy.toml
-work/linux/google-chrome.gpg
-work/linux/google-chrome.sources
 work/linux/gradle.properties
 work/linux/icon-trial-claude.desktop
 work/linux/icon-trial-files.desktop
