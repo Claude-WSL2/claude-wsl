@@ -165,6 +165,7 @@ def claude_storage(root):
         script = installed['/usr/local/bin/' + name].read_text().replace('/run/claude-workspace/netns-id', str(root / 'netns-id'))
         script = script.replace('source /etc/claude-workspace/profile.sh', ':')
         script = script.replace('/usr/local/libexec/claude_launch.py', str(helper))
+        script = script.replace('-x /usr/bin/google-chrome-stable', '-x /bin/true')
         script = script.replace('-x /usr/bin/chatgpt', '-x /bin/true')
         def run_shell(*values, **env):
             return subprocess.run(['bash', '-c', script, name, *values], text=True, capture_output=True,

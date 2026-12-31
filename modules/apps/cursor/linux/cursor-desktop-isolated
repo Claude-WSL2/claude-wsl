@@ -50,6 +50,8 @@ if not check:
             fail('Unsupported launcher option.')
     if expect_url:
         fail('Missing application link.')
+    if not os.access(BINARY, os.X_OK):
+        fail(f'{APP} 还没有安装（{BINARY}）。“更多应用”只提供隔离入口，应用需要另外安装。')
 
 sessions = []
 for proc in Path('/proc').glob('[0-9]*'):
