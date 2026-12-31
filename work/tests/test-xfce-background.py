@@ -201,11 +201,12 @@ def main(mode, inside):
             suite['test'](Path.home(), json.loads((HERE.parents[1] / 'sample.json').read_bytes()))
             # The existing GTK receiver verifies Ctrl+V and URI delivery on this X server.
             suite['private_display']()
-            runpy.run_path(str(HERE / 'test-xfce-file-paste.py'))['attachment']()
+            runpy.run_path(str(HERE.parents[1] / 'modules/file-paste/tests/test-xfce-file-paste.py'))['attachment']()
         return
     dependencies(live)
     if not live:
-        subprocess.run([sys.executable, '-IB', HERE / 'test-clipboard-files.py'], check=True, timeout=20)
+        for script in (HERE / 'test-clipboard-files.py', HERE.parents[1] / 'modules/drag-drop/tests/test-drop.py'):
+            subprocess.run([sys.executable, '-IB', script], check=True, timeout=20)
     command = [sys.executable, '-IB', str(Path(__file__).resolve()), mode, '--inside']
     if live:
         os.umask(0o077)

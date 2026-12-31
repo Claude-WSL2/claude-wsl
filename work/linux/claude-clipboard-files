@@ -1,6 +1,5 @@
 #!/usr/bin/python3 -I
 """One explicit file paste. Data never travels over the desktop clipboard pipe."""
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,74 +10,20 @@ import sys
 STATE = Path('/run/claude-workspace')
 # Installed helpers are siblings. Checkout and offline bundles mirror the repository.
 here = Path(__file__).resolve().parent
-library = here / 'claude_file_transfer.py'
-if here.parts[-2:] == ('work', 'linux'):
-    library = here.parents[1] / 'shared/file-transfer/linux' / library.name
-files = runpy.run_path(str(library))
+
+
+def load(folder, name):
+    if here.parts[-2:] == ('work', 'linux'):
+        return runpy.run_path(str(here.parents[1] / folder / name))
+    return runpy.run_path(str(here / name))
+
+
+files = load('shared/file-transfer/linux', 'claude_file_transfer.py')
 # The native chooser and drop receiver also use these protocol primitives.
 VERSION, BATCH = files['VERSION'], files['BATCH']
 require, message, line = files['require'], files['message'], files['line']
 relative, store = files['relative'], files['store']
 private_folder, publish, sync_dir = files['private_folder'], files['publish'], files['sync_dir']
-
-
-def terminal_state(token):
-    """Read only the current line in the one owned pane. Never log its contents."""
-    import subprocess
-    require(re.fullmatch('[a-f0-9]{32}', token))
-    command = ['/usr/bin/tmux', '-L', 'cw-' + token]
-    def query(*args):
-        return subprocess.check_output(command + list(args), timeout=2, stderr=subprocess.DEVNULL).decode().rstrip('\n')
-    fmt = '#{session_attached}:#{window_panes}:#{pane_in_mode}:#{pane_dead}:#{cursor_y}:#{cursor_x}:#{pane_tty}:#{pane_id}:#{pane_pid}'
-    state = query('display-message', '-p', '-t', '=paste:', fmt)
-    fields = state.split(':')
-    require(fields[:4] == ['1', '1', '0', '0'])
-    y, x, tty, pane, owner = fields[4:]
-    require(re.fullmatch(r'/dev/pts/[0-9]+', tty))
-    # Linux /proc stat reports the controlling terminal's foreground process group.
-    info = Path('/proc', owner, 'stat').read_text().rsplit(')', 1)[1].split()
-    foreground = int(info[5])
-    require(foreground > 0)
-    process = Path('/proc', str(foreground))
-    executable = (process / 'exe').readlink()
-    require((process / 'fd/0').readlink() == Path(tty))
-    row = query('capture-pane', '-p', '-t', pane, '-S', y, '-E', y)
-    if executable == Path('/usr/bin/bash'):
-        require(re.match(r'^claude-wsl:.*\$(?: |$)', row) and foreground == int(owner),
-                'Only the interactive shell prompt accepts paths')
-        kind = 'bash'
-    elif (executable.name == 'claude' or executable.parent == Path('/home/claude/.local/share/claude/versions')):
-        # A selection menu also uses ❯. Require the framed input row, with
-        # the cursor beyond the prompt marker, before inserting any paths.
-        require(int(y) > 0 and int(x) >= 2 and re.match(r'^[❯›](?:\s|$)', row),
-                'Return to the Claude Code prompt')
-        above = str(int(y) - 1)
-        border = query('capture-pane', '-p', '-t', pane, '-S', above, '-E', above)
-        require(re.match('^─{8,}', border), 'Not an editable Claude Code prompt')
-        kind = 'claude'
-    else:
-        raise ValueError('No recognized terminal prompt')
-    return (kind, token, pane, foreground, state, hashlib.sha256(row.encode()).digest())
-
-
-def paste_terminal(before, paths):
-    import shlex
-    import subprocess
-    kind, token, pane = before[:3]
-    paths = [str(p) for p in paths]
-    require(not any(re.search(r'[\x00-\x1f\x7f]', p) for p in paths))
-    text = shlex.join(paths) if kind == 'bash' else ' '.join(
-        json.dumps(p, ensure_ascii=False) if re.search(r'[\s"\\]', p) else p for p in paths)
-    command = ['/usr/bin/tmux', '-L', 'cw-' + token]
-    name = 'files-' + os.urandom(8).hex()
-    subprocess.run(command + ['load-buffer', '-b', name, '-'], input=text.encode(),
-                   check=True, timeout=4, stderr=subprocess.DEVNULL)
-    try:
-        require(terminal_state(token) == before, 'Terminal changed')
-        subprocess.run(command + ['paste-buffer', '-p', '-d', '-b', name, '-t', pane],
-                       check=True, timeout=2, stderr=subprocess.DEVNULL)
-    finally:
-        subprocess.run(command + ['delete-buffer', '-b', name], stderr=subprocess.DEVNULL, timeout=2)
 
 
 def run(mode, token):
@@ -97,24 +42,28 @@ def run(mode, token):
         transfer(mode, token)
 
 
+def terminal_target(token):
+    terminal = load('modules/file-paste/linux', 'claude_terminal_paste.py')
+    state = terminal['terminal_state'](token)
+    return (lambda: state == terminal['terminal_state'](token),
+            lambda paths: terminal['paste_terminal'](state, paths))
+
+
 def transfer(mode, token, drop=None):
     """Do not read any file bytes until both sides have checked the target."""
     if drop is not None:
         target, title = 'attachment', drop.title
         current, deliver = drop.current, drop.deliver
     elif mode == 'terminal':
-        state = terminal_state(token)
         target, title = 'terminal', ''
-        current = lambda: state == terminal_state(token)
-        deliver = lambda paths: paste_terminal(state, paths)
+        current, deliver = terminal_target(token)
     else:
         gui = runpy.run_path(str(Path(__file__).with_name('claude-clipboard-target')))['Target'](mode)
         target, title = gui.kind, gui.title
         current, deliver = gui.current, gui.deliver
         if target == 'terminal':
-            state = terminal_state(gui.token)
-            current = lambda: gui.current() and state == terminal_state(gui.token)
-            deliver = lambda paths: paste_terminal(state, paths)
+            unchanged, deliver = terminal_target(gui.token)
+            current = lambda: gui.current() and unchanged()
     stream = sys.stdin.buffer
     folder = gui.folder if target == 'manager' else None
     message(status='ready', version=VERSION, target=target, title=title, folder=str(folder) if folder else None)

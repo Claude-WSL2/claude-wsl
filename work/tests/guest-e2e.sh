@@ -45,6 +45,8 @@ from pathlib import Path
 api = runpy.run_path("/usr/local/libexec/claude-clipboard-files")
 assert api["VERSION"] == "file-paste-1"
 assert api["store"].__code__.co_filename == "/usr/local/libexec/claude_file_transfer.py"
+terminal = api["load"]("modules/file-paste/linux", "claude_terminal_paste.py")
+assert terminal["terminal_state"].__code__.co_filename == "/usr/local/libexec/claude_terminal_paste.py"
 with tempfile.TemporaryDirectory() as home:
     batch = "20261230-121212-" + "a" * 32
     roots = api["store"](io.BytesIO(b"D 0 0 ZGly\nE\n"), Path(home), "imports", batch, 1, lambda: True)
@@ -234,7 +236,7 @@ fi
 if [[ "$part" == guard ]]; then echo 'All guard tests passed.'; exit; fi
 
 touch "$work/packages"
-(cd "$src" && bash work/tests/xfce-input.sh && python3 work/tests/test-xfce-session.py)
+(cd "$src" && bash work/tests/xfce-input.sh && python3 modules/xfce/tests/test-session.py)
 echo '== add components, keep user edits'
 echo '# mine' >>/home/claude/.bashrc
 # An edited file of a release without the refresh, as Claude Code itself writes it.
@@ -266,6 +268,15 @@ done
 runuser -u claude -- rm "$desktop/trial-firefox.desktop"
 echo '# mine' >>"$desktop/trial-claude.desktop"
 runuser -u claude -- python3 -B "$src/work/tests/test-xfce-desktop.py"
+runuser -u claude -- python3 -IB -c '
+import runpy
+portal = runpy.run_path("/usr/local/libexec/claude-native-dialogs")
+assert portal["receive"].__code__.co_filename == "/usr/local/libexec/claude_dialog_transfer.py"
+drop = runpy.run_path("/usr/local/libexec/claude-desktop-drop")
+assert drop["fetch"].__code__.co_filename == "/usr/local/libexec/claude_drop_content.py"
+bridge = runpy.run_path("/usr/local/libexec/claude-clipboard-bridge")
+assert bridge["content"]["relative_files"].__code__.co_filename == "/usr/local/libexec/claude_clipboard_content.py"
+'
 for pass in 1 2; do
     sleep 1  # The installer names backup archives with second resolution.
     python3 "$src/work/rebuild/guest/deploy.py" install
@@ -274,7 +285,7 @@ for pass in 1 2; do
     cmp "$work/settings.json" "$settings"  # Removed on purpose.
     python3 "$src/work/rebuild/guest/deploy.py" verify
 done
-runuser -u claude -- python3 -B "$src/work/tests/test-xfce-file-paste.py"
+runuser -u claude -- python3 -B "$src/modules/file-paste/tests/test-xfce-file-paste.py"
 rm "$work/packages"
 
 echo '== projects and tools'
@@ -290,7 +301,8 @@ workspace run /bin/bash -c 'ssh -G git@gitlab.example | grep -q "proxycommand /u
 grep -q 3128 /home/claude/.m2/settings.xml /home/claude/.gradle/gradle.properties
 ip netns exec claude-work setpriv --reuid=claude --regid=claude --clear-groups python3 -m http.server 5173 --bind 127.0.0.1 >/dev/null 2>&1 &
 sleep 1
-printf 'GET / HTTP/1.0\r\n\r\n' | claude-port-bridge 5173 | grep -q '200 OK'; echo 'ok   the port bridge reaches a development server'
+# grep -q would exit early and break the pipe while the body still arrives.
+printf 'GET / HTTP/1.0\r\n\r\n' | claude-port-bridge 5173 | grep '200 OK' >/dev/null; echo 'ok   the port bridge reaches a development server'
 for port in 3128 80 70000 'x'; do if claude-port-bridge "$port" </dev/null 2>/dev/null; then echo "FAIL port $port"; exit 1; fi; done
 pkill -f 'http.server 5173'
 
@@ -312,7 +324,7 @@ if [[ -e "$marker" || -e "$flag" ]] || nft list table inet claude_egress | grep 
 fi
 echo 'ok   the port of an earlier local desktop is closed'
 runuser -u claude -- python3 -c 'import gi; gi.require_version("Gtk", "3.0"); print("ok   clipboard bridge dependencies")'
-runuser -u claude -- python3 -B "$src/work/tests/test-xfce-geometry.py"
+runuser -u claude -- python3 -B "$src/modules/xfce/tests/test-geometry.py"
 
 echo '== no proxy on Windows'
 $guard close manual_close

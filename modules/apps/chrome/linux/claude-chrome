@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+if [[ "$EUID" == 0 || ! -r /run/claude-workspace/netns-id ]] ||
+   [[ "$(readlink /proc/self/ns/net)" != "$(cat /run/claude-workspace/netns-id)" ]]; then
+    printf 'Open Chrome from the isolated Claude-WSL desktop.\n' >&2
+    exit 1
+fi
+if [[ ! -x /usr/bin/google-chrome-stable ]]; then
+    printf 'Chrome 还没有安装（/usr/bin/google-chrome-stable）。“更多应用”只提供隔离入口，应用需要另外安装。\n' >&2
+    exit 1
+fi
+export GDK_BACKEND=x11
+unset WAYLAND_DISPLAY
+exec /usr/bin/python3 -I /usr/local/libexec/claude_launch.py chrome "$@"
