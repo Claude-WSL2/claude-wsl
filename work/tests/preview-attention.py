@@ -55,6 +55,7 @@ names = ('claude-native-dialogs', 'claude-clipboard-files', 'preview-notify.py',
          'preview-attention.py')
 sources = {name: (root/'work/linux'/name).read_text(encoding='utf8') for name in names}
 sources['claude-native-input.py'] = (root/'modules/input-method/linux/claude-native-input.py').read_text(encoding='utf8')
+sources['claude_file_transfer.py'] = (root/'shared/file-transfer/linux/claude_file_transfer.py').read_text(encoding='utf8')
 driver = """
 import os, socket, sys
 from pathlib import Path

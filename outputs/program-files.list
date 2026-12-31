@@ -132,6 +132,8 @@ runtime/subscription.cjs
 runtime/vendor/js-yaml.LICENSE
 runtime/vendor/js-yaml.min.js
 version.txt
+shared/file-transfer/linux/claude_file_transfer.py
+shared/file-transfer/windows/Batch.cs
 work/linux/android-bridge-server.py
 work/linux/anysphere.gpg
 work/linux/apt-proxy.conf

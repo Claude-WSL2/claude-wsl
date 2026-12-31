@@ -1,5 +1,5 @@
 function Get-FileHostSource([switch]$DesktopDrop, [switch]$NativeDialogs, [switch]$DesktopShell) {
-    $files = @('Clipboard-Files.cs')
+    $files = @('Clipboard-Files.cs', '../shared/file-transfer/windows/Batch.cs')
     # The drop target and the desktop shell share one window lookup.
     if ($DesktopDrop -or $DesktopShell) { $files += '../modules/desktop/windows/DesktopWindow.cs' }
     if ($DesktopDrop) { $files += 'Desktop-Drop.cs' }

@@ -11,8 +11,10 @@ def load_dialogs(root, linux, module):
     with tempfile.TemporaryDirectory(dir=root) as folder:
         for name in ('claude-native-dialogs', 'claude-clipboard-files'):
             shutil.copyfile(linux / name, Path(folder) / name)
-        helper = Path(__file__).resolve().parents[1] / 'linux/claude-native-input.py'
-        shutil.copyfile(helper, Path(folder) / helper.name)
+        modules = Path(__file__).resolve().parents[2]
+        for helper in (modules / 'input-method/linux/claude-native-input.py',
+                       modules.parent / 'shared/file-transfer/linux/claude_file_transfer.py'):
+            shutil.copyfile(helper, Path(folder) / helper.name)
         return module(str(Path(folder) / 'claude-native-dialogs'))
 
 
