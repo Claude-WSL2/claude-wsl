@@ -1,7 +1,7 @@
 # Windows PowerShell 5.1 STA. Never use the host clipboard or perform a real move.
 param(
     [switch]$ExportBackgroundSample,
-    [ValidateSet('ready','prepare','send','reply')][string]$PrivateClaudeStep
+    [ValidateSet('ready','prepare','send','reply','measure')][string]$PrivateClaudeStep
 )
 $ErrorActionPreference = 'Stop'
 if ($PrivateClaudeStep) {
@@ -74,6 +74,18 @@ public static class PrivateDesktop {
         }
         exit 13
     }
+    if ($PrivateClaudeStep -eq 'measure') {
+        Invoke-TestButton (Find-NamedControl 'New')
+        $edit=Get-TestEditor
+        if (!$edit -or $edit.Current.Value.Trim()) {exit 21}
+        $sample=([string][char]0x4e2d+[char]0x6587+' ABC 0123456789 ')*256
+        try {
+            $edit.SetValue($sample)
+            Start-Sleep -Milliseconds 500
+            if ($edit.Current.Value.Trim() -ne $sample.Trim()) {exit 22}
+        } finally { $edit.SetValue('') }
+        exit 0
+    }
     if ($env:CW_PROMPT -notmatch '^test [0-9a-f]{12} reply only ok$') { exit 14 }
     if ($PrivateClaudeStep -eq 'prepare') {
         Invoke-TestButton (Find-NamedControl 'New')
@@ -111,9 +123,8 @@ public static class PrivateDesktop {
 }
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).ProviderPath
-$source = Get-Content -LiteralPath (Join-Path $root 'outputs/Clipboard-Files.cs') -Encoding UTF8 -Raw
-$source += Get-Content -LiteralPath (Join-Path $root 'outputs/Desktop-Drop.cs') -Encoding UTF8 -Raw
-$source += Get-Content -LiteralPath (Join-Path $root 'outputs/Native-Dialogs.cs') -Encoding UTF8 -Raw
+. (Join-Path $root 'outputs/Clipboard-Files.ps1')
+$source = Get-FileHostSource -DesktopDrop -NativeDialogs
 $source += @"
 namespace ClaudeFilePaste {
     using System;
@@ -234,6 +245,9 @@ namespace ClaudeFilePaste {
                 !DesktopDrop.AppWindow("wslg","RAIL_WINDOW","Conversation - Claude [Claude-WSL]") ||
                 DesktopDrop.AppWindow("mstsc","RAIL_WINDOW","Claude - Mozilla Firefox (Claude-WSL)") ||
                 DesktopDrop.AppWindow("msrdc","RAIL_WINDOW","Claude (Ubuntu)") ||
+                DesktopDrop.AppWindow("msedgewebview2","Chrome_WidgetWin_1","Claude (Claude-WSL)") ||
+                DesktopDrop.AppWindow("powershell","WindowsForms10.Window","Claude (Claude-WSL)") ||
+                DesktopDrop.AppWindow("msrdc","Chrome_WidgetWin_1","Claude (Claude-WSL)") ||
                 DesktopDrop.AppWindow("notepad","RAIL_WINDOW","Claude (Claude-WSL)"))
                 throw new Exception("Wrong app window");
         }

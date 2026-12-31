@@ -1,10 +1,6 @@
 #!/usr/bin/python3
-import os, sys
-if sys.argv[1:] == ['--local']:
-    os.execv('/usr/bin/python3', ['/usr/bin/python3', '/usr/local/libexec/claude-local-desktop.py', 'session'])
 """One persistent XFCE screen, inside the existing claude-work sandbox."""
 import fcntl
-from importlib.machinery import SourceFileLoader
 import json
 import os
 from pathlib import Path
@@ -47,9 +43,20 @@ authority = runtime / 'Xauthority'
 authority.touch(mode=0o600, exist_ok=True)
 subprocess.run(['xauth', '-f', str(authority), 'add', display, '.', secrets.token_hex(16)], check=True, stdout=subprocess.DEVNULL)
 sock = state / 'desktop.sock'
-local = SourceFileLoader('local_desktop', '/usr/local/libexec/claude-local-desktop.py').load_module()
-# Kept across restarts so that a remote client can save it.
-passwd = local.issue_credential(state, keep=True)
+# Kept across restarts so that a remote client can save it. The protocol caps it at 8 characters.
+credential = state / 'credential'
+password = credential.read_text() if credential.is_file() else ''
+if len(password) != 8:
+    password = ''.join(secrets.choice('ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789') for _ in range(8))
+# VNC password files are only obfuscated, with this fixed and public key.
+obfuscated = subprocess.run(['/usr/bin/openssl', 'enc', '-des-ecb', '-K', 'e84ad660c4721ae0', '-nopad',
+                             '-provider', 'legacy', '-provider', 'default'],
+                            input=password.encode(), check=True, capture_output=True).stdout
+passwd = state / 'vnc.passwd'
+for path, data in ((credential, password.encode()), (passwd, obfuscated)):
+    path.unlink(missing_ok=True)
+    with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), 'wb') as f:
+        f.write(data)
 if sock.exists():
     old=state/'session.json'
     if old.exists():

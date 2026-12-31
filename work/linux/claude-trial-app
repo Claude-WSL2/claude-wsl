@@ -18,7 +18,6 @@ case "${1:-}" in
     codex-desktop) exec /usr/local/bin/codex-desktop-isolated ;;
     codex-cli) exec xfce4-terminal --disable-server --working-directory="$HOME/projects" --command=/home/claude/.local/bin/codex ;;
     claude)
-        if [[ "${CLAUDE_LOCAL_DESKTOP:-}" == 1 ]]; then exec /usr/local/bin/claude-desktop; fi
         # Keep the Xfce session bus and display so candidates appear inside Xephyr.
         exec /usr/bin/python3 -I /usr/local/libexec/claude_launch.py trial
         ;;

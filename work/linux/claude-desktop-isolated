@@ -15,10 +15,4 @@ if [[ "${CLAUDE_XFCE_TRIAL:-}" == 1 ]]; then
     exec /usr/local/libexec/claude_trial_launch.py /usr/local/bin/claude-desktop "$@"
 fi
 source /etc/claude-workspace/profile.sh
-if /usr/bin/python3 /usr/local/libexec/claude-local-desktop.py app-check; then
-    exec /usr/bin/python3 /usr/local/libexec/claude-local-desktop.py app-exec claude "$@"
-else
-    local_target_status=$?
-    if [[ "$local_target_status" != 20 ]]; then exit "$local_target_status"; fi
-fi
 exec /usr/bin/python3 -I /usr/local/libexec/claude_launch.py claude "$@"

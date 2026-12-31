@@ -1,7 +1,4 @@
 #!/usr/bin/python3
-import os, sys
-if len(sys.argv) == 2 and sys.argv[1].startswith('local-'):
-    os.execv('/usr/bin/python3', ['/usr/bin/python3', '/usr/local/libexec/claude-local-desktop.py', sys.argv[1]])
 """Root-only management; desktop, relay and RDP workers are unprivileged."""
 import fcntl
 import grp

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import secrets
 import select
 import socket
@@ -144,46 +145,40 @@ def claude_storage(root):
     # an app, changing the input method or requiring a live network namespace.
     # Keep the real command builder and shell dispatch. Substitute only the
     # namespace file and final external processes in the temporary helper.
+    deploy = module('../rebuild/guest/deploy.py')
+    rows = json.loads((WORK / 'rebuild/guest/files.json').read_text())
+    sources = deploy.source_names(rows)
+    installed = {row['path']: WORK.parent / sources[row['source']] for row in rows}
     helper = root / 'claude_launch.py'
-    code = (LINUX / helper.name).read_text().replace('/run/claude-workspace/netns-id', str(root / 'netns-id'))
+    code = installed['/usr/local/libexec/claude_launch.py'].read_text().replace('/run/claude-workspace/netns-id', str(root / 'netns-id'))
     code = code.replace('/usr/local/bin/claude-input-method', '/bin/true')
     helper.write_text(code.replace('os.execv(command[0], command)', 'print(json.dumps(command))').replace(
         'import sys', 'import sys, json'))
-    for name, args in [('claude-desktop-isolated', ['claude://test', '/tmp/中文 文件']),
+    for name, args in [('claude-desktop', ['claude://test', '/tmp/中文 文件']),
                        ('claude-trial-app', ['claude']), ('codex-desktop-isolated', ['codex://test']),
                        ('claude-chrome', ['about:blank'])]:
-        script = (LINUX / name).read_text().replace('/run/claude-workspace/netns-id', str(root / 'netns-id'))
+        script = installed['/usr/local/bin/' + name].read_text().replace('/run/claude-workspace/netns-id', str(root / 'netns-id'))
         script = script.replace('source /etc/claude-workspace/profile.sh', ':')
         script = script.replace('/usr/local/libexec/claude_launch.py', str(helper))
-        script = script.replace('/usr/bin/python3 /usr/local/libexec/claude-local-desktop.py app-check',
-                                '(exit 20)')
         def run_shell(*values, **env):
             return subprocess.run(['bash', '-c', script, name, *values], text=True, capture_output=True,
                                   env=dict(HOME=str(root), PATH='/usr/bin:/bin', **env))
         result = run_shell(*args)
         assert result.returncode == 0, result.stderr
         argv = json.loads(result.stdout)
-        assert argv.count('--password-store=basic') == int(name in ('claude-desktop-isolated', 'claude-trial-app'))
+        assert argv.count('--password-store=basic') == int(name in ('claude-desktop', 'claude-trial-app'))
         assert argv.count('--proxy-server=http://127.0.0.1:3128') == 1
         assert argv.count('--proxy-bypass-list=localhost;127.0.0.1;[::1]') == 1
         assert argv.count('--ozone-platform=x11') == 1
         if name != 'claude-trial-app':
             assert argv[-len(args):] == args
-        if name in ('claude-desktop-isolated', 'codex-desktop-isolated'):
+        if name in ('claude-desktop', 'codex-desktop-isolated'):
             assert run_shell('--no-proxy-server').returncode != 0
-        if name == 'claude-desktop-isolated':
+        if name == 'claude-desktop':
             native = json.loads(run_shell(*args, CLAUDE_NATIVE_DIALOGS='1').stdout)
             assert native[:5] == ['/usr/bin/dbus-run-session', '--', '/usr/bin/python3', '-I',
                                   '/usr/local/libexec/claude-native-dialogs']
             assert native[5:] == argv
-
-    local = module('claude-local-desktop.py')
-    with patch.object(local, 'application_environment', return_value={}), patch.object(os, 'execve') as run:
-        for role in ('claude', 'codex'):
-            local.app_exec([role, role + '://test'])
-            argv = run.call_args.args[1]
-            assert ('--password-store=basic' in argv) == (role == 'claude')
-            assert argv[-1] == role + '://test'
 
 
 def routing(root):
@@ -371,36 +366,9 @@ def clipboard():
                     raise AssertionError(errors)
 
 
-def native_input(root):
-    from gi.repository import Gio
-    dialogs = module('claude-native-dialogs')
-    portal = dialogs.Portal.__new__(dialogs.Portal)
-    portal.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
-    service = ('org.fcitx.Fcitx5',)
-    assert not portal.dbus('NameHasOwner', '(s)', service)
-    config = root / '.config/fcitx5'
-    config.mkdir(parents=True, exist_ok=True)
-    original = b'[Behavior]\nActiveByDefault=False\n'
-    (config / 'config').write_bytes(original)
-    with dialogs.input_method(portal) as module_name:
-        assert module_name == 'fcitx'
-        pid = portal.dbus('GetConnectionUnixProcessID', '(s)', service)
-        env = Path(f'/proc/{pid}/environ').read_bytes().split(b'\0')
-        private = Path(next(item.split(b'=', 1)[1].decode() for item in env
-                            if item.startswith(b'XDG_CONFIG_HOME=')))
-        assert private != config.parent and (private / 'fcitx5/config').read_bytes() == original
-        assert b'--disable=wayland,cloudpinyin,xim' in Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\0')
-    assert not private.exists() and not portal.dbus('NameHasOwner', '(s)', service)
-    assert (config / 'config').read_bytes() == original
-    with patch.object(dialogs, 'FCITX', str(root / 'missing-fcitx')):
-        with dialogs.input_method(portal) as module_name:
-            assert module_name == 'xim'
-
-
-def native_dialogs(root):
+def native_dialogs(root, dialogs):
     import hashlib
     import io
-    dialogs = module('claude-native-dialogs')
     batch = '20261228-123456-' + 'b' * 32
     selection = io.BytesIO(b'project 0\n.\n!\n')
     assert dialogs.receive(selection, root, lambda: True, [('source', root)]) == [root]
@@ -439,11 +407,10 @@ def native_dialogs(root):
         raise AssertionError('Followed a symlink')
 
 
-def portal_save():
+def portal_save(dialogs):
     from gi.repository import GLib
     import io
     import threading
-    dialogs = module('claude-native-dialogs')
     portal = dialogs.Portal.__new__(dialogs.Portal)
     portal.active = lambda: True
     for rename in (False, True):
@@ -625,9 +592,11 @@ def test(root, sample=None):
     from gi.repository import Gtk
     assert Gtk.init_check()[0]
     (root / 'netns-id').write_text(os.readlink('/proc/self/ns/net'))
-    native_dialogs(root)
-    native_input(root)
-    portal_save()
+    suite = runpy.run_path(str(WORK.parent / 'modules/input-method/tests/native.py'))
+    dialogs = suite['load_dialogs'](root, LINUX, module)
+    native_dialogs(root, dialogs)
+    suite['native_input'](root, dialogs)
+    portal_save(dialogs)
     desktop_drop(sample)
     if sample is None:
         installation(root)
