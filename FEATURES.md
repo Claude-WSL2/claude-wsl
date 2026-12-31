@@ -4,25 +4,26 @@
 
 ## 公告
 
-[面板服务](panel/server.cjs) 的 `readNotes` 合并 [历史记录](panel/updates.json) 和 [独立公告](panel/updates/)，按日期、文件名倒序排列。GET `/api/updates` 的 `announcements` 按本安装目录的 `runtime/update-notes-read` 查找首个未读键。[页面](panel/index.html) 的 `openIssue` 自动展示 `firstUnread`，POST `/api/updates-read` 只接受当前快照 id，过期请求不会覆盖回执。
+[公告模块](modules/announcements/README.md) 的 `readNotes` 合并 [历史记录](panel/updates.json) 和 [独立公告](panel/updates/)，按日期、文件名倒序排列。[面板服务](panel/server.cjs) 的 GET `/api/updates` 调用 `announcements.read()`，按本安装目录的 `runtime/update-notes-read` 查找首个未读键。[公告页面脚本](modules/announcements/panel/view.js) 的 `openIssue` 自动展示 `firstUnread`，POST `/api/updates-read` 只接受当前快照 id，过期请求不会覆盖回执。
 
 在 `panel/updates/` 新增一个 `YYYY-MM-DD-HHmmss-topic.json` 对象，24 小时制，主题用小写英文、数字和连字符。保留所有历史，安装器动态枚举，无需逐条改清单。`date` 与文件日期一致，`items` 至少一项，用中文填写 `title`、`summary`、`detail`，说明实际变化、用法和限制。`icon` 选 files、desktop、weather、network 或 news，试用项加 `"trial": true`。
 
-`node --test --test-name-pattern=announcement work/tests/test-panel.cjs`。检查 PR 历史时先把环境变量 `PANEL_NOTES_BASE` 设为基线提交。
+独立测试用 `node --test modules/announcements/tests/announcements.test.cjs modules/announcements/tests/api.test.cjs`，接口和公告规范用 `node --test --test-name-pattern=announcement work/tests/test-panel.cjs`。检查 PR 历史时先把环境变量 `PANEL_NOTES_BASE` 设为基线提交。
 
 ## 启动
 
-[启动设置](panel/index.html) 的 `fillLaunch` 和 `launchSave` 经[服务](panel/server.cjs) GET/POST `/api/launch` 读写。[偏好](panel/launch.cjs) 的 `save` 只保存校验过的字段到本安装的 `runtime/launch.json`。`read` 从保存值（缺失或损坏用默认值）依次应用环境变量和临时选项，返回 `effective`。[Get-LaunchPlan](outputs/Launch.ps1) 按命令选择适用项。完全退出应用再启动验证。
+[设置按钮](modules/launch/panel/launch-button.html) 打开[启动设置](modules/launch/panel/launch.html)。[交互脚本](modules/launch/panel/launch.js) 的 `fillLaunch` 和 `launchSave` 经[服务](panel/server.cjs) GET/POST `/api/launch` 读写。[兼容入口](panel/launch.cjs) 定位配置文件，[偏好模块](modules/launch/panel/launch.cjs) 的 `save` 只保存校验过的字段到本安装的 `runtime/launch.json`。`read` 从保存值（缺失或损坏用默认值）依次应用环境变量和临时选项，返回 `effective`。[Get-LaunchPlan](outputs/Launch.ps1) 按命令选择适用项。完全退出应用再启动验证。
 
-`pointerSize` 为 1–9999 或 auto。手动值可由 Windows 的 `XCURSOR_SIZE` 覆盖，自动值由 [Get-LaunchPointerSize](outputs/Wslg-Pointer.ps1) 根据 Windows 和 WSLg 缩放换算。[启动器](outputs/Start-Claude-WSL.ps1) 通过 WSLENV 传递 `CLAUDE_WSLG_POINTER/u` 并恢复环境。[workspace-manager](work/linux/workspace-manager) 优先取已有 `XCURSOR_SIZE`，清空环境、降权后由 [workspace-launch](work/linux/workspace-launch) 的 `uses_wslg_pointer` 识别图形命令及原生对话框的 `/usr/bin/env CLAUDE_NATIVE_DIALOGS=1` 包装，再导出合法尺寸。普通 shell 和 Xfce 不沿用该设置。
+`pointerSize` 为 1–9999 或 auto。手动值可由 Windows 的 `XCURSOR_SIZE` 覆盖，自动值由 [Get-LaunchPointerSize](modules/launch/windows/Wslg-Pointer.ps1) 根据 Windows 和 WSLg 缩放换算。[启动器](outputs/Start-Claude-WSL.ps1) 通过 WSLENV 传递 `CLAUDE_WSLG_POINTER/u` 并恢复环境。[workspace-manager](work/linux/workspace-manager) 优先取已有 `XCURSOR_SIZE`，清空环境、降权后由 [workspace-launch](work/linux/workspace-launch) 调用 [uses_wslg_pointer](modules/launch/linux/wslg-pointer) 识别图形命令及原生对话框的 `/usr/bin/env CLAUDE_NATIVE_DIALOGS=1` 包装，再导出合法尺寸。普通 shell 和 Xfce 不沿用该设置。
 
+- [模块说明和三端离线交接测试](modules/launch/README.md)
 - 面板运行 `node --test --test-name-pattern="launch preferences" work/tests/test-panel.cjs`
 - Windows 运行 `powershell.exe -NoProfile -File work/tests/Test-WslgPointer.ps1`
 - Bash 运行 `bash work/tests/test-pointer-launch.sh`，仅验证筛选逻辑
 
 ## 拖放
 
-先看[启动](#启动)的偏好读写。页面关闭 `filePaste` 时仅禁用拖放控件，保留 `saved.dragDrop`。[read](panel/launch.cjs) 最后执行 `effective.dragDrop &&= effective.filePaste`，所以重新开启粘贴能恢复原选择。启动计划还限定 Claude Desktop，[启动器](outputs/Start-Claude-WSL.ps1) 检查 Linux 接收脚本可读才给 [Start-FilePasteHost](outputs/Clipboard-Files.ps1) 开启拖放。
+先看[启动](#启动)的偏好读写。页面关闭 `filePaste` 时仅禁用拖放控件，保留 `saved.dragDrop`。[read](modules/launch/panel/launch.cjs) 最后执行 `effective.dragDrop &&= effective.filePaste`，所以重新开启粘贴能恢复原选择。启动计划还限定 Claude Desktop，[启动器](outputs/Start-Claude-WSL.ps1) 检查 Linux 接收脚本可读才给 [Start-FilePasteHost](outputs/Clipboard-Files.ps1) 开启拖放。
 
 `node --test --test-name-pattern="launch preferences|launch dialog" work/tests/test-panel.cjs` 验证保存与生效值。启动计划复用上面的 Windows 测试。
 
@@ -43,7 +44,7 @@
 | 桌面集成 | [剪贴板](outputs/Clipboard-Bridge.ps1)、[Xfce](outputs/Start-Trial-Desktop.ps1) |
 | 浏览器与文件打开 | [模块说明](modules/open-files/README.md)、[链接与 MIME 分派](modules/open-files/linux/claude_open_files.py)、[离线测试](modules/open-files/tests/test_open_files.py) |
 | 磁盘空间提示 | [Windows 检查](outputs/Disk-Space.ps1)、[Linux 写入检查](work/linux/workspace-manager) 的 `check_disk`，失败码 80 |
-| 诊断与测试 | [诊断](outputs/Diagnose.ps1)、[测试指南](work/tests/README.md)、[按路径选择测试](work/tests/select-tests.py) |
+| 诊断与测试 | [只读诊断](modules/diagnostics/README.md)（[兼容入口](outputs/Diagnose.ps1)、[报告与脱敏](modules/diagnostics/windows/Diagnose.ps1)、[专项测试](modules/diagnostics/tests/Test-Diagnose.ps1)）、[测试指南](work/tests/README.md)、[按路径选择测试](work/tests/select-tests.py) |
 
 ### 面板资源
 

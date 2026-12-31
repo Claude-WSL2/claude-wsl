@@ -5,6 +5,14 @@ const path = require('node:path');
 const { checkReparsePoints } = require('../work/rebuild/guest/sources.cjs');
 const root = path.dirname(__dirname);
 const fragments = [
+  ['launch-button.html', 'modules/launch/panel/launch-button.html'],
+  ['launch.html', 'modules/launch/panel/launch.html'],
+  ['launch.js', 'modules/launch/panel/launch.js'],
+  ['announcements-button.html', 'modules/announcements/panel/button.html'],
+  ['announcements-icons.html', 'modules/announcements/panel/icons.html'],
+  ['announcements.css', 'modules/announcements/panel/view.css'],
+  ['announcements.html', 'modules/announcements/panel/view.html'],
+  ['announcements.js', 'modules/announcements/panel/view.js'],
   ['moved.css', 'panel/moved.css'],
   ['moved.html', 'panel/moved.html'],
   ['moved.js', 'panel/moved.js'],

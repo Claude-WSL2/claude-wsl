@@ -10,6 +10,13 @@ work/linux/preview-imports.py
 work/linux/preview-notify.py
 work/linux/preview-attention.py
 LICENSE
+modules/announcements/announcements.cjs
+modules/announcements/panel/button.html
+modules/announcements/panel/icons.html
+modules/announcements/panel/view.css
+modules/announcements/panel/view.html
+modules/announcements/panel/view.js
+modules/diagnostics/windows/Diagnose.ps1
 modules/forward/linux/claude-port-bridge
 modules/forward/windows/Forward-Port.cjs
 modules/input-method/linux/claude-input-method
@@ -18,6 +25,12 @@ modules/input-method/linux/claude-native-input.py
 modules/input-method/linux/claude-xfce-input.sh
 modules/input-method/linux/fcitx5-config
 modules/input-method/linux/fcitx5-profile
+modules/launch/linux/wslg-pointer
+modules/launch/panel/launch-button.html
+modules/launch/panel/launch.cjs
+modules/launch/panel/launch.html
+modules/launch/panel/launch.js
+modules/launch/windows/Wslg-Pointer.ps1
 modules/open-files/linux/claude-browser.sh
 modules/open-files/linux/claude-code-url-handler.desktop
 modules/open-files/linux/claude-files.desktop

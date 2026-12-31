@@ -140,6 +140,8 @@ jobs:
       - name: WSLg pointer scaling
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-WslgPointer.ps1
+      - name: Offline launch handoff through Git Bash
+        run: node --test modules/launch/tests/test-handoff.cjs
       - name: Xfce clipboard protocol and reconnect
         shell: cmd
         run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File work\tests\Test-ClipboardBridge.ps1
@@ -158,9 +160,9 @@ jobs:
       - name: Native Shell move of a disposable file
         shell: cmd
         run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File work\tests\Test-ClipboardShell.ps1
-      - name: Downloads through the system proxy
+      - name: Downloads through the fixed exit
         shell: cmd
-        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-Download.ps1 -ChangeSystemProxy
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-Download.ps1
       - name: Diagnostic report without secrets
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-Diagnose.ps1
