@@ -10,6 +10,10 @@ for argument in "$@"; do
         *) printf 'Only application links and local file paths are accepted.\n' >&2; exit 1 ;;
     esac
 done
+if [[ ! -x /usr/bin/chatgpt ]]; then
+    printf 'ChatGPT 还没有安装（/usr/bin/chatgpt）。“更多应用”只提供隔离入口，应用需要另外安装。\n' >&2
+    exit 1
+fi
 trial_display=${CLAUDE_TRIAL_DISPLAY:-}
 source /etc/claude-workspace/profile.sh
 if [[ "$trial_display" =~ ^:[0-9]+$ ]]; then export DISPLAY="$trial_display"; fi

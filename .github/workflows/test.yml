@@ -76,6 +76,7 @@ jobs:
       - run: bash modules/open-files/tests/launch.sh
       - run: python3 -B modules/claude-code/tests/test_settings.py
       - run: bash modules/claude-code/tests/launch.sh
+      - run: python3 -B modules/apps/openai/tests/test_openai.py
       - run: bash work/tests/test-apt.sh
       - run: bash work/tests/test-disk-check.sh
       - run: python3 -B work/rebuild/guest/deploy.py check-sources
