@@ -1,0 +1,11 @@
+<dialog id="links" aria-labelledby="linksTitle">
+  <h2 id="linksTitle">Windows 快捷方式</h2>
+  <p class="dim">勾选要创建的位置，取消勾选可移除快捷方式。开始菜单中的入口放在 Claude-WSL 文件夹里。</p>
+  <table><thead><tr><th scope="col">应用</th><th scope="col">桌面</th><th scope="col">开始菜单</th></tr></thead><tbody id="linkRows"></tbody></table>
+  <p class="dim" id="linksNote" hidden>“—”表示位置不可用或已有其他同名文件，将保留原样。</p>
+  <div class="actions end">
+    <button type="button" id="linksDefault">恢复默认</button>
+    <button type="button" id="linksCancel">取消</button>
+    <button type="button" id="linksApply" class="main" disabled>应用更改</button>
+  </div>
+</dialog>

@@ -1,4 +1,5 @@
 // The only place that touches Windows and WSL. Arguments are arrays; no shell strings.
+const { shortcutArgs } = require('../modules/shortcuts/panel/shortcuts.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
@@ -116,8 +117,7 @@ module.exports = {
       { stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true,
         env: { ...process.env, ...(hold ? { CLAUDE_WSL_HOLD: '1' } : {}) } }).on('error', () => {});
   },
-  shortcuts: (root, changes) => run(POWERSHELL, ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File',
-    path.join(root, 'outputs', 'Shortcuts.ps1'), ...(changes ? ['apply', '-Changes', changes.join(',')] : ['list'])]),
+  shortcuts: (root, changes) => run(POWERSHELL, shortcutArgs(root, changes)),
   assist: (root, what) => run(POWERSHELL, ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'outputs', 'Assist.ps1'), what], { timeout: 1800 * 1000 }),
   // Starts the distribution. "complete" as in Test-Installed of Setup.ps1, then the components.
   guestState: () => guest(['/bin/bash', '-c', 'if test -x ' + GUARD + ' && grep -q claude-egress-guard /etc/wsl.conf; then echo complete; cat /var/lib/claude-workstation-rebuild/components.json 2>/dev/null; else echo unfinished; fi; exit 0'], { timeout: 60000 }),
