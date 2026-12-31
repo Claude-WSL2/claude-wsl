@@ -1,9 +1,6 @@
 ﻿$ErrorActionPreference='Stop'
-$root=Resolve-Path "$PSScriptRoot/../../outputs"
-$code=foreach($name in 'Clipboard-Files.cs','Desktop-Drop.cs','Native-Dialogs.cs','Preview-Shell.cs'){
-    [IO.File]::ReadAllText((Join-Path $root $name))
-}
-$source=$code -join [Environment]::NewLine
+. (Join-Path $PSScriptRoot "../../outputs/Clipboard-Files.ps1")
+$source=Get-FileHostSource -DesktopDrop -NativeDialogs -DesktopShell
 $marker='using (var peer = Process.Start(start))'
 if ($source.Split([string[]]@($marker),[StringSplitOptions]::None).Length -ne 2) {throw 'Missing isolated test seam'}
 $fixture=@'

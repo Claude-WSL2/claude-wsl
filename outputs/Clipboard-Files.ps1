@@ -1,15 +1,16 @@
+function Get-FileHostSource([switch]$DesktopDrop, [switch]$NativeDialogs, [switch]$DesktopShell) {
+    $files = @('Clipboard-Files.cs')
+    # The drop target and the desktop shell share one window lookup.
+    if ($DesktopDrop -or $DesktopShell) { $files += '../modules/desktop/windows/DesktopWindow.cs' }
+    if ($DesktopDrop) { $files += 'Desktop-Drop.cs' }
+    if ($NativeDialogs) { $files += 'Native-Dialogs.cs' }
+    if ($DesktopShell) { $files += 'Preview-Shell.cs' }
+    -join @($files | ForEach-Object { Get-Content -LiteralPath (Join-Path $PSScriptRoot $_) -Raw -Encoding UTF8 -ErrorAction Stop })
+}
+
 function Initialize-FileHost([switch]$DesktopDrop, [switch]$NativeDialogs, [switch]$DesktopShell) {
     if ('ClaudeFilePaste.Host' -as [type]) { return }
-    $source = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Clipboard-Files.cs') -Raw -Encoding UTF8
-    if ($DesktopDrop) {
-        $source += Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Desktop-Drop.cs') -Raw -Encoding UTF8
-    }
-    if ($NativeDialogs) {
-        $source += Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Native-Dialogs.cs') -Raw -Encoding UTF8
-    }
-    if ($DesktopShell) {
-        $source += Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Preview-Shell.cs') -Raw -Encoding UTF8
-    }
+    $source = Get-FileHostSource -DesktopDrop:$DesktopDrop -NativeDialogs:$NativeDialogs -DesktopShell:$DesktopShell
     Add-Type -TypeDefinition $source -ReferencedAssemblies System.Windows.Forms,System.Drawing,System.Web.Extensions,System.Core
 }
 

@@ -10,6 +10,7 @@ work/linux/preview-imports.py
 work/linux/preview-notify.py
 work/linux/preview-attention.py
 LICENSE
+modules/desktop/windows/DesktopWindow.cs
 modules/announcements/announcements.cjs
 modules/announcements/panel/button.html
 modules/announcements/panel/icons.html
