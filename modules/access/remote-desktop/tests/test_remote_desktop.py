@@ -35,7 +35,8 @@ class RemoteDesktop(unittest.TestCase):
             '/run/claude-workspace': self.tmp / 'workspace', 'os.geteuid() == 0 or ': ''})
 
     def control(self, *args):
-        source = {'os.geteuid() != 0': 'False', '/run/claude-remote-desktop': self.tmp / 'run',
+        source = {'os.geteuid() != 0': 'False', "pwd.getpwnam('claude')": 'pwd.getpwuid(os.getuid())',
+                  '/run/claude-remote-desktop': self.tmp / 'run',
                   '/etc/claude-workspace/remote-desktop.enabled': self.tmp / 'enabled',
                   '/home/claude/.local/state/claude-remote-desktop': self.tmp / 'state',
                   "    data = json.loads(run(['ip','-j','route']).stdout)\n": "    return '192.0.2.1','192.0.2.2'\n"}
