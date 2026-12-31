@@ -61,13 +61,19 @@ jobs:
       - run: docker run --rm --network none -v "$PWD:/src:ro" ubuntu:24.04 bash /src/modules/app-maintenance/tests/install-apps.sh
       - run: python3 -B shared/file-transfer/tests/test-transfer.py
       - run: python3 work/tests/test-clipboard-files.py
+      - run: python3 -B modules/file-paste/tests/test-terminal.py
+      - run: python3 -B modules/native-dialogs/tests/test-transfer.py
+      - run: python3 -B modules/drag-drop/tests/test-drop.py
       - run: bash work/tests/test-pointer-launch.sh
+      - run: bash work/tests/test-node-warning.sh
       - run: bash modules/input-method/tests/settings.sh
       - run: bash modules/input-method/tests/shared.sh
       - run: bash work/tests/xfce-input.sh
       - run: python3 -B modules/input-method/tests/offline.py
       - run: python3 -B modules/open-files/tests/test_open_files.py
       - run: bash modules/open-files/tests/launch.sh
+      - run: python3 -B modules/claude-code/tests/test_settings.py
+      - run: bash modules/claude-code/tests/launch.sh
       - run: bash work/tests/test-apt.sh
       - run: bash work/tests/test-disk-check.sh
       - run: python3 -B work/rebuild/guest/deploy.py check-sources
@@ -163,9 +169,12 @@ jobs:
       - name: Windows file paste and simulated Shell acknowledgement
         shell: cmd
         run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File work\tests\Test-ClipboardFiles.ps1
+      - name: Native dialog framing and verified saves
+        shell: cmd
+        run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File modules\native-dialogs\tests\Test-NativeDialogs.ps1
       - name: Native Shell move of a disposable file
         shell: cmd
-        run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File work\tests\Test-ClipboardShell.ps1
+        run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File modules\file-paste\tests\Test-ClipboardShell.ps1
       - name: Downloads through the fixed exit
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-Download.ps1
