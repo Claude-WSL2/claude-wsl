@@ -189,7 +189,7 @@ public static class ClaudeClipboardBridge
     }
 
     // A legacy peer sends ready directly. Only the Trial supervisor may
-    // announce a private attachment, never a Remote or clipboard process.
+    // announce a private attachment, never a clipboard process.
     static string Pump(Process peer, Process desktop, bool offer, bool reconnect)
     {
         lastHash = null;
@@ -318,43 +318,34 @@ public static class ClaudeClipboardBridge
         }
     }
 
-    public static int Run(string prefix, string logPath) { return Run(prefix, logPath, "Trial", "1920x1080"); }
-    public static int Run(string prefix, string logPath, string backend, string resolution, bool shareFiles = true)
+    public static int Run(string prefix, string logPath) { return Run(prefix, logPath, true); }
+    public static int Run(string prefix, string logPath, bool shareFiles)
     {
         ShareFiles = shareFiles;
-        if (backend != "Trial" && backend != "Remote") throw new ArgumentException("Invalid desktop backend");
-        if (resolution != "1920x1080" && resolution != "2560x1440") throw new ArgumentException("Invalid desktop resolution");
         Environment.SetEnvironmentVariable("WSL_UTF8", "1");
-        bool trial = backend == "Trial";
         notified = false;
         string size = Environment.GetEnvironmentVariable("CLAUDE_TRIAL_SIZE") ?? "";
         string geometry = Regex.IsMatch(size, @"\A[0-9]{3,4}x[0-9]{3,4}\z") ? "CLAUDE_TRIAL_SIZE=" + size + " " : "";
-        string command = trial ? geometry + "CLAUDE_CLIPBOARD_MODE=attach-v1 /usr/local/bin/claude-trial-desktop"
-            : "CLAUDE_LOCAL_GEOMETRY=" + resolution + " /usr/local/bin/claude-remote-session --local";
+        string command = geometry + "CLAUDE_CLIPBOARD_MODE=attach-v1 /usr/local/bin/claude-trial-desktop";
         using (log = new StreamWriter(logPath, true, Encoding.UTF8))
         using (var peer = Start(prefix, command))
         {
             var errors = peer.StandardError.ReadToEndAsync();
             try
             {
-                var id = Pump(peer, null, trial, false);
+                var id = Pump(peer, null, true, false);
                 if (id != null) Attach(prefix, peer, id);
             }
             catch (Exception error)
             {
                 Log("Bridge failure: " + error.GetType().Name);
-                if (!trial) return 1;
             }
             finally
             {
-                if (!trial) StopPeer(peer);
-                else
-                {
-                    try { peer.StandardInput.Close(); } catch (Exception) { }
-                    // Old Linux versions can still own both pipes. A clipboard
-                    // error must never result in killing the trial launcher.
-                    peer.WaitForExit();
-                }
+                try { peer.StandardInput.Close(); } catch (Exception) { }
+                // Old Linux versions can still own both pipes. A clipboard
+                // error must never result in killing the trial launcher.
+                peer.WaitForExit();
             }
             if (peer.ExitCode != 0 && errors.Wait(2000))
             {

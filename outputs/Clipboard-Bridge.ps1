@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$Gateway, [ValidateSet('Trial','Remote')][string]$Backend = 'Trial', [ValidateSet('1920x1080','2560x1440')][string]$Resolution = '1920x1080', [string]$LaunchOptions)
+param([Parameter(Mandatory=$true)][string]$Gateway, [string]$LaunchOptions)
 $ErrorActionPreference = 'Stop'
 if ([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') { throw 'Clipboard bridge requires STA.' }
 [void][Net.IPAddress]::Parse($Gateway)
@@ -11,9 +11,9 @@ Add-Type -TypeDefinition $source -ReferencedAssemblies System.Windows.Forms,Syst
 . (Join-Path $PSScriptRoot 'Launch.ps1')
 $plan = Get-LaunchPreferences $LaunchOptions
 $prefix = (Get-WorkspaceArguments run $Gateway @('/usr/bin/env','CLAUDE_CLIPBOARD_STDIO=1')) -join ' '
-$filePaste = if ($plan.filePaste) { Start-FilePasteHost $Gateway $Backend }
+$filePaste = if ($plan.filePaste) { Start-FilePasteHost $Gateway trial }
 try {
-    exit [ClaudeClipboardBridge]::Run($prefix, (Join-Path $PSScriptRoot ('clipboard-bridge-' + $Backend.ToLowerInvariant() + '-' + $PID + '.log')), $Backend, $Resolution, $plan.filePaste)
+    exit [ClaudeClipboardBridge]::Run($prefix, (Join-Path $PSScriptRoot "clipboard-bridge-trial-$PID.log"), $plan.filePaste)
 } finally {
     if ($filePaste) { $filePaste.Dispose() }
 }

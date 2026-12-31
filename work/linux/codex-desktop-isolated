@@ -12,11 +12,5 @@ for argument in "$@"; do
 done
 trial_display=${CLAUDE_TRIAL_DISPLAY:-}
 source /etc/claude-workspace/profile.sh
-if /usr/bin/python3 /usr/local/libexec/claude-local-desktop.py app-check; then
-    exec /usr/bin/python3 /usr/local/libexec/claude-local-desktop.py app-exec codex "$@"
-else
-    local_target_status=$?
-    if [[ "$local_target_status" != 20 ]]; then exit "$local_target_status"; fi
-fi
 if [[ "$trial_display" =~ ^:[0-9]+$ ]]; then export DISPLAY="$trial_display"; fi
 exec /usr/bin/python3 -I /usr/local/libexec/claude_launch.py codex "$@"

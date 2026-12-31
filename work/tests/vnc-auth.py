@@ -1,10 +1,9 @@
 """Check that the desktop socket accepts only the generated password."""
-from importlib.machinery import SourceFileLoader
 import pathlib
 import socket
+import subprocess
 import sys
 
-local = SourceFileLoader('local_desktop', '/usr/local/libexec/claude-local-desktop.py').load_module()
 SOCKET = pathlib.Path('/home/claude/.local/state/claude-remote-desktop/desktop.sock')
 
 
@@ -22,7 +21,8 @@ def attempt(password):
         while len(challenge) < 16:
             challenge += s.recv(16 - len(challenge))
         key = bytes(int(f'{b:08b}'[::-1], 2) for b in password.encode().ljust(8, b'\0'))
-        s.sendall(local.des_encrypt(challenge, key))
+        s.sendall(subprocess.run(['openssl', 'enc', '-des-ecb', '-K', key.hex(), '-nopad', '-provider', 'legacy'],
+                                 input=challenge, check=True, capture_output=True).stdout)
         return int.from_bytes(s.recv(4), 'big') == 0
 
 
