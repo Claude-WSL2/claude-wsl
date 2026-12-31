@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-31",
+  "items": [
+    {
+      "icon": "files",
+      "title": "MySQL 和 Redis 可以直接安装了",
+      "summary": "“开发数据库”改用 Ubuntu 自带的 MySQL 8.0 和 Redis，不再包含 MinIO。",
+      "detail": "在面板的“安装内容”勾选“开发数据库”并更新，再到 Claude-WSL 终端运行 devservices init 创建空数据库，运行 devservices start 启动。以前用离线包装过的，要在 Windows 运行一次 .\\Claude-WSL.cmd setup -Components devdata 才会换成 Ubuntu 的程序。换之前会把 MySQL 数据完整复制一份，空间不够就不启动。如果旧数据来自更新的 MySQL，会继续用原来的程序。MinIO 的文件保留在 ~/.local/var/minio，取出方法见 modules/dev-data/README.md。"
+    }
+  ]
+}

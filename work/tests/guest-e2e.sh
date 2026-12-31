@@ -251,8 +251,8 @@ settings.write_text(json.dumps({**data, 'model': 'opus'}, indent=2))
 written.write_text(json.dumps({**json.loads(written.read_text()), str(settings): 'older release'}))
 PY
 cp "$settings" "$work/settings.json"
-workspace admin /bin/bash "$src/work/linux/bootstrap.sh" --packages-only --with desktop,ssh,devtools >"$work/apt.log" 2>&1 || { tail -40 "$work/apt.log"; exit 1; }
-python3 "$src/work/rebuild/guest/deploy.py" install --with desktop,ssh,devtools 2>/dev/null
+workspace admin /bin/bash "$src/work/linux/bootstrap.sh" --packages-only --with desktop,ssh,devtools,devdata >"$work/apt.log" 2>&1 || { tail -40 "$work/apt.log"; exit 1; }
+python3 "$src/work/rebuild/guest/deploy.py" install --with desktop,ssh,devtools,devdata 2>/dev/null
 grep -q '^# mine' /home/claude/.bashrc
 [[ "$(diff "$work/settings.json" "$settings" | grep -c '^>')" == 2 && "$(stat -c '%U %a' "$settings")" == 'claude 600' ]]
 grep -q '"refreshInterval": 5' "$settings"; echo 'ok   an update adds the status line refresh to edited settings'
@@ -295,6 +295,22 @@ sleep 1
 printf 'GET / HTTP/1.0\r\n\r\n' | claude-port-bridge 5173 | grep -q '200 OK'; echo 'ok   the port bridge reaches a development server'
 for port in 3128 80 70000 'x'; do if claude-port-bridge "$port" </dev/null 2>/dev/null; then echo "FAIL port $port"; exit 1; fi; done
 pkill -f 'http.server 5173'
+
+echo '== development databases'
+databases() { workspace run /home/claude/.local/bin/devservices "$@"; }
+if databases start >"$work/databases.log"; then echo 'FAIL MySQL started without data'; exit 1; fi
+grep -q 'run: devservices init' "$work/databases.log"
+databases init
+databases start
+for _ in {1..60}; do databases status >"$work/databases.log"; grep -q down "$work/databases.log" || break; sleep 1; done
+if grep down "$work/databases.log"; then tail -5 /home/claude/.local/var/mysql/log/error.log; exit 1; fi
+[[ "$(workspace run /home/claude/.local/bin/redis-cli ping)" == PONG ]]
+password=$(sed -n 's/.*root@localhost: //p' /home/claude/.local/var/mysql/log/error.log)
+workspace run /bin/bash -c 'MYSQL_PWD=$1 ~/.local/bin/mysql --connect-expired-password -uroot -e "ALTER USER USER() IDENTIFIED BY \"e2e\"" && MYSQL_PWD=e2e ~/.local/bin/mysql -uroot -Ne "SELECT 1"' test "$password" | grep -qx 1
+[[ "$(ip netns exec claude-work ss -ltnH | awk '$4 ~ /:(3306|33060|6379)$/ {print $4}' | sort | tr '\n' ' ')" == '127.0.0.1:3306 127.0.0.1:6379 ' ]]
+[[ "$(ps -o user= -C mysqld,redis-server | sort -u)" == claude ]]
+databases init | grep -q 'left alone'
+databases stop; echo 'ok   MySQL and Redis run as the user on loopback only'
 
 echo '== remote desktop'
 workspace run claude-remote-session >"$work/session.log" 2>&1 &

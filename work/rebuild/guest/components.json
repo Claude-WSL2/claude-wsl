@@ -134,11 +134,14 @@
   },
   "devdata": {
     "label": "开发数据库",
-    "about": "用户态 MySQL、Redis 和 MinIO 的启动脚本。程序文件只包含在离线发布包中。",
+    "about": "MySQL 8.0 和 Redis，来自 Ubuntu 软件源，只在本机地址监听，需要时手动启动。",
     "requires": [
       "core"
     ],
-    "packages": [],
-    "offline": true
+    "packages": [
+      "mysql-client-core-8.0",
+      "mysql-server-core-8.0",
+      "redis-server"
+    ]
   }
 }

@@ -1601,6 +1601,16 @@
       "media": false
     },
     {
+      "name": "libaio1t64",
+      "version": "0.3.113-6build1.1",
+      "arch": "amd64",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/liba/libaio/libaio1t64_0.3.113-6build1.1_amd64.deb",
+      "sha256": "433212b33e26d424605c01cec1de33b63f2cc12870987b4cb7b3625baba66a19",
+      "size": 7210,
+      "auto": true,
+      "media": true
+    },
+    {
       "name": "libaom3",
       "version": "3.8.2-2ubuntu0.2",
       "arch": "amd64",
@@ -1759,6 +1769,16 @@
       "size": 22860,
       "auto": true,
       "media": false
+    },
+    {
+      "name": "libatomic1",
+      "version": "14.2.0-4ubuntu2~24.04.1",
+      "arch": "amd64",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-14/libatomic1_14.2.0-4ubuntu2~24.04.1_amd64.deb",
+      "sha256": "fe49cbbc7be753528380c724a8eef5f1e31dffa9221f692c5069048d81c7449d",
+      "size": 10466,
+      "auto": true,
+      "media": true
     },
     {
       "name": "libatspi2.0-0t64",
@@ -2617,6 +2637,16 @@
       "url": "https://archive.ubuntu.com/ubuntu/pool/main/libe/libevent/libevent-core-2.1-7t64_2.1.12-stable-9ubuntu2.2_amd64.deb",
       "sha256": "2a5264b572f5fe50fc9d63e115d308c79b9fb746d13cc55b5ea1f0f01a78daa7",
       "size": 91942,
+      "auto": true,
+      "media": true
+    },
+    {
+      "name": "libevent-pthreads-2.1-7t64",
+      "version": "2.1.12-stable-9ubuntu2.2",
+      "arch": "amd64",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/libe/libevent/libevent-pthreads-2.1-7t64_2.1.12-stable-9ubuntu2.2_amd64.deb",
+      "sha256": "0adf5bc30f0326ad4aa36541f4dfa4a0d5f42c5564f74c0112caf8b3c13a7fbb",
+      "size": 7988,
       "auto": true,
       "media": true
     },
@@ -3701,6 +3731,16 @@
       "media": true
     },
     {
+      "name": "libjemalloc2",
+      "version": "5.3.0-2build1",
+      "arch": "amd64",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/universe/j/jemalloc/libjemalloc2_5.3.0-2build1_amd64.deb",
+      "sha256": "0cccf7701765b5a633b964ed551c2bd1c074cad17daea8fa20a4e9cad0adb5a8",
+      "size": 256148,
+      "auto": true,
+      "media": true
+    },
+    {
       "name": "libjpeg-turbo8",
       "version": "2.1.5-2ubuntu2",
       "arch": "amd64",
@@ -3981,6 +4021,16 @@
       "media": false
     },
     {
+      "name": "liblzf1",
+      "version": "3.6-4",
+      "arch": "amd64",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/universe/libl/liblzf/liblzf1_3.6-4_amd64.deb",
+      "sha256": "253182d4718271565d6c24125f27dd93da56fce34b34d8226615cb3553bbe73f",
+      "size": 7624,
+      "auto": true,
+      "media": true
+    },
+    {
       "name": "liblzma5",
       "version": "5.6.1+really5.4.5-1ubuntu0.4",
       "arch": "amd64",
@@ -4047,6 +4097,16 @@
       "url": "https://archive.ubuntu.com/ubuntu/pool/universe/m/md4c/libmd4c0_0.4.8-1build1_amd64.deb",
       "sha256": "34fd2e7a7aa62ada2597cffd4529f086cb5058a6d7ac0048695254bd9fd882d7",
       "size": 42274,
+      "auto": true,
+      "media": true
+    },
+    {
+      "name": "libmecab2",
+      "version": "0.996-14ubuntu4",
+      "arch": "amd64",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/m/mecab/libmecab2_0.996-14ubuntu4_amd64.deb",
+      "sha256": "cc91804dc82ac766833a97288384b7b65762aa26212bb915a556e13430c61745",
+      "size": 200902,
       "auto": true,
       "media": true
     },
@@ -4699,6 +4759,16 @@
       "size": 58876,
       "auto": true,
       "media": false
+    },
+    {
+      "name": "libprotobuf-lite32t64",
+      "version": "3.21.12-8.2ubuntu0.4",
+      "arch": "amd64",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/p/protobuf/libprotobuf-lite32t64_3.21.12-8.2ubuntu0.4_amd64.deb",
+      "sha256": "231a7b9b99e58c1601cd82286f0ed7eb18eaeca24f71350cf4fb13c9d8031ecf",
+      "size": 238890,
+      "auto": true,
+      "media": true
     },
     {
       "name": "libproxy1v5",
@@ -6971,6 +7041,26 @@
       "media": true
     },
     {
+      "name": "mysql-client-core-8.0",
+      "version": "8.0.46-0ubuntu0.24.04.5",
+      "arch": "amd64",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/m/mysql-8.0/mysql-client-core-8.0_8.0.46-0ubuntu0.24.04.5_amd64.deb",
+      "sha256": "2169302de2db7d832bad5428d34492af558b806b8d91ffbc4536da62ab714743",
+      "size": 2661428,
+      "auto": false,
+      "media": true
+    },
+    {
+      "name": "mysql-server-core-8.0",
+      "version": "8.0.46-0ubuntu0.24.04.5",
+      "arch": "amd64",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/m/mysql-8.0/mysql-server-core-8.0_8.0.46-0ubuntu0.24.04.5_amd64.deb",
+      "sha256": "dcdaa64514e05f6c1f4e19767d094392c37495f2917d7c3384f21fd90ff7e8dd",
+      "size": 17621496,
+      "auto": false,
+      "media": true
+    },
+    {
       "name": "nano",
       "version": "7.2-2ubuntu0.2",
       "arch": "amd64",
@@ -8079,6 +8169,26 @@
       "size": 56484,
       "auto": true,
       "media": false
+    },
+    {
+      "name": "redis-server",
+      "version": "5:7.0.15-1ubuntu0.24.04.5",
+      "arch": "amd64",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/universe/r/redis/redis-server_7.0.15-1ubuntu0.24.04.5_amd64.deb",
+      "sha256": "5f41607fb77674078c013b2a6196a748c3a5f6ec4bd3201cd08478dce3e26d05",
+      "size": 51686,
+      "auto": false,
+      "media": true
+    },
+    {
+      "name": "redis-tools",
+      "version": "5:7.0.15-1ubuntu0.24.04.5",
+      "arch": "amd64",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/universe/r/redis/redis-tools_7.0.15-1ubuntu0.24.04.5_amd64.deb",
+      "sha256": "6e5c009ce7761d0a956dafcfcf054ddeecc7a51efcc38215f26bb5794a4e93e1",
+      "size": 1166518,
+      "auto": true,
+      "media": true
     },
     {
       "name": "redsocks",
@@ -9539,10 +9649,6 @@
     "/home/claude/.local/bin/pi": "e79626f2dd6f94aa45d30f3fa63cd84319a6eefcd150b353cfaf274366926774",
     "/home/claude/.local/bin/agy": "b9043860a06a3bfa70b68f06c3d4527abc16207767f14ae9d1e06e3026081862",
     "/home/claude/.local/opt/devin-desktop/3.12.32/usr/share/devin-desktop/devin-desktop": "be79f4206514ab4bcca03fc0752c1cceb8b69c0f8ded32cfcb78953777edbf5d",
-    "/home/claude/.local/opt/minio/minio": "647c21739c3b0397cd489b4f75be5e6917f9a2a1677b84c731555df84511ae14",
-    "/home/claude/.local/opt/minio/mc": "fca960da3f99c1fd4c6336fd39a8fe284bdaa607ade9121502ee90c126a619a1",
-    "/home/claude/.local/opt/mysql/bin/mysqld": "dbd20c317c8505a019e7fac21063fb7d130d7ab4cbc139ce31bc157687ef5071",
-    "/home/claude/.local/opt/pkgroot/usr/bin/redis-server": "8716cd03cf5a0fcd99d0e95f9b04f7983fb134345d6e5802a7f4259af3658b6d",
     "/home/claude/Documents/Codex/tools/computer-use-linux/0.7.35/computer-use-linux": "8944368fd055c0697a362fdfa2f539ef8772a146ca8246dbee48fd3dba91c125"
   },
   "toolsSha256": "9e8f972807582a143f06affdaa0ea3039cf667a707cafb3078d8ae0956032ab7",

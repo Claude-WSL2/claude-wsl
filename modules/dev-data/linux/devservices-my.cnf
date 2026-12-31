@@ -1,5 +1,4 @@
 [mysqld]
-basedir=/home/claude/.local/opt/mysql
 datadir=/home/claude/.local/var/mysql/data
 socket=/home/claude/.local/var/mysql/mysql.sock
 pid-file=/home/claude/.local/var/mysql/mysqld.pid

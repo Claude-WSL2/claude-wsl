@@ -19,7 +19,6 @@ modules/announcements/panel/view.html
 modules/announcements/panel/view.js
 modules/dev-data/linux/devservices
 modules/dev-data/linux/devservices-my.cnf
-modules/dev-data/linux/mc
 modules/dev-data/linux/mysql
 modules/dev-data/linux/redis-cli
 modules/diagnostics/windows/Diagnose.ps1

@@ -1,46 +1,122 @@
 #!/usr/bin/env bash
-# Start/stop the user-space MySQL, Redis, and MinIO.
-# Usage: devservices start|stop|status
+# Start/stop the user-space MySQL and Redis, using the programs from the Ubuntu packages.
+# Usage: devservices init|start|stop|status
 set -u
 L="$HOME/.local"
-export LD_LIBRARY_PATH="$L/opt/pkgroot/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-[ -f "$L/etc/devservices.env" ] && . "$L/etc/devservices.env"
+MYSQLD=/usr/sbin/mysqld
+REDIS=/usr/bin/redis-server
+# Earlier offline media brought their own programs. They stay for data that Ubuntu's MySQL cannot open.
+OLD_MYSQLD="$L/opt/mysql/bin/mysqld"
+OLD_REDIS="$L/opt/pkgroot/usr/bin/redis-server"
+OLD_LIBRARIES="$L/opt/pkgroot/usr/lib/x86_64-linux-gnu"
+CONFIG="$L/etc/my.cnf"
+DATA="$L/var/mysql/data"
+MISSING='is not installed, add the devdata component in Windows: .\Claude-WSL.cmd setup -Components devdata'
 
 up() { timeout 1 bash -c "</dev/tcp/127.0.0.1/$1" 2>/dev/null; }
 
-start() {
-  if up 3306; then echo "mysql already running"; else
-    nohup "$L/opt/mysql/bin/mysqld" --defaults-file="$L/etc/my.cnf" >/dev/null 2>&1 &
-    echo "mysql starting"; fi
-  if up 6379; then echo "redis already running"; else
-    mkdir -p "$L/var/redis"
-    "$L/opt/pkgroot/usr/bin/redis-server" --bind 127.0.0.1 --port 6379 --daemonize yes \
-      --dir "$L/var/redis" --logfile "$L/var/redis/redis.log" --pidfile "$L/var/redis/redis.pid"
-    echo "redis starting"; fi
-  if [ -x "$L/opt/minio/minio" ]; then
-    if up 9000; then echo "minio already running"; else
-      mkdir -p "$L/var/minio/data"
-      MINIO_ROOT_USER="$MINIO_ACCESS_KEY" MINIO_ROOT_PASSWORD="$MINIO_SECRET_KEY" \
-        nohup "$L/opt/minio/minio" server "$L/var/minio/data" --address 127.0.0.1:9000 \
-        --console-address 127.0.0.1:9001 >"$L/var/minio/minio.log" 2>&1 &
-      echo "minio starting"; fi
+run_mysqld() {
+  local server=$1; shift
+  local options=(--basedir=/usr)
+  if [ "$server" = "$OLD_MYSQLD" ]; then
+    export LD_LIBRARY_PATH="$OLD_LIBRARIES"
+    options=(--basedir="$L/opt/mysql")
+  elif ! grep -Eq '^ *secure[-_]file[-_]priv' "$CONFIG"; then
+    options+=(--secure-file-priv=NULL)   # Ubuntu's default is a system directory that only root can create.
   fi
+  exec nohup "$server" --defaults-file="$CONFIG" "${options[@]}" "$@" >/dev/null 2>&1 </dev/null
+}
+
+# Both as in 80046 for 8.0.46. InnoDB keeps the version that last upgraded the data in the first page.
+program_version() { [[ "$("$1" --no-defaults --version)" =~ Ver\ ([0-9]+)\.([0-9]+)\.([0-9]+) ]] &&
+  printf '%d%02d%02d' "${BASH_REMATCH[@]:1}"; }
+data_version() { od -An -tu4 --endian=big -j8 -N4 "$DATA/mysql.ibd" 2>/dev/null | tr -d ' '; }
+
+# Upgrading data in place cannot be undone, so keep one copy of what the old program wrote.
+keep_copy() {
+  local copy="$DATA.before-ubuntu" partial
+  [ -e "$copy" ] && return 0
+  echo "mysql data is copied to $copy before its first upgrade"
+  partial=$(mktemp -d "$copy.XXXXXX") || return 1
+  cp -a "$DATA/." "$partial" 2>/dev/null && mv -T "$partial" "$copy" && return 0
+  rm -rf -- "$partial"
+  echo "mysql not started: no complete copy of the data, check the free disk space"
+  return 1
+}
+
+start_mysql() {
+  if up 3306; then echo "mysql already running"; return 0; fi
+  if [ ! -x "$MYSQLD" ] && [ ! -x "$OLD_MYSQLD" ]; then echo "mysql $MISSING"; return 1; fi
+  if [ ! -d "$DATA" ]; then echo "mysql has no data yet, run: devservices init"; return 1; fi
+  local server=$OLD_MYSQLD written current=0
+  written=$(data_version)
+  [ -x "$MYSQLD" ] && current=$(program_version "$MYSQLD")
+  # MySQL never opens data from a newer release. Data from before 8.0.30 is refused too when
+  # WSL stopped without a clean shutdown.
+  if [ "${written:-0}" -ge 80030 ] && [ "$written" -le "${current:-0}" ]; then
+    server=$MYSQLD
+    if [ -x "$OLD_MYSQLD" ] && [ "$written" -lt "$current" ]; then keep_copy || return 1; fi
+  elif [ ! -x "$OLD_MYSQLD" ]; then
+    echo "mysql not started: Ubuntu's version $current cannot open data from ${written:-an unknown version}, nothing was changed"
+    return 1
+  elif [ "$current" != 0 ]; then
+    echo "mysql keeps its earlier program, Ubuntu's version $current cannot open data from ${written:-an unknown version}"
+  fi
+  ( run_mysqld "$server" ) &
+  echo "mysql starting"
+}
+
+start_redis() {
+  if up 6379; then echo "redis already running"; return 0; fi
+  local server=$REDIS
+  if [ ! -x "$server" ]; then
+    server=$OLD_REDIS
+    if [ ! -x "$server" ]; then echo "redis $MISSING"; return 1; fi
+    local -x LD_LIBRARY_PATH="$OLD_LIBRARIES"
+  fi
+  mkdir -p "$L/var/redis"
+  "$server" --bind 127.0.0.1 --port 6379 --daemonize yes \
+    --dir "$L/var/redis" --logfile "$L/var/redis/redis.log" --pidfile "$L/var/redis/redis.pid"
+  echo "redis starting"
+}
+
+start() {
+  local result=0
+  start_mysql || result=1
+  start_redis || result=1
+  return $result
+}
+
+# Create an empty database. Existing data is never replaced.
+init() {
+  if [ -e "$DATA" ] || [ -L "$DATA" ]; then echo "mysql data exists and was left alone"; return 0; fi
+  local server=$MYSQLD staging
+  [ -x "$server" ] || server=$OLD_MYSQLD
+  if [ ! -x "$server" ]; then echo "mysql $MISSING"; return 1; fi
+  mkdir -p "$L/var/mysql/log"
+  staging=$(mktemp -d "$L/var/mysql/.initialize-XXXXXX") || return 1
+  if ( run_mysqld "$server" --initialize --skip-networking --datadir="$staging" ) && mv -T "$staging" "$DATA"; then
+    echo "mysql initialized, the temporary root password is in $L/var/mysql/log/error.log"
+    return 0
+  fi
+  rm -rf -- "$staging"
+  echo "mysql initialization failed, see $L/var/mysql/log/error.log"
+  return 1
 }
 
 stop() {
   [ -f "$L/var/mysql/mysqld.pid" ] && kill "$(cat "$L/var/mysql/mysqld.pid")" 2>/dev/null && echo "mysql stopping"
   [ -f "$L/var/redis/redis.pid" ] && kill "$(cat "$L/var/redis/redis.pid")" 2>/dev/null && echo "redis stopping"
-  pkill -u "$(id -u)" -f "$L/opt/minio/minio server" && echo "minio stopping"
   true
 }
 
 status() {
-  for s in mysql:3306 redis:6379 minio:9000; do
+  for s in mysql:3306 redis:6379; do
     up "${s#*:}" && echo "${s%%:*} up (${s#*:})" || echo "${s%%:*} down (${s#*:})"
   done
 }
 
-# Called from ~/.bashrc when a terminal opens (WSL here has no systemd): start whatever is down.
+# For ~/.bashrc, to run when a terminal opens (WSL here has no systemd): start whatever is down.
 # The lock keeps several terminals opened together from racing; it is held until ports are up.
 autostart() {
   mkdir -p "$L/var"
@@ -48,13 +124,13 @@ autostart() {
   flock -n 9 || return 0
   status | grep -q down || return 0
   echo "== $(date '+%F %T') autostart"
-  start 9>&-   # children must not inherit the lock fd, or they would hold it forever
+  start 9>&- || return 0   # children must not inherit the lock fd, or they would hold it forever
   for _ in $(seq 1 30); do status | grep -q down || break; sleep 1; done
   status
 }
 
 case "${1:-status}" in
-  start) start ;; stop) stop ;; status) status ;;
+  init) init ;; start) start ;; stop) stop ;; status) status ;;
   autostart) autostart >>"$L/var/devservices-autostart.log" 2>&1 ;;
-  *) echo "usage: devservices start|stop|status|autostart"; exit 1 ;;
+  *) echo "usage: devservices init|start|stop|status|autostart"; exit 1 ;;
 esac

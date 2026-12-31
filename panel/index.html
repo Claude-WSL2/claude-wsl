@@ -1287,7 +1287,7 @@ async function loadEnvironment() {
   const have = env.installed, fresh = env.distro === 'missing' || Boolean(env.unfinished);
   $('partsHint').textContent = fresh ? '不确定就保持默认，以后随时可以添加。' : unknown() ? '没有找到安装记录。可能上次没有装完，也可能是旧版。点“更新或继续安装”会自动判断。' : have ? '勾选要添加的内容，再点“更新”。已安装的内容会一起更新。' : '这是旧版安装的环境。点“更新”会升级并识别已有内容。';
   undoParts.length = redoParts.length = 0;
-  $('parts').replaceChildren(...env.components.filter(c => !c.offline || have?.includes(c.name)).map(c => {
+  $('parts').replaceChildren(...env.components.map(c => {
     const label = document.createElement('label'), box = document.createElement('input'), text = document.createElement('span'), about = document.createElement('small');
     label.className = 'part'; box.type = 'checkbox'; box.value = c.name;
     const installed = have?.includes(c.name);

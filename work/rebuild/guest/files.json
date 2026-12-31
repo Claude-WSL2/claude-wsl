@@ -121,6 +121,5 @@
   {"component": "devdata", "source": "modules/dev-data/linux/devservices", "path": "/home/claude/.local/bin/devservices", "owner": "claude", "group": "claude", "mode": "700"},
   {"component": "devdata", "source": "modules/dev-data/linux/mysql", "path": "/home/claude/.local/bin/mysql", "owner": "claude", "group": "claude", "mode": "755"},
   {"component": "devdata", "source": "modules/dev-data/linux/redis-cli", "path": "/home/claude/.local/bin/redis-cli", "owner": "claude", "group": "claude", "mode": "755"},
-  {"component": "devdata", "source": "modules/dev-data/linux/mc", "path": "/home/claude/.local/bin/mc", "owner": "claude", "group": "claude", "mode": "755"},
   {"component": "devdata", "source": "modules/dev-data/linux/devservices-my.cnf", "path": "/home/claude/.local/etc/my.cnf", "owner": "claude", "group": "claude", "mode": "600"}
 ]

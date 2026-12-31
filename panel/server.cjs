@@ -242,7 +242,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       oldFolders: read ? noteOldFolders(list.filter(c => c.Name === '旧版文件夹').map(c => c.Detail)) : [],
       configured: fs.existsSync(path.join(config.paths(root).dir, 'exit.json')),
       checks: list.map(c => ({ name: c.Name, ok: c.Ok, later: c.Later, detail: c.Detail })),
-      components: Object.entries(manifest()).map(([name, c]) => ({ name, label: c.label, about: c.about, requires: c.requires, offline: Boolean(c.offline) })),
+      components: Object.entries(manifest()).map(([name, c]) => ({ name, label: c.label, about: c.about, requires: c.requires })),
       distro, installed, unfinished, old,
       xfce,
       guestOutdated: compare && (xfce?.matches === false || !matches),

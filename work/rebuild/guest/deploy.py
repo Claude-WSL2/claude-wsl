@@ -7,8 +7,6 @@ import json
 import os
 import re
 from pathlib import Path, PurePosixPath
-import secrets
-import shutil
 import stat
 import subprocess
 import sys
@@ -316,32 +314,11 @@ def apply_site(blobs):
 
 
 def initialize_dev_data():
-    local = HOME / ".local"
-    mysql = local / "var/mysql"
-    secure_parent(mysql / "log/.keep")
-    data = mysql / "data"
-    if not data.exists():
-        # Initialize a new data directory without listening or touching a restored database.
-        staging = Path(tempfile.mkdtemp(prefix=".initialize-", dir=mysql))
-        try:
-            os.chown(staging, pwd.getpwnam("claude").pw_uid, grp.getgrnam("claude").gr_gid)
-            call("runuser", "-u", "claude", "--", "env",
-                 f"LD_LIBRARY_PATH={local}/opt/pkgroot/usr/lib/x86_64-linux-gnu",
-                 str(local / "opt/mysql/bin/mysqld"), f"--defaults-file={local}/etc/my.cnf",
-                 "--initialize", "--skip-networking", f"--datadir={staging}")
-            staging.rename(data)
-        finally:
-            if staging.exists():
-                shutil.rmtree(staging)
+    # Only creates a database where none exists; a restored one stays as it is.
+    data = HOME / ".local/var/mysql/data"
+    secure_parent(data)
+    call("runuser", "-u", "claude", "--", "env", f"HOME={HOME}", str(HOME / ".local/bin/devservices"), "init")
     require(not data.is_symlink() and (data / "mysql").is_dir(), "Existing MySQL data directory is incomplete.")
-    env = local / "etc/devservices.env"
-    if not env.exists():
-        content = ("export MINIO_ENDPOINT=http://127.0.0.1:9000\n"
-                   "export MINIO_PUBLIC_BASE_URL=http://127.0.0.1:9000\n"
-                   "export MINIO_BUCKET=workspace\n"
-                   f"export MINIO_ACCESS_KEY={secrets.token_hex(12)}\n"
-                   f"export MINIO_SECRET_KEY={secrets.token_hex(24)}\n")
-        write(env, content.encode(), "claude", "claude", 0o600)
 
 
 def target(path, rehearsal):
@@ -577,9 +554,6 @@ def verify(rows, pin, args):
                 require((PIN.parent / "android-vpn.enabled").is_file(), "Android VPN not enabled")
         if args.fresh_dev_data:
             require((HOME / ".local/var/mysql/data/mysql").is_dir(), "Missing initialized MySQL system directory")
-            env_stat = (HOME / ".local/etc/devservices.env").lstat()
-            require(stat.S_ISREG(env_stat.st_mode) and env_stat.st_uid == user.pw_uid and env_stat.st_mode & 0o077 == 0,
-                    "Missing private service environment")
     print(f"Verified {len(rows)} managed files, {len(links)} links and both workspace accounts. Components: {', '.join(args.components)}.")
     if edited:
         print(f"{edited} files in the home directory were edited and left alone.")
@@ -597,7 +571,7 @@ if __name__ == "__main__":
     p.add_argument("--site-dir", type=Path, help="Root-owned private directory for optional SSH client authorization and Android sharing")
     p.add_argument("--with", dest="with_", metavar="NAMES", help="Comma-separated components to add, or all. A new installation defaults to gui")
     p.add_argument("--adopt", action="store_true", help="Take over a workstation that was deployed by hand")
-    p.add_argument("--fresh-dev-data", action="store_true", help="Initialize an empty local MySQL data directory and fresh MinIO credentials")
+    p.add_argument("--fresh-dev-data", action="store_true", help="Initialize an empty local MySQL data directory")
     args = p.parse_args()
     if args.operation == "check-sources":
         packages = [name for part in load_components().values() for name in part["packages"]]
