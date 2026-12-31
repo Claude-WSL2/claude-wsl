@@ -2,7 +2,7 @@
 
 代码还在原路径。迁移时把本文移到模块目录的 `README.md`。搬动前先读[迁移规则](../../MODULES.md#迁移一个模块)。
 
-- **范围。** [Windows 启动器](../../outputs/Start-Trial-Desktop.ps1)、[会话监管](../../work/linux/claude-trial-desktop)、[会话内容](../../work/linux/claude-trial-session)、[应用分派](../../work/linux/claude_trial_launch.py)、[尺寸同步](../../work/linux/claude-trial-geometry-sync)、[图标恢复](../../work/linux/claude-restore-icons)，以及同目录的 `claude-trial-*` 和 `icon-trial-*`（Codex 两项归 [OpenAI](apps/openai.md)）。
+- **范围。** [Windows 启动器](../../outputs/Start-Trial-Desktop.ps1)、[会话监管](../../work/linux/claude-trial-desktop)、[会话内容](../../work/linux/claude-trial-session)、[应用分派](../../work/linux/claude_trial_launch.py)、[尺寸同步](../../work/linux/claude-trial-geometry-sync)、[图标恢复](../../work/linux/claude-restore-icons)，以及同目录的 `claude-trial-*` 和 `icon-trial-*`（Codex 两项归 [OpenAI](../../modules/apps/openai/README.md)）。
 - **互斥。** 先取自己的会话锁，再取所有桌面共用的 `desktop-mode.lock`。Xfce 和[远程桌面](access/remote-desktop.md)不能同时占用。
 - **图标。** 只补缺失的图标，保留用户改过或删除的图标和同名文件。
 - **退出码。** 73 到 79 由 Windows 启动器解释给用户，新增或改义时两端一起改。磁盘写满为 80。
