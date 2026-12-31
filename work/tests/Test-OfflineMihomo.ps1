@@ -17,8 +17,9 @@ try {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot "../../outputs/$name") -Destination $folder
     }
     Set-Content -LiteralPath (Join-Path $folder 'Download.ps1') -Value @'
-function Get-WebText { throw 'Unexpected network request' }
-function Save-Download { throw 'Unexpected download' }
+function Start-DownloadProxy { throw 'Unexpected download proxy' }
+function Get-ImageManifest { throw 'Unexpected network request' }
+function Save-ImageDownload { throw 'Unexpected download' }
 '@
     Add-Type -OutputAssembly $media -OutputType ConsoleApplication -TypeDefinition @'
 public class Media {
