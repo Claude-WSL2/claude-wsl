@@ -39,6 +39,17 @@ if [[ "$part" != inside ]]; then
     tail -2 "$work/apt.log"
     grep -q claude-workspace /home/claude/.bashrc
     [[ -x "$guard" && ! -e /usr/local/bin/claude-browser && ! -e /etc/claude-remote-desktop ]]
+    runuser -u claude -- python3 -IB -c '
+import io, runpy, tempfile
+from pathlib import Path
+api = runpy.run_path("/usr/local/libexec/claude-clipboard-files")
+assert api["VERSION"] == "file-paste-1"
+assert api["store"].__code__.co_filename == "/usr/local/libexec/claude_file_transfer.py"
+with tempfile.TemporaryDirectory() as home:
+    batch = "20261230-121212-" + "a" * 32
+    roots = api["store"](io.BytesIO(b"D 0 0 ZGly\nE\n"), Path(home), "imports", batch, 1, lambda: True)
+    assert roots == [Path(home) / "Downloads/Imports" / batch / "dir"] and roots[0].is_dir()
+'
     ! dpkg -s xrdp >/dev/null 2>&1
     python3 -B "$src/work/tests/test-status-line.py"
     openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=test-ca -keyout "$work/ca.key" -out "$work/ca.crt" 2>/dev/null
@@ -190,6 +201,11 @@ workspace init >/dev/null
 log=/run/claude-egress-guard/monitor.log
 before=$(wc -l <"$log")
 written() { tail -n "+$((before + 1))" "$log"; }
+verified_at() { $guard status | python3 -c 'import json,sys; print(json.load(sys.stdin)["verified_at"])'; }
+# Switch between two checks: sites that disagree within one check are a failure of their own.
+last=$(verified_at)
+for _ in {1..50}; do [[ "$(verified_at)" == "$last" ]] || break; sleep 0.2; done
+[[ "$(verified_at)" != "$last" ]] || { echo 'FAIL the monitor made no check'; exit 1; }
 reply busy; sleep 30
 [[ "$(written | wc -l)" == 1 ]] || { echo 'FAIL the same failure is written again'; written; exit 1; }
 echo 'ok   the same failure is written once'
@@ -286,7 +302,17 @@ runuser -u claude -- env HOME=/home/claude python3 "$src/work/tests/vnc-auth.py"
 claude-remote-control ensure >/dev/null
 claude-remote-control status | grep -q '"rdp": true' && echo 'ok   RDP transport starts'
 claude-remote-control stop >/dev/null
+# The removed local RDP desktop left these when Windows restarted while it was open.
+marker=/etc/claude-workspace/local-desktop-owner.json flag=/etc/claude-workspace/remote-desktop.enabled
+echo '{"owner":"claude-local-desktop-v1","boot_id":"earlier","feature_was_enabled":false}' >"$marker"
+chmod 0600 "$marker"; touch "$flag"
+workspace init >/dev/null
+if [[ -e "$marker" || -e "$flag" ]] || nft list table inet claude_egress | grep -q claude_remote_desktop_v1; then
+    echo 'FAIL the port of an earlier local desktop stays open'; exit 1
+fi
+echo 'ok   the port of an earlier local desktop is closed'
 runuser -u claude -- python3 -c 'import gi; gi.require_version("Gtk", "3.0"); print("ok   clipboard bridge dependencies")'
+runuser -u claude -- python3 -B "$src/work/tests/test-xfce-geometry.py"
 
 echo '== no proxy on Windows'
 $guard close manual_close

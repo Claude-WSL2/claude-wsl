@@ -6,7 +6,6 @@ const net = require('node:net');
 const [file, log] = process.argv.slice(2);
 const data = fs.readFileSync(file);
 const note = text => fs.appendFileSync(log, text + '\n');
-let cuts = 2;  // /cut breaks off twice, like a poor line.
 
 const site = http.createServer((q, r) => {
   const start = Number(/bytes=(\d+)-/.exec(q.headers.range || '')?.[1] ?? 0);
@@ -21,7 +20,7 @@ const site = http.createServer((q, r) => {
   if (q.url === '/missing') { r.writeHead(404); return r.end(); }
   if (start >= data.length) { r.writeHead(416, { 'Content-Range': `bytes */${data.length}` }); return r.end(); }
   r.writeHead(start ? 206 : 200, { 'Content-Length': data.length - start, ...(start ? { 'Content-Range': `bytes ${start}-${data.length - 1}/${data.length}` } : {}) });
-  if ((q.url === '/cut' && cuts-- > 0) || (q.url === '/image-cut' && start < 600000)) return r.write(data.subarray(start, start + 300000), () => setTimeout(() => r.destroy(), 100));
+  if (q.url === '/image-cut' && start < 600000) return r.write(data.subarray(start, start + 300000), () => setTimeout(() => r.destroy(), 100));
   r.end(data.subarray(start));
 });
 const proxy = http.createServer((q, r) => {  // Plain requests

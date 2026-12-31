@@ -30,6 +30,7 @@
       "core"
     ],
     "packages": [
+      "at-spi2-core",
       "dbus-x11",
       "desktop-file-utils",
       "evince",

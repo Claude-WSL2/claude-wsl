@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """FileChooser portal on a private session bus for one isolated Claude Desktop."""
+from contextlib import nullcontext
 import base64
-from contextlib import contextmanager
 import hashlib
 import io
 import json
@@ -9,7 +9,6 @@ import os
 from pathlib import Path
 import re
 import runpy
-import shutil
 import stat
 import subprocess
 import sys
@@ -23,7 +22,7 @@ files = runpy.run_path(str(Path(__file__).with_name('claude-clipboard-files')))
 require = files['require']
 PORTAL = '/org/freedesktop/portal/desktop'
 BUS = 'org.freedesktop.DBus'
-FCITX = '/usr/bin/fcitx5'
+input_method = runpy.run_path(str(Path(__file__).with_name('claude-native-input.py')))['input_method']
 CHOOSER = Gio.DBusNodeInfo.new_for_xml(
     '<node><interface name="org.freedesktop.portal.FileChooser">'
     '<property name="version" type="u" access="read"/>' +
@@ -258,60 +257,33 @@ class Portal:
                 watch.cancel()
 
 
-@contextmanager
-def input_method(portal):
-    # dbus-run-session isolates the chooser from the desktop's Fcitx bus.
-    # Keep the shared daemon as the only XIM owner and isolate config writes.
-    with tempfile.TemporaryDirectory(prefix='claude-ime-') as tmp:
-        folder = Path(tmp) / 'fcitx5'
-        folder.mkdir(mode=0o700)
-        for name in ('config', 'profile'):
-            source = Path.home() / '.config/fcitx5' / name
-            if source.is_file() and not source.is_symlink():
-                shutil.copyfile(source, folder / name)
-        try:
-            daemon = subprocess.Popen(
-                [FCITX, '--disable=wayland,cloudpinyin,xim'],
-                env=dict(os.environ, XDG_CONFIG_HOME=tmp), stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except FileNotFoundError:
-            yield 'xim'
-            return
-        try:
-            service = ('org.fcitx.Fcitx5',)
-            module = 'xim'
-            for _ in range(40):
-                if daemon.poll() is not None:
-                    break
-                try:
-                    owner = portal.dbus('GetConnectionUnixProcessID', '(s)', service)
-                except GLib.Error as error:
-                    if not error.matches(Gio.dbus_error_quark(), Gio.DBusError.NAME_HAS_NO_OWNER):
-                        raise
-                    time.sleep(.05)
-                    continue
-                if owner == daemon.pid:
-                    module = 'fcitx'
-                break
-            yield module
-        finally:
-            if daemon.poll() is None:
-                daemon.terminate()
-                try:
-                    daemon.wait(timeout=3)
-                except subprocess.TimeoutExpired:
-                    daemon.kill()
-                    daemon.wait()
-
-
 def main():
     require(os.geteuid() != 0 and os.readlink('/proc/self/ns/net') ==
             Path('/run/claude-workspace/netns-id').read_text().strip())
     os.umask(0o077)
     bus = Gio.bus_get_sync(Gio.BusType.SESSION)
     portal = Portal(bus)
+    # Only deploy-time companions beside this root-owned portal are allowed.
+    # Older Windows hosts do not request alerts and keep the original protocol.
+    def companion(name, entry):
+        return runpy.run_path(str(Path(__file__).with_name(name)), init_globals={
+            'Gio': Gio, 'GLib': GLib, 'BUS': BUS, 'PORTAL': PORTAL,
+            'prompt': prompt, 'require': require,
+        })[entry]
+
+    alerts = os.environ.pop('CLAUDE_DESKTOP_ALERTS', '')
+    attention = nullcontext()
+    if alerts in ('standard', 'auto'):
+        try:
+            companion('preview-notify.py', 'preview_notifications')(portal)
+            if alerts == 'auto':
+                attention = companion('preview-attention.py', 'attention_session')(portal)
+        except (OSError, GLib.Error, ValueError):
+            prompt('observer-off')
+    xim = os.environ.pop('CLAUDE_DESKTOP_XIM', '') == '1'
+    typing = nullcontext('xim') if xim else input_method(portal)
     loop = GLib.MainLoop()
-    with input_method(portal) as module, subprocess.Popen(
+    with attention, typing as module, subprocess.Popen(
             sys.argv[1:], env=dict(os.environ, GTK_IM_MODULE=module),
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as app:
         portal.app = app

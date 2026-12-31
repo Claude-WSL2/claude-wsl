@@ -29,6 +29,20 @@ def record(index, name, content=None):
 class BackgroundTests(unittest.TestCase):
     runner = runpy.run_path(str(Path(__file__).with_name('background-desktop.py')))
 
+    def test_offline_bundle_loads_receiver(self):
+        payload = json.loads(self.runner['bundle'](b'{}'))
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for name, data in payload.items():
+                path = root / name
+                self.assertTrue(path.resolve().is_relative_to(root.resolve()))
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(base64.b64decode(data, validate=True))
+            receiver = runpy.run_path(str(root / 'work/linux/claude-clipboard-files'))
+            self.assertEqual(receiver['VERSION'], 'file-paste-1')
+            self.assertEqual(Path(receiver['store'].__code__.co_filename),
+                             root.resolve() / 'shared/file-transfer/linux/claude_file_transfer.py')
+
     def test_offline_never_launches_workspace(self):
         guest = self.runner['guest']
         with patch.dict(guest.__globals__, wsl=MagicMock(return_value=b'CW_READY offline\n')) as env:
@@ -508,11 +522,9 @@ class Files(unittest.TestCase):
             self.send(record(0, 'data', b'good'))
 
     def test_old_cleanup_excludes_moved_files(self):
-        import re
         import subprocess
         import sys
-        source = (LINUX.parents[1] / 'outputs/Manage-Projects.ps1').read_text(encoding='utf-8-sig')
-        cleanup = re.search(r"^\$imports = @'\n(.*?)\n'@", source, re.S | re.M)[1]
+        cleanup = (LINUX.parents[1] / 'modules/projects/linux/imports.py').read_text(encoding='utf-8')
         moved = self.send(record(0, 'x', b'keep'))[0]
         copied = self.send(record(0, 'x', b'copy'), dest='imports')[0]
         subprocess.run([sys.executable, '-I', '-c', cleanup, BATCH], check=True, env=dict(os.environ, HOME=str(self.home)))

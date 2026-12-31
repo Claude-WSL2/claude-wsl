@@ -27,7 +27,9 @@ mkdir -p "$FAKE_WSL" "$FAKE_ROOT/runtime" "$SystemRoot/System32" "$LOCALAPPDATA"
 export TMPDIR=$work/temp
 trap 'docker rm -f "${work##*/}" >/dev/null 2>&1; rm -rf -- "$work"' EXIT
 cp -r "$tests/../../outputs" "$tests/../../work" "$FAKE_ROOT/"
-if [[ -d "$tests/../../modules" ]]; then cp -r "$tests/../../modules" "$FAKE_ROOT/"; fi
+for folder in modules shared; do
+    if [[ -d "$tests/../../$folder" ]]; then cp -r "$tests/../../$folder" "$FAKE_ROOT/"; fi
+done
 install -m 0755 "$tests/fake-wsl.sh" "$SystemRoot/System32/wsl.exe"
 for tool in tar curl; do ln -s "$(command -v "$tool")" "$SystemRoot/System32/$tool.exe"; done
 ln -s "$SystemRoot/System32/wsl.exe" "$work/bin/wsl.exe"; ln -s "$(command -v node)" "$work/bin/node.exe"

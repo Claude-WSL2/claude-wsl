@@ -45,6 +45,35 @@ class Mounts(unittest.TestCase):
             mounts.main('remove', entry)
         self.assertEqual(self.entries(), [])
 
+    @patch('mounts.activate')
+    @patch('mounts.link')
+    def test_check_authorizes_nothing(self, link, activate):
+        mounts.main('check', self.entry)
+        link.assert_called_once_with(self.entry, check=True)
+        activate.assert_not_called()
+        self.assertFalse((mounts.STATE / 'mounts.json').exists())
+        mounts.main('add', self.entry)
+        with self.assertRaisesRegex(SystemExit, '项目 A'):
+            mounts.main('check', dict(self.entry, path=r'D:\src', identity='different'))
+        self.assertEqual(len(self.entries()), 1)
+
+    @patch('mounts.os.setuid')
+    @patch('mounts.os.setgid')
+    @patch('mounts.os.setgroups')
+    @patch('mounts.pwd.getpwnam')
+    def test_check_reports_same_name(self, *_):
+        with tempfile.TemporaryDirectory() as folder:
+            projects = Path(folder).resolve()
+            with patch.object(mounts, 'PROJECTS', projects):
+                mounts.link(self.entry, check=True)
+                self.assertEqual(list(projects.iterdir()), [])
+                (projects / '项目 A').mkdir()
+                with self.assertRaisesRegex(SystemExit, '同名'):
+                    mounts.link(self.entry, check=True)
+            with patch.object(mounts, 'PROJECTS', projects / 'missing'):
+                with self.assertRaisesRegex(SystemExit, '无法访问'):
+                    mounts.link(self.entry, check=True)
+
     @patch('mounts.pwd.getpwnam')
     @patch('mounts.subprocess.run')
     @patch('mounts.mounted', return_value={'rw'})

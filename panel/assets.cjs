@@ -5,9 +5,27 @@ const path = require('node:path');
 const { checkReparsePoints } = require('../work/rebuild/guest/sources.cjs');
 const root = path.dirname(__dirname);
 const fragments = [
+  ['launch-button.html', 'modules/launch/panel/launch-button.html'],
+  ['launch.html', 'modules/launch/panel/launch.html'],
+  ['launch.js', 'modules/launch/panel/launch.js'],
+  ['announcements-button.html', 'modules/announcements/panel/button.html'],
+  ['announcements-icons.html', 'modules/announcements/panel/icons.html'],
+  ['announcements.css', 'modules/announcements/panel/view.css'],
+  ['announcements.html', 'modules/announcements/panel/view.html'],
+  ['announcements.js', 'modules/announcements/panel/view.js'],
   ['moved.css', 'panel/moved.css'],
   ['moved.html', 'panel/moved.html'],
   ['moved.js', 'panel/moved.js'],
+  ['projects-explorer.html', 'modules/projects/panel/explorer.html'],
+  ['projects-explorer.js', 'modules/projects/panel/explorer.js'],
+  ['projects-render-transfers.js', 'modules/projects/panel/render-transfers.js'],
+  ['projects-transfers.html', 'modules/projects/panel/transfers.html'],
+  ['projects-transfers.js', 'modules/projects/panel/transfers.js'],
+  ['shortcuts-button.html', 'modules/shortcuts/panel/shortcuts-button.html'],
+  ['shortcuts-events.js', 'modules/shortcuts/panel/shortcuts-events.js'],
+  ['shortcuts.css', 'modules/shortcuts/panel/shortcuts.css'],
+  ['shortcuts.html', 'modules/shortcuts/panel/shortcuts.html'],
+  ['shortcuts.js', 'modules/shortcuts/panel/shortcuts.js'],
 ];
 
 function validate() {

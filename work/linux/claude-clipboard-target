@@ -11,8 +11,8 @@ RUNTIME = Path('/run/claude-workspace/input-method')
 
 
 def configure(mode):
-    if mode in ('trial', 'remote'):
-        directory = RUNTIME / ('trial-desktop' if mode == 'trial' else 'local-desktop')
+    if mode == 'trial':
+        directory = RUNTIME / 'trial-desktop'
         authority = directory / 'Xauthority'
         result = subprocess.check_output(['/usr/bin/xauth', '-f', str(authority), 'list'],
                                          timeout=2, stderr=subprocess.DEVNULL)

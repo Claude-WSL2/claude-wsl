@@ -1,0 +1,51 @@
+# 模块边界与迁移
+
+单仓库，源码按功能集中，统一发布。每个功能的 Windows、Linux、面板代码和专项测试放进同一模块。用户入口、安装组件和更新渠道不变。
+
+## 怎样读
+
+1. 读 [AGENTS.md](AGENTS.md)，在[模块表](#模块表)找到要改的模块，只读它的说明和说明里点到的代码。
+2. 一个对话只做一个能独立验收的模块或边界。先核对最新 main 和未合并的 PR，避免两个对话同时改同一入口。
+3. 遇到测试失败、共享状态、部署路径、网络校验或跨模块行为，再按说明的“扩大排查”继续读。历史公告、生成物和长日志用到时才查。
+4. 结束时交接改动、测试证据、PR、未验证项和下一项依赖。
+
+## 边界规则
+
+- 只调用其他模块公开的函数、命令或消息，不读写它的私有配置。跨语言接口写清输入、输出、错误、状态归属，以及旧版缺少该能力时的行为。
+- 一个状态只有一个写入方。面板和启动器负责组合，底层传输和网络守护不反向加载上层页面。需要通知时由调用方传回调或结果。
+- 两个以上功能实际复用的代码才放进 `shared/`。业务实现只维护一份，旧路径只留必要的校验、转发和接口。
+- 模块说明写用户动作、代码、接口、状态归属、常见故障、最小测试和扩大排查的条件，只写实际存在的层。专项测试要能单独运行，也要被聚合入口和 CI 执行。
+
+## 迁移一个模块
+
+一个 PR 只切换一个边界，并同时更新入口、说明、测试和清单。
+
+- **旧版直升。** 每个合入版本都要能从五种历史更新器直接升级。[更新器](outputs/Update-Project.ps1)点名的程序入口、源码特征和 22 个 Linux 裸来源保留原名、原路径和真实实现，不能用注释、空文件或两份实现应付检查。
+- **三份清单各管一件事。** [程序清单](outputs/program-files.list)管在线归档，[files.json](work/rebuild/guest/files.json) 管 Linux 来源、目标和权限，[components.json](work/rebuild/guest/components.json) 管选装和软件包。[主机清单](work/rebuild/host/release-files.json)只管离线主机文件。搬动来源时保持安装目标、属主、权限和组件不变，写法见[部署说明](work/rebuild/guest/README.md#来源规则)。
+- **远程绑定。** 远程 SSH 记录了十个启动、代理和订阅文件的摘要。改动这些文件或让它们加载新文件前，先读[远程 SSH](docs/modules/access/remote-ssh.md)。
+- **验证。** 运行模块专项测试、`python -B work/rebuild/guest/deploy.py check-sources`、`python -B work/tests/test-guest-sources.py`、`node --test work/tests/test-panel.cjs`。改动清单或旧入口时，在 Windows 另跑 `python -Bu work/tests/test-update-history.py` 和 `python -B work/tests/test-host-stage.py`。
+- **失败。** 停止这一项，保留旧入口。撤销代码时同步撤销来源变更，保留已发布的公告。不以删除发行版代替回退，不回退直连。没有介质、专用环境或守护时标为未验证，不用其他结果代替。
+
+## 模块表
+
+“原路径”表示代码还没搬，说明暂放 `docs/modules/`，里面列出现在的位置。迁移时随代码移到模块目录的 `README.md`，并改这里的链接。不要提前在 `modules/` 建只有说明的目录，否则源码包会带上空目录，卸载旧版时删不干净。阶段是建议的依赖顺序，网络和安装核心最后动。
+
+| 阶段 | 模块 | 状态 |
+| --- | --- | --- |
+| 1 | [Linux 部署](work/rebuild/guest/README.md)、[离线重建](work/rebuild/README.md)、[主机恢复](work/rebuild/host/README.md) | 固定位置，不搬 |
+| 1 | [程序更新](docs/modules/program-update.md)、[安装下载](docs/modules/download.md) | 原路径 |
+| 2 | 面板外壳见[面板资源](FEATURES.md#面板资源) | 固定在 `panel/`，不搬 |
+| 2 | [更新公告](modules/announcements/README.md) | 已迁移 |
+| 3 | [启动设置](modules/launch/README.md)、[诊断](modules/diagnostics/README.md)、[快捷方式](modules/shortcuts/README.md)、[项目与文件](modules/projects/README.md)、[端口转发](modules/forward/README.md) | 已迁移 |
+| 4 | [输入法](modules/input-method/README.md)、[浏览器与文件打开](modules/open-files/README.md) | 已迁移 |
+| 4 | 桌面窗口和共享文件传输见[拖放](FEATURES.md#拖放) | 迁往 `modules/desktop`、`shared/file-transfer` |
+| 4 | [文件粘贴](docs/modules/file-paste.md)、[原生文件对话框](docs/modules/native-dialogs.md)、[文件拖放](docs/modules/drag-drop.md) | 原路径，各一个 PR |
+| 5 | [剪贴板](docs/modules/clipboard.md)、[Xfce](docs/modules/xfce.md) | 原路径 |
+| 5 | [Claude Code](docs/modules/claude-code.md)、[应用维护](docs/modules/app-maintenance.md) | 原路径 |
+| 5 | [OpenAI](docs/modules/apps/openai.md)、[Cursor 与 Devin](docs/modules/apps/cursor.md)、[Chrome](docs/modules/apps/chrome.md) | 原路径 |
+| 5 | [开发工具](docs/modules/dev-tools.md)、[开发数据库](docs/modules/dev-data.md) | 原路径 |
+| 6 | [本机 SSH](docs/modules/access/local-ssh.md)、[远程桌面](docs/modules/access/remote-desktop.md)、[远程 SSH](docs/modules/access/remote-ssh.md)、[Android](docs/modules/access/android.md) | 原路径 |
+| 7 | [订阅](docs/modules/subscriptions.md)、[代理](docs/modules/proxy.md)、[固定出口](docs/modules/egress.md)、[隔离工作区](docs/modules/workspace.md)、[安装与卸载](docs/modules/setup.md) | 原路径，风险最高 |
+| 8 | 整包验收见[测试指南](work/tests/README.md)和[升级基线](work/tests/update-baseline.md) | 迁移完成后做 |
+
+本机 RDP 桌面和 T3 启动器已从仓库移除，不再列为模块。`outputs/` 的 `Preview*`、`Start-Preview.ps1`、`Attachments.cmd` 和 `work/linux/preview-*`（托盘、回复提醒、附件管理）还没有归属，搬动前先定归属。

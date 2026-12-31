@@ -42,7 +42,7 @@ if ($Peer) {
     [Console]::WriteLine('{"kind":"ready"}')
     $first = ([Console]::ReadLine()).TrimStart([char]0xfeff) | ConvertFrom-Json
     if ($first.revision -ne 1) { throw 'Missing first message' }
-    if ($Peer -eq 'legacy' -or $Peer -eq 'remote') {
+    if ($Peer -eq 'legacy') {
         if ($first.kind -ne 'text') { throw 'Expected initial text' }
         exit 0
     }
@@ -99,8 +99,7 @@ try {
     $mock = [regex]::Replace($mock, '(?s)FileName = Path.Combine\(.*? \+ command,', @'
 FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe"),
             Arguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + Environment.GetEnvironmentVariable("XFCE_PIPE_SCRIPT")
-                + "\" -Peer " + (command.Contains("--attach ") ? command.Substring(command.LastIndexOf(' ') + 1)
-                : command.Contains("--local") ? "remote" : prefix),
+                + "\" -Peer " + (command.Contains("--attach ") ? command.Substring(command.LastIndexOf(' ') + 1) : prefix),
 '@)
     if ($mock.Contains('wsl.exe') -or $mock.Contains('= GetClipboardSequenceNumber()') -or $mock -notmatch 'XFCE_PIPE_SCRIPT') {
         throw 'Unmocked platform calls'
@@ -159,7 +158,6 @@ public static class TestClipboard
     }
     if (@(Get-ChildItem -LiteralPath $fixture -Filter 'attempt-*').Count -ne 2) { throw 'Unexpected reconnect count' }
     if ([Fixture.TestBridge]::Run('legacy', $log) -ne 0) { throw 'Old Linux peer failed' }
-    if ([Fixture.TestBridge]::Run('test', $log, 'Remote', '1920x1080') -ne 0) { throw 'Remote protocol failed' }
     if ([Fixture.TestBridge]::Run('offline', $log) -ne 0 -or
             [IO.File]::ReadAllText((Join-Path $fixture 'failures')) -ne 'xxxx' -or
             [IO.File]::ReadAllText((Join-Path $fixture 'notice')) -ne 'x') {

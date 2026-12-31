@@ -1,5 +1,6 @@
 // node --test work/tests/test-panel.cjs   (no WSL, proxy or network access needed)
 const { test } = require('node:test');
+require('../../modules/launch/tests/test-launch.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -65,43 +66,7 @@ test('launch preferences are local, typed and never expose arbitrary environment
   assert.deepEqual(f.calls, []);
 });
 
-test('shortcut changes are limited to known apps and locations, never arbitrary launch commands', async t => {
-  const writes = [];
-  const f = await fixture(t, {
-    shortcuts: async (_, changes) => {
-      if (changes) writes.push(changes);
-      return { ...ok, out: '{"desktop.code":true,"menu.shell":null}' };
-    },
-  });
-  const request = changes => f.request('/api/shortcuts', { changes });
-  assert.deepEqual((await f.request('/api/shortcuts')).json(), { 'desktop.code': true, 'menu.shell': null });
-  for (const bad of [[], [1], ['add.desktop.code --help'], ['add.desktop.code,add.menu.shell'], ['add.desktop.maintenance'],
-    ['add.desktop.code', 'drop.desktop.code'], ['add.unknown.panel'], ['drop.menu.unknown'], 'add.menu.code']) {
-    assert.equal((await request(bad)).status, 400);
-  }
-  for (const missing of ['desktop', 'browser', 'files', 'trial']) {
-    assert.equal((await request(['add.menu.' + missing])).json().ok, false);
-  }
-  const allowed = ['add.menu.shell', 'add.desktop.code', 'drop.desktop.files'];
-  assert.equal((await request(allowed)).json().ok, true);
-  assert.deepEqual(writes, [allowed]);
-});
-
-test('shortcuts use the saved component list without starting a stopped guest', async t => {
-  const writes = [];
-  const f = await fixture(t, {
-    distro: async () => 'stopped',
-    guestState: async () => { throw new Error('Unexpected guest start'); },
-    shortcuts: async (_, edits) => { writes.push(edits); return ok; },
-  });
-  const save = changes => f.request('/api/shortcuts', { changes });
-  assert.equal((await save(['add.desktop.panel'])).json().ok, true);
-  assert.equal((await save(['add.desktop.code'])).json().ok, false);
-  fs.writeFileSync(path.join(f.dir, '../components.json'), '["core","gui","desktop"]');
-  const edits = ['add.menu.trial', 'add.desktop.desktop', 'add.menu.browser', 'add.menu.files'];
-  assert.equal((await save(edits)).json().ok, true);
-  assert.deepEqual(writes, [['add.desktop.panel'], edits]);
-});
+require('../../modules/shortcuts/tests/panel.cjs');
 
 test('apply closes the gate before changing anything and reopens last', async t => {
   const f = await fixture(t);
@@ -393,32 +358,15 @@ test('Xfce checks live files even after a successful install and never starts a 
   assert.equal(probes, previous);
 });
 
-test('Claude Desktop starts hidden through the shortcut launcher and reports spawn failures', async t => {
-  const { open } = require('../../panel/system.cjs');
-  const { EventEmitter } = require('node:events');
-  const root = path.resolve('desktop path & test');
-  await open(root, 'desktop', false, null, (file, args, opts) => {
-    assert.equal(path.basename(file), 'powershell.exe');
-    assert.deepEqual(args.slice(-4), ['-File', path.join(root, 'outputs', 'Start-App.ps1'), 'desktop', '-Detach']);
-    assert.equal(opts.windowsHide, true);
-    assert.equal(opts.stdio, 'ignore');
-    assert.equal(opts.shell, undefined);
-    const child = new EventEmitter();
-    process.nextTick(() => child.emit('exit', 0));
-    return child;
-  });
-  const f = await fixture(t, { open: () => open(root, 'desktop', false, null, () => {
-    const child = new EventEmitter();
-    process.nextTick(() => child.emit('error', new Error('ENOENT')));
-    return child;
-  }) });
-  assert.match((await f.request('/api/open', { name: 'desktop' })).json().error, /PowerShell/);
-});
-
 test('Xfce starts without a console while interactive commands keep theirs', () => {
   const { open } = require('../../panel/system.cjs');
   const root = path.resolve('desktop path & test');
   const launch = (file, args, options) => ({ on: () => ({ file, args, options }) });
+  const imports = open(root, 'preview-imports', false, null, launch);
+  assert.equal(path.basename(imports.file), 'powershell.exe');
+  assert.deepEqual(imports.args.slice(-2), ['-File', path.join(root, 'outputs', 'Preview-Imports.ps1')]);
+  assert.equal(imports.options.windowsHide, true);
+  assert.equal(imports.options.shell, undefined);
   const desktop = open(root, 'trial', false, '2750,-50', launch);
   assert.equal(path.basename(desktop.file), 'powershell.exe');
   assert.deepEqual(desktop.args.slice(-3), ['-File', path.join(root, 'outputs', 'Start-Trial-Desktop.ps1'), '-Detach']);
@@ -430,60 +378,7 @@ test('Xfce starts without a console while interactive commands keep theirs', () 
   assert.equal(terminal.options.env.CLAUDE_WSL_HOLD, '1');
 });
 
-test('Explorer receives only the four fixed WSL folders, as single arguments without a shell', async t => {
-  const { openFolder } = require('../../panel/system.cjs');
-  const targets = [];
-  const launch = (file, args, options) => {
-    assert.equal(path.basename(file), 'explorer.exe');
-    assert.equal(options.shell, undefined);
-    assert.equal(args.length, 1);
-    targets.push(args[0]);
-    const child = new (require('node:events').EventEmitter)();
-    child.unref = () => {};
-    queueMicrotask(() => child.emit('spawn'));
-    return child;
-  };
-  const f = await fixture(t, { openFolder: name => openFolder(name, launch, async () => ({ isDirectory: () => true })) });
-  const home = String.raw`\\wsl.localhost\Claude-WSL\home\claude`;
-  for (const folder of ['home', 'Downloads', 'projects', 'Desktop']) {
-    assert.equal((await f.request('/api/explorer', { folder })).json().ok, true);
-  }
-  for (const folder of ['..', 'projects/..', 'C:\\', '__proto__', ['home'], undefined])
-    assert.equal((await f.request('/api/explorer', { folder })).status, 400);
-  assert.deepEqual(targets, [home, home + '\\Downloads', home + '\\projects', home + '\\Desktop']);
-  assert.deepEqual(f.calls, []);
-});
-
-test('Explorer skips non-directories and surfaces a failed Windows launch', async () => {
-  const { openFolder } = require('../../panel/system.cjs');
-  const inspect = directory => async () => ({ isDirectory: () => directory });
-  await assert.rejects(openFolder('Desktop', assert.fail, inspect(false)), /directory unavailable/);
-  await assert.rejects(openFolder('home', () => {
-    const child = new (require('node:events').EventEmitter)();
-    queueMicrotask(() => child.emit('error', new Error('launch failed')));
-    return child;
-  }, inspect(true)), /launch failed/);
-});
-
-test('Explorer checks WSL before touching a share and reports failures', async t => {
-  let state = 'stopped', attempts = 0;
-  const f = await fixture(t, {
-    distro: async () => state,
-    openFolder: async () => { if (++attempts > 1) throw new Error('unavailable'); },
-  });
-  const open = allowStart => f.request('/api/explorer', { folder: 'projects', allowStart });
-  for (const flag of [undefined, false, 'true']) assert.equal((await open(flag)).json().stopped, true);
-  assert.equal(attempts, 0);
-  assert.equal((await open(true)).json().ok, true);
-  state = 'missing';
-  assert.equal((await open(true)).status, 400);
-  state = 'unknown';
-  assert.equal((await open(true)).status, 503);
-  assert.equal(attempts, 1);
-  state = 'running';
-  assert.match((await open()).json().error, /资源管理器/);
-  assert.equal(attempts, 2);
-});
+require('../../modules/projects/tests/panel.cjs')(fixture);
 
 test('project mounts require the interactive Windows authorization window', async t => {
   const opened = [];
@@ -556,13 +451,6 @@ test('uninstalling needs a confirmation and an explicit choice about the backup'
     assert.match((await settled(f)).steps.at(-1).detail, /再删除这个文件夹/);
   }
   assert.deepEqual(f.calls, ['-Uninstall', '-Uninstall,-NoBackup']);
-});
-
-test('windows whose result has to be read stay open', async t => {
-  const seen = [];
-  const f = await fixture(t, { open: (root, name, hold) => seen.push([name, hold]) });
-  for (const name of ['code', 'import-files', 'paste', 'export', 'diagnose']) await f.request('/api/open', { name });
-  assert.deepEqual(seen, [['code', false], ['import-files', true], ['paste', true], ['export', true], ['diagnose', true]]);
 });
 
 test('applications are updated from the page, one operation at a time', async t => {
@@ -808,76 +696,8 @@ proxy-groups:
   assert.deepEqual(config.rules, ['MATCH,Pinned exit']);
 });
 
-test('local announcements work offline and keep receipts across restarts, not across same-day changes', async t => {
-  const edition = title => ({ date: '2026-12-27', items: [{ title, summary: '介绍', detail: '说明', icon: 'news' }] });
-  const first = edition('第一次更新'), second = edition('第二次更新');
-  const boot = (entries, read) => fixture(t, { version: '$Format:%H %cs$' }, root => {
-    fs.mkdirSync(path.join(root, 'panel'));
-    fs.writeFileSync(path.join(root, 'panel/updates.json'), JSON.stringify(entries));
-    if (read) fs.writeFileSync(path.join(root, 'runtime/update-notes-read'), read);
-  });
-  const f = await boot([first]);
-  const wrong = { 'X-Panel-Token': 'wrong' };
-  assert.equal((await f.request('/api/updates', null, wrong)).status, 401);
-  const current = (await f.request('/api/updates')).json();
-  assert.deepEqual(current.editions, [first]);
-  assert.equal(current.unread, true);
-  const id = current.id;
-  assert.equal((await f.request('/api/updates-read', { id }, wrong)).status, 401);
-  assert.equal((await f.request('/api/updates')).json().unread, true);
-  assert.equal((await f.request('/api/updates-read', { id })).status, 200);
-  assert.equal((await f.request('/api/updates')).json().unread, false);
-  const read = fs.readFileSync(path.join(f.dir, '../update-notes-read'), 'utf8');
-  assert.match(read, /^[a-f0-9]{64}$/);
-  const restarted = await boot([first], read);
-  assert.equal((await restarted.request('/api/updates')).json().unread, false);
-  const newer = await boot([second, first], read);
-  assert.equal((await newer.request('/api/updates-read', { id })).status, 400);
-  const next = (await newer.request('/api/updates')).json();
-  assert.deepEqual(next.editions, [second, first]);
-  assert.equal(next.unread, true);
-  assert.notEqual(next.id, id);
-});
-
-test('independent announcements sort by date and time and late arrivals remain visible', async t => {
-  const boot = (late, receipt) => fixture(t, {}, root => {
-    const dir = path.join(root, 'panel/updates');
-    fs.mkdirSync(dir, { recursive: true });
-    const edition = (date, title) => ({ date, items: [{ title, icon: 'news', summary: '简介', detail: '详情' }] });
-    const today = '2026-12-27';
-    const write = (name, data) => fs.writeFileSync(path.join(dir, name), JSON.stringify(data));
-    write(today + '-120000-b.json', edition(today, '中午'));
-    write(today + '-130000-a.json', edition(today, '下午'));
-    write(today + '-140000-bad.json', null);
-    fs.writeFileSync(path.join(dir, today + '-150000-broken.json'), '{');
-    fs.writeFileSync(path.join(dir, '../updates.json'), JSON.stringify([
-      edition('2026-12-25', '旧刊'), edition(today, '同日旧刊')]));
-    if (late) write('2026-12-26-235959-late.json', edition('2026-12-26', '补发'));
-    if (receipt) fs.writeFileSync(path.join(root, 'runtime/update-notes-read'), receipt);
-  });
-  const first = await boot(false);
-  const notes = (await first.request('/api/updates')).json();
-  assert.deepEqual(notes.editions.map(e => e.items[0].title), ['下午', '中午', '同日旧刊', '旧刊']);
-  await first.request('/api/updates-read', { id: notes.id });
-  const read = fs.readFileSync(path.join(first.dir, '../update-notes-read'), 'utf8');
-  const late = await boot(true, read);
-  const next = (await late.request('/api/updates')).json();
-  assert.equal(next.unread, true);
-  assert.equal(next.editions[next.firstUnread].items[0].title, '补发');
-  assert.equal((await late.request('/api/updates-read', { id: notes.id })).status, 400);
-  await late.request('/api/updates-read', { id: next.id });
-  assert.equal((await late.request('/api/updates')).json().unread, false);
-});
-
-test('missing or unreadable announcements do not block the panel', async t => {
-  const f = await fixture(t, {}, root => {
-    fs.mkdirSync(path.join(root, 'panel'));
-    fs.writeFileSync(path.join(root, 'panel/updates.json'), '{');
-  });
-  assert.equal((await f.request('/api/updates')).json(), null);
-  assert.equal((await f.request('/api/updates-read', {})).status, 400);
-  assert.equal((await f.request('/api/status')).status, 200);
-});
+require('../../modules/announcements/tests/announcements.test.cjs');
+require('../../modules/announcements/tests/api.test.cjs');
 
 test('cold panel GETs stay local without a running distribution', async t => {
   for (const distro of ['missing', 'stopped']) {
@@ -979,20 +799,26 @@ test('Ubuntu images and packages require the complete pinned route', async t => 
 });
 
 const announcementExempt = file => file.startsWith('work/tests/') || file.startsWith('.github/');
-const developerGuides = ['AGENTS.md', 'FEATURES.md'];
+const developerGuides = ['AGENTS.md', 'FEATURES.md', 'MODULES.md'];
 const moduleDevelopment = /^(?:modules\/(?:(?:apps|access)\/|(?!apps\/|access\/))|shared\/)[^/]+\/(?:README\.md$|tests\/)/;
-const excludedFromRelease = file => announcementExempt(file) || developerGuides.includes(file) || moduleDevelopment.test(file);
+const excludedFromRelease = file => announcementExempt(file) || developerGuides.includes(file) || file.startsWith('docs/') || moduleDevelopment.test(file);
 const moduleRoots = ['modules/example', 'modules/apps/example', 'modules/access/example', 'shared/example'];
 const moduleDevFiles = moduleRoots.flatMap(root => [root + '/README.md', root + '/tests/unit/run.py']);
 
 test('shared guide links resolve in a Git checkout', () => {
-  for (const file of developerGuides) {
+  const tracked = spawnSync('git', ['ls-files', '-z', 'docs', 'modules', 'shared'], { cwd: project, encoding: 'utf8' });
+  assert.equal(tracked.status, 0, tracked.stderr);
+  const guides = tracked.stdout.split('\0').filter(file => /^docs\/.*\.md$/.test(file) || moduleDevelopment.test(file) && file.endsWith('/README.md'));
+  const anchors = file => fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(line => /^#{1,6} /.test(line))
+    .map(line => line.replace(/^#+ /, '').toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, '').replaceAll(' ', '-'));
+  for (const file of [...developerGuides, ...guides]) {
     const source = fs.readFileSync(path.join(project, file), 'utf8');
     for (const [, target] of source.matchAll(/\]\(([^)]+)\)/g)) {
+      if (/^https?:/.test(target)) continue;
       const [name, section] = target.split('#');
-      const dest = path.join(project, name || file);
-      assert.ok(fs.existsSync(dest), target);
-      if (section) assert.ok(fs.readFileSync(dest, 'utf8').split(/\r?\n/).includes('## ' + section), target);
+      const dest = name ? path.join(project, path.dirname(file), name) : path.join(project, file);
+      assert.ok(fs.existsSync(dest), `${file}: ${target}`);
+      if (section) assert.ok(anchors(dest).includes(section), `${file}: ${target}`);
     }
   }
 });
@@ -1017,6 +843,13 @@ test('the list of program files covers the release and excludes development tool
     // Directory attributes are not inherited by children in git check-attr.
     if (!announcementExempt(file)) assert.equal(fields[i + 2] === 'set', excludedFromRelease(file), file);
   }
+  // An empty folder in the archive would survive the removal of an old copy.
+  const archive = spawnSync('git', ['archive', 'HEAD'], { cwd: project, maxBuffer: 64 << 20 });
+  assert.equal(archive.status, 0, String(archive.stderr));
+  const entries = spawnSync('tar', ['-tf', '-'], { input: archive.stdout, encoding: 'utf8' });
+  assert.equal(entries.status, 0, entries.stderr);
+  const names = entries.stdout.split(/\r?\n/).filter(Boolean);
+  assert.deepEqual(names.filter(n => n.endsWith('/') && !names.some(f => f !== n && f.startsWith(n))), []);
   // Setup enumerates the running copy's announcement directory independently.
   const dynamic = fs.readdirSync(path.join(project, 'panel/updates')).filter(n => noteFile.test(n));
   listed.push(...dynamic.map(n => 'panel/updates/' + n));
