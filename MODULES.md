@@ -39,10 +39,9 @@
 | 2 | [更新公告](modules/announcements/README.md) | 已迁移 |
 | 3 | [启动设置](modules/launch/README.md)、[诊断](modules/diagnostics/README.md)、[快捷方式](modules/shortcuts/README.md)、[项目与文件](modules/projects/README.md)、[端口转发](modules/forward/README.md) | 已迁移 |
 | 4 | [输入法](modules/input-method/README.md)、[浏览器与文件打开](modules/open-files/README.md) | 已迁移 |
-| 4 | [桌面窗口](modules/desktop/README.md)、[共享文件传输](shared/file-transfer/README.md)、[文件粘贴](modules/file-paste/README.md)、[原生文件对话框](modules/native-dialogs/README.md) | 已迁移 |
-| 4 | [文件拖放](docs/modules/drag-drop.md) | 原路径 |
-| 5 | [剪贴板](docs/modules/clipboard.md)、[Xfce](docs/modules/xfce.md) | 原路径 |
-| 5 | [Claude Code](docs/modules/claude-code.md)、[应用维护](docs/modules/app-maintenance.md) | 原路径 |
+| 4 | [桌面窗口](modules/desktop/README.md)、[共享文件传输](shared/file-transfer/README.md)、[文件粘贴](modules/file-paste/README.md)、[原生文件对话框](modules/native-dialogs/README.md)、[文件拖放](modules/drag-drop/README.md) | 已迁移 |
+| 5 | [剪贴板](modules/clipboard/README.md)、[Xfce](modules/xfce/README.md)、[Claude Code](modules/claude-code/README.md)、[应用维护](modules/app-maintenance/README.md) | 已迁移 |
+| 5 | [托盘与提醒](docs/modules/tray.md) | 原路径 |
 | 5 | [OpenAI](docs/modules/apps/openai.md)、[Cursor 与 Devin](docs/modules/apps/cursor.md)、[Chrome](docs/modules/apps/chrome.md) | 原路径 |
 | 5 | [开发数据库](modules/dev-data/README.md) | 已迁移 |
 | 5 | [开发工具](docs/modules/dev-tools.md) | 原路径 |
@@ -50,4 +49,10 @@
 | 7 | [订阅](docs/modules/subscriptions.md)、[代理](docs/modules/proxy.md)、[固定出口](docs/modules/egress.md)、[隔离工作区](docs/modules/workspace.md)、[安装与卸载](docs/modules/setup.md) | 原路径，风险最高 |
 | 8 | 整包验收见[测试指南](work/tests/README.md)和[升级基线](modules/program-update/tests/update-baseline.md) | 迁移完成后做 |
 
-本机 RDP 桌面和 T3 启动器已从仓库移除，不再列为模块。`outputs/` 的 `Preview*`、`Start-Preview.ps1`、`Attachments.cmd` 和 `work/linux/preview-*`（托盘、回复提醒、附件管理）还没有归属，搬动前先定归属。
+本机 RDP 桌面和 T3 启动器已从仓库移除，不再列为模块。
+
+`Preview*` 文件的归属已定，代码还在原路径：
+
+- `outputs/Preview-Shell.cs`、`work/linux/preview-notify.py`、`work/linux/preview-attention.py` 归新模块[托盘与提醒](docs/modules/tray.md)。
+- `outputs/Preview-Imports.ps1`、`outputs/Attachments.cmd`、`work/linux/preview-imports.py` 归[项目与文件](modules/projects/README.md)。它们清理的是该模块导入的副本。
+- `outputs/Preview.cmd`、`outputs/Start-Preview.ps1` 归[启动设置](modules/launch/README.md)。它们只把旧参数换成临时启动选项，保留原路径。

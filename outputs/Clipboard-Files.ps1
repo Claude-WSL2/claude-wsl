@@ -3,7 +3,7 @@ function Get-FileHostSource([switch]$DesktopDrop, [switch]$NativeDialogs, [switc
         '../shared/file-transfer/windows/Batch.cs')
     # The drop target and the desktop shell share one window lookup.
     if ($DesktopDrop -or $DesktopShell) { $files += '../modules/desktop/windows/DesktopWindow.cs' }
-    if ($DesktopDrop) { $files += 'Desktop-Drop.cs' }
+    if ($DesktopDrop) { $files += 'Desktop-Drop.cs', '../modules/drag-drop/windows/DropData.cs' }
     if ($NativeDialogs) { $files += 'Native-Dialogs.cs', '../modules/native-dialogs/windows/FileDialogs.cs' }
     if ($DesktopShell) { $files += 'Preview-Shell.cs' }
     -join @($files | ForEach-Object { Get-Content -LiteralPath (Join-Path $PSScriptRoot $_) -Raw -Encoding UTF8 -ErrorAction Stop })

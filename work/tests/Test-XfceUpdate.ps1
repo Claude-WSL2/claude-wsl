@@ -32,10 +32,10 @@ function Invoke-Fixture([string[]]$Expected) {
 
 try {
     # Exercise the actual discovery and sizing functions without moving any window.
-    $launcher = [IO.File]::ReadAllText((Join-Path $root 'outputs/Start-Trial-Desktop.ps1'))
-    $start = $launcher.IndexOf('function Initialize-TrialWindow')
-    . ([scriptblock]::Create($launcher.Substring($start, $launcher.IndexOf('function Get-TrialToken') - $start)))
+    . (Join-Path $root 'modules/xfce/windows/Trial-Session.ps1')
     Initialize-TrialWindow
+    $launcher = -join @('outputs/Start-Trial-Desktop.ps1', 'modules/xfce/windows/Trial-Session.ps1', 'modules/xfce/windows/TrialWindow.cs' |
+        ForEach-Object { [IO.File]::ReadAllText((Join-Path $root $_)) })
     if ($launcher.Contains('SetWindowPos(') -or $launcher.Contains('MoveWindow(')) {
         throw 'Do not move the WSLg surface independently of the Linux window.'
     }

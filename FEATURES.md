@@ -31,7 +31,7 @@
 
 `node --test --test-name-pattern="launch preferences|launch dialog" work/tests/test-panel.cjs` 验证保存与生效值。启动计划复用上面的 Windows 测试。
 
-仅在交付异常时继续查 [OLE 覆盖窗口](outputs/Desktop-Drop.cs)、[共享文件传输](shared/file-transfer/README.md)、[Linux 分派](work/linux/claude-clipboard-files) 和 [拖放接收](work/linux/claude-desktop-drop)。开关测试不能证明真实松手交付。
+仅在交付异常时继续查 [OLE 覆盖窗口](outputs/Desktop-Drop.cs)、[格式读取](modules/drag-drop/windows/DropData.cs)、[共享文件传输](shared/file-transfer/README.md)、[Linux 分派](work/linux/claude-clipboard-files)、[拖放接收](work/linux/claude-desktop-drop) 和[内容检查](modules/drag-drop/linux/claude_drop_content.py)。边界和测试见[模块说明](modules/drag-drop/README.md)。开关测试不能证明真实松手交付。
 
 ## 文件粘贴
 
@@ -57,8 +57,11 @@
 | 隔离与部署 | [工作区](work/linux/workspace-manager)、[路径与权限](work/rebuild/guest/files.json)、[组件依赖](work/rebuild/guest/components.json)。运行 `python -B work/rebuild/guest/deploy.py check-sources` |
 | 项目与工具 | [项目与文件](modules/projects/README.md)（导入、粘贴、ZIP 导出、历史清理、资源管理器、实时挂载），[面板片段](modules/projects/panel/)，[挂载入口](modules/projects/windows/Mount-Project.ps1)，[管理入口](outputs/Manage-Projects.ps1)、[导入入口](outputs/Import-to-WSL.ps1)、[隔离 SSH](outputs/Prepare-Isolated-SSH.ps1) |
 | 输入法 | [模块与测试](modules/input-method/README.md)、[共享会话](modules/input-method/linux/claude-input-method)、[原生选图会话](modules/input-method/linux/claude-native-input.py)、[Xfce](modules/input-method/linux/claude-xfce-input.sh)、[设置入口](modules/input-method/linux/claude-input-method-settings) |
+| Claude Code 与登录 | [模块与测试](modules/claude-code/README.md)、[启动命令](modules/claude-code/linux/claude-code)、[安装脚本](modules/claude-code/linux/install-claude.sh)、[默认设置](modules/claude-code/linux/settings.json) |
 | 快捷方式与图标 | [模块与专项测试](modules/shortcuts/README.md) → [快捷方式对话框](modules/shortcuts/panel/shortcuts.js)、[面板校验与参数](modules/shortcuts/panel/shortcuts.cjs)、[Windows 链接](modules/shortcuts/windows/Shortcuts.ps1)、[图形应用启动](modules/shortcuts/windows/Start-App.ps1) |
-| 桌面集成 | [剪贴板](outputs/Clipboard-Bridge.ps1)、[Xfce](outputs/Start-Trial-Desktop.ps1) |
+| 应用安装与更新 | [模块与测试](modules/app-maintenance/README.md)、[首次安装](modules/app-maintenance/linux/install-apps)、[更新](modules/app-maintenance/linux/update-apps)、[维护窗口](modules/app-maintenance/windows/Start-WSL-Maintenance.ps1)（[兼容入口](outputs/Start-WSL-Maintenance.ps1)） |
+| 桌面集成 | [剪贴板](outputs/Clipboard-Bridge.ps1)（[模块与测试](modules/clipboard/README.md)）、[Xfce](outputs/Start-Trial-Desktop.ps1)（[模块与测试](modules/xfce/README.md)） |
+| 托盘、回复提醒、附件管理 | [托盘与提醒](docs/modules/tray.md)、[附件管理](outputs/Preview-Imports.ps1) |
 | 浏览器与文件打开 | [模块说明](modules/open-files/README.md)、[链接与 MIME 分派](modules/open-files/linux/claude_open_files.py)、[离线测试](modules/open-files/tests/test_open_files.py) |
 | 磁盘空间提示 | [Windows 检查](outputs/Disk-Space.ps1)、[Linux 写入检查](work/linux/workspace-manager) 的 `check_disk`，失败码 80 |
 | 诊断与测试 | [只读诊断](modules/diagnostics/README.md)（[兼容入口](outputs/Diagnose.ps1)、[报告与脱敏](modules/diagnostics/windows/Diagnose.ps1)、[专项测试](modules/diagnostics/tests/Test-Diagnose.ps1)）、[测试指南](work/tests/README.md)、[按路径选择测试](work/tests/select-tests.py) |

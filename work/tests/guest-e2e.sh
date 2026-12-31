@@ -236,7 +236,7 @@ fi
 if [[ "$part" == guard ]]; then echo 'All guard tests passed.'; exit; fi
 
 touch "$work/packages"
-(cd "$src" && bash work/tests/xfce-input.sh && python3 work/tests/test-xfce-session.py)
+(cd "$src" && bash work/tests/xfce-input.sh && python3 modules/xfce/tests/test-session.py)
 echo '== add components, keep user edits'
 echo '# mine' >>/home/claude/.bashrc
 # An edited file of a release without the refresh, as Claude Code itself writes it.
@@ -272,6 +272,10 @@ runuser -u claude -- python3 -IB -c '
 import runpy
 portal = runpy.run_path("/usr/local/libexec/claude-native-dialogs")
 assert portal["receive"].__code__.co_filename == "/usr/local/libexec/claude_dialog_transfer.py"
+drop = runpy.run_path("/usr/local/libexec/claude-desktop-drop")
+assert drop["fetch"].__code__.co_filename == "/usr/local/libexec/claude_drop_content.py"
+bridge = runpy.run_path("/usr/local/libexec/claude-clipboard-bridge")
+assert bridge["content"]["relative_files"].__code__.co_filename == "/usr/local/libexec/claude_clipboard_content.py"
 '
 for pass in 1 2; do
     sleep 1  # The installer names backup archives with second resolution.
@@ -336,7 +340,7 @@ if [[ -e "$marker" || -e "$flag" ]] || nft list table inet claude_egress | grep 
 fi
 echo 'ok   the port of an earlier local desktop is closed'
 runuser -u claude -- python3 -c 'import gi; gi.require_version("Gtk", "3.0"); print("ok   clipboard bridge dependencies")'
-runuser -u claude -- python3 -B "$src/work/tests/test-xfce-geometry.py"
+runuser -u claude -- python3 -B "$src/modules/xfce/tests/test-geometry.py"
 
 echo '== no proxy on Windows'
 $guard close manual_close
