@@ -31,7 +31,7 @@
 
 `node --test --test-name-pattern="launch preferences|launch dialog" work/tests/test-panel.cjs` 验证保存与生效值。启动计划复用上面的 Windows 测试。
 
-仅在交付异常时继续查 [OLE 覆盖窗口](outputs/Desktop-Drop.cs)、[共享文件传输](shared/file-transfer/README.md)、[Linux 分派](work/linux/claude-clipboard-files) 和 [拖放接收](work/linux/claude-desktop-drop)。开关测试不能证明真实松手交付。
+仅在交付异常时继续查 [OLE 覆盖窗口](outputs/Desktop-Drop.cs)、[格式读取](modules/drag-drop/windows/DropData.cs)、[共享文件传输](shared/file-transfer/README.md)、[Linux 分派](work/linux/claude-clipboard-files)、[拖放接收](work/linux/claude-desktop-drop) 和[内容检查](modules/drag-drop/linux/claude_drop_content.py)。边界和测试见[模块说明](modules/drag-drop/README.md)。开关测试不能证明真实松手交付。
 
 ## 文件粘贴
 
