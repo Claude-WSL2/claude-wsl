@@ -729,8 +729,8 @@ test('the page offers changed Linux files until they are installed', async t => 
 test('Ubuntu images and packages require the complete pinned route', async t => {
   const f = await fixture(t);
   const root = path.join(f.dir, '../..');
-  fs.mkdirSync(path.join(root, 'outputs'));
-  fs.copyFileSync(path.join(project, 'outputs/Download-Proxy.cjs'), path.join(root, 'outputs/Download-Proxy.cjs'));
+  for (const name of ['outputs/Download-Proxy.cjs', 'modules/download/windows/Download-Proxy.cjs'])
+    fs.cpSync(path.join(project, name), path.join(root, name), { recursive: true });
   const make = (...more) => {
     const r = spawnSync(process.execPath, [path.join(root, 'outputs/Download-Proxy.cjs'), '192.0.2.1', '17897', '192.0.2.2', '--packages', ...more], { encoding: 'utf8' });
     return { ...r, config: r.status === 0 && f.json('download.yaml') };

@@ -34,7 +34,7 @@
 | --- | --- | --- |
 | 1 | [Linux 部署](work/rebuild/guest/README.md)、[离线重建](work/rebuild/README.md)、[主机恢复](work/rebuild/host/README.md) | 固定位置，不搬 |
 | 1 | [程序更新](modules/program-update/README.md) | 已迁移，更新脚本留在原路径 |
-| 1 | [安装下载](docs/modules/download.md) | 原路径 |
+| 1 | [安装下载](modules/download/README.md) | 已迁移 |
 | 2 | 面板外壳见[面板资源](FEATURES.md#面板资源) | 固定在 `panel/`，不搬 |
 | 2 | [更新公告](modules/announcements/README.md) | 已迁移 |
 | 3 | [启动设置](modules/launch/README.md)、[诊断](modules/diagnostics/README.md)、[快捷方式](modules/shortcuts/README.md)、[项目与文件](modules/projects/README.md)、[端口转发](modules/forward/README.md) | 已迁移 |
