@@ -39,8 +39,8 @@
 | 隔离与部署 | [工作区](work/linux/workspace-manager)、[路径与权限](work/rebuild/guest/files.json)、[组件依赖](work/rebuild/guest/components.json)。运行 `python -B work/rebuild/guest/deploy.py check-sources` |
 | 项目与工具 | [实时挂载](modules/projects/windows/Mount-Project.ps1)、[项目管理](outputs/Manage-Projects.ps1)、[导入](outputs/Import-to-WSL.ps1)、[隔离 SSH](outputs/Prepare-Isolated-SSH.ps1) |
 | 桌面集成 | [快捷方式](outputs/Shortcuts.ps1)、[剪贴板](outputs/Clipboard-Bridge.ps1)、[Xfce](outputs/Start-Trial-Desktop.ps1) |
+| 输入法 | [模块与测试](modules/input-method/README.md)、[共享会话](modules/input-method/linux/claude-input-method)、[原生选图会话](modules/input-method/linux/claude-native-input.py)、[Xfce](modules/input-method/linux/claude-xfce-input.sh)、[设置入口](modules/input-method/linux/claude-input-method-settings) |
 | 浏览器与文件打开 | [模块说明](modules/open-files/README.md)、[链接与 MIME 分派](modules/open-files/linux/claude_open_files.py)、[离线测试](modules/open-files/tests/test_open_files.py) |
-| 输入法 | [设置入口](modules/input-method/linux/claude-input-method-settings)、[初始化](work/linux/claude-input-method)、[离线回归](modules/input-method/tests/settings.sh) |
 | 磁盘空间提示 | [Windows 检查](outputs/Disk-Space.ps1)、[Linux 写入检查](work/linux/workspace-manager) 的 `check_disk`，失败码 80 |
 | 诊断与测试 | [诊断](outputs/Diagnose.ps1)、[测试指南](work/tests/README.md)、[按路径选择测试](work/tests/select-tests.py) |
 

@@ -1,0 +1,27 @@
+# Sourced by claude-trial-session inside its private dbus-run-session.
+export CLAUDE_TRIAL_BUS="$DBUS_SESSION_BUS_ADDRESS"
+export GTK_IM_MODULE=fcitx QT_IM_MODULE=fcitx XMODIFIERS=@im=fcitx
+unset WAYLAND_DISPLAY
+# Undo the short-lived f833bde UI only when its generated files still match.
+remove_legacy_input_ui() {
+    local shortcut="$HOME/Desktop/trial-input.desktop" ids=/panels/panel-1/plugin-ids plugins
+    [[ -f "$shortcut" && ! -L "$shortcut" ]] || return 0
+    [[ $(sha256sum <"$shortcut") == 5bbfa62f88fa95617714198ec1b1be58f2946bc00eaf5f3648936555f143bb32* ]] || return 0
+    plugins=$(xfconf-query -c xfce4-panel -p "$ids" 2>/dev/null | awk '/^[[:space:]]*[0-9]+[[:space:]]*$/ {print $1}') || plugins=''
+    if [[ "$plugins" == $'1\n2\n3\n5\n4' ]]; then
+        local id=1 expected
+        for expected in applicationsmenu tasklist separator clock systray; do
+            [[ $(xfconf-query -c xfce4-panel -p "/plugins/plugin-$id") == "$expected" ]] || break
+            id=$((id+1))
+        done
+        if [[ $id == 6 ]]; then
+            xfconf-query -c xfce4-panel -p "$ids" -a -t int -s 1 -t int -s 2 -t int -s 3 -t int -s 4 || return 1
+        fi
+    fi
+    rm -- "$shortcut"
+}
+remove_legacy_input_ui || echo 'Skipped legacy input UI cleanup.' >&2
+
+start_xfce_input() {
+    exec env XDG_CONFIG_HOME="$HOME/.config" fcitx5 --disable=wayland,cloudpinyin --verbose=default=2
+}
