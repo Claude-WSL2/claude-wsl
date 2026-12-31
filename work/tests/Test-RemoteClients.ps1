@@ -27,14 +27,20 @@ function Manage([hashtable]$Options) {
 function Read-Inner { [IO.File]::ReadAllText($inner).Replace("`r`n", "`n") }
 function Get-State {
     $rules = @($fixture.rules.Keys | Sort-Object | ForEach-Object { "$_=$($fixture.rules[$_])" }) -join ';'
-    (@('state/authorized_keys', 'state/clients.json' | ForEach-Object { [IO.File]::ReadAllText((Join-Path $scratch $_)).Trim() }) +
-        (Read-Inner).Trim() + $rules) -join "`n--`n"
+    $outer = [IO.File]::ReadAllText((Join-Path $scratch 'state/authorized_keys')).Trim()
+    # Windows PowerShell and pwsh lay out JSON differently.
+    $clients = [IO.File]::ReadAllText((Join-Path $scratch 'state/clients.json')) -replace '\s+'
+    ($outer, $clients, (Read-Inner).Trim(), $rules) -join "`n--`n"
+}
+function Check-State([string]$Expected, [string]$Label) {
+    $actual = Get-State
+    Check ($actual -ceq $Expected) "$Label`nexpected:`n$Expected`nactual:`n$actual"
 }
 function Refuse([hashtable]$Options, [string]$Reason) {
     $before = Get-State
     $result = Manage $Options
     Check ($result -like "REFUSED *$Reason*") "expected refusal '$Reason', got '$result'"
-    Check ((Get-State) -ceq $before) "'$Reason' changed the enrolled devices"
+    Check-State $before "'$Reason' changed the enrolled devices"
 }
 function New-Key([string]$Name, [string]$Text) {
     $path = Join-Path $scratch "$Name.pub"
@@ -98,7 +104,7 @@ function Invoke-LinuxPython([string]$Code, [string[]]$Arguments = @()) {
 
     $fixture.failFirewall = $true
     Check ((Manage $laptop) -eq 'REFUSED firewall refused') 'firewall failure is reported'
-    Check ((Get-State) -ceq $empty) 'a failed enrolment is rolled back completely'
+    Check-State $empty 'a failed enrolment is rolled back completely'
     $fixture.failFirewall = $false
     Check ((Manage $laptop) -like 'Enrolled laptop*') 'enrol laptop'
     $one = Get-State
@@ -117,7 +123,7 @@ function Invoke-LinuxPython([string]$Code, [string[]]$Arguments = @()) {
 
     Refuse @{Action='RevokeClient'; Name='unknown'} 'Client not enrolled'
     Check ((Manage @{Action='RevokeClient'; Name='tablet'}) -like 'Client revoked*') 'revoke tablet'
-    Check ((Get-State) -ceq $one) 'revocation removes only this device'
+    Check-State $one 'revocation removes only this device'
     Check ((Manage @{Action='RevokeClient'; Name='laptop'}) -like 'Client revoked*') 'revoke laptop'
     Check ((Read-Inner) -ceq "$local`n") 'the local Cursor key stays'
     Check ($fixture.rules.Count -eq 0 -and ![IO.File]::ReadAllText((Join-Path $scratch 'state/authorized_keys')).Trim()) 'no remote access remains'
