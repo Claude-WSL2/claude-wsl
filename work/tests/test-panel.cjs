@@ -1,5 +1,6 @@
 // node --test work/tests/test-panel.cjs   (no WSL, proxy or network access needed)
 const { test } = require('node:test');
+require('../../modules/launch/tests/test-launch.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');

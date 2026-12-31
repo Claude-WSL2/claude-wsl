@@ -1,0 +1,16 @@
+<dialog id="launchDialog" aria-labelledby="launchTitle">
+  <h2 id="launchTitle">启动设置</h2>
+  <p class="dim">下次启动时生效。要更改已打开的应用，请先完全退出再启动。</p>
+  <label class="check"><input type="checkbox" id="nativeDialogs"><span>使用 Windows 文件选择器<small>在 Claude Desktop 独立窗口中选择附件和保存下载。</small></span></label>
+  <label class="check"><input type="checkbox" id="restoreWindow"><span>再次启动时恢复已有的 Claude 窗口</span></label>
+  <label class="check"><input type="checkbox" id="filePaste"><span>允许跨系统粘贴文件<small>适用于独立窗口、交互终端和桌面。关闭后也会停用拖放。</small></span></label>
+  <label class="check"><input type="checkbox" id="dragDrop"><span>允许拖放到 Claude Desktop 独立窗口</span></label>
+  <label>独立窗口指针尺寸<input id="pointerSize" type="number" min="1" max="9999" step="1" placeholder="自动跟随 Windows"></label>
+  <p class="dim">留空使用自动尺寸。Xfce 桌面沿用自己的设置。</p>
+  <p class="dim" id="launchNote" role="status"></p>
+  <div class="actions end">
+    <button type="button" id="launchReset">恢复默认</button>
+    <button type="button" id="launchCancel">取消</button>
+    <button type="button" class="main" id="launchSave">保存</button>
+  </div>
+</dialog>
