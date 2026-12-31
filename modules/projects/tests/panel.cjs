@@ -25,7 +25,7 @@ module.exports = function register(fixture) {
     });
     assert.deepEqual(seen, [
       { name: 'import-project' }, { name: 'mount-project' }, { name: 'unmount-project' }, { name: 'import-files' }, { name: 'import-folder' },
-      { name: 'paste' }, { name: 'export' },
+      { name: 'paste' }, { name: 'preview-imports' }, { name: 'export' },
       { folder: 'projects' }, { folder: 'projects' }, { folder: 'projects', allowStart: true },
     ]);
   });
