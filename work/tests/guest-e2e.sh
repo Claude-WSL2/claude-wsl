@@ -268,6 +268,11 @@ done
 runuser -u claude -- rm "$desktop/trial-firefox.desktop"
 echo '# mine' >>"$desktop/trial-claude.desktop"
 runuser -u claude -- python3 -B "$src/work/tests/test-xfce-desktop.py"
+runuser -u claude -- python3 -IB -c '
+import runpy
+portal = runpy.run_path("/usr/local/libexec/claude-native-dialogs")
+assert portal["receive"].__code__.co_filename == "/usr/local/libexec/claude_dialog_transfer.py"
+'
 for pass in 1 2; do
     sleep 1  # The installer names backup archives with second resolution.
     python3 "$src/work/rebuild/guest/deploy.py" install
@@ -292,7 +297,8 @@ workspace run /bin/bash -c 'ssh -G git@gitlab.example | grep -q "proxycommand /u
 grep -q 3128 /home/claude/.m2/settings.xml /home/claude/.gradle/gradle.properties
 ip netns exec claude-work setpriv --reuid=claude --regid=claude --clear-groups python3 -m http.server 5173 --bind 127.0.0.1 >/dev/null 2>&1 &
 sleep 1
-printf 'GET / HTTP/1.0\r\n\r\n' | claude-port-bridge 5173 | grep -q '200 OK'; echo 'ok   the port bridge reaches a development server'
+# grep -q would exit early and break the pipe while the body still arrives.
+printf 'GET / HTTP/1.0\r\n\r\n' | claude-port-bridge 5173 | grep '200 OK' >/dev/null; echo 'ok   the port bridge reaches a development server'
 for port in 3128 80 70000 'x'; do if claude-port-bridge "$port" </dev/null 2>/dev/null; then echo "FAIL port $port"; exit 1; fi; done
 pkill -f 'http.server 5173'
 
