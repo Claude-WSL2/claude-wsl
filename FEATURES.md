@@ -4,11 +4,11 @@
 
 ## 公告
 
-[面板服务](panel/server.cjs) 的 `readNotes` 合并 [历史记录](panel/updates.json) 和 [独立公告](panel/updates/)，按日期、文件名倒序排列。GET `/api/updates` 的 `announcements` 按本安装目录的 `runtime/update-notes-read` 查找首个未读键。[页面](panel/index.html) 的 `openIssue` 自动展示 `firstUnread`，POST `/api/updates-read` 只接受当前快照 id，过期请求不会覆盖回执。
+[公告模块](modules/announcements/README.md) 的 `readNotes` 合并 [历史记录](panel/updates.json) 和 [独立公告](panel/updates/)，按日期、文件名倒序排列。[面板服务](panel/server.cjs) 的 GET `/api/updates` 调用 `announcements.read()`，按本安装目录的 `runtime/update-notes-read` 查找首个未读键。[公告页面脚本](modules/announcements/panel/view.js) 的 `openIssue` 自动展示 `firstUnread`，POST `/api/updates-read` 只接受当前快照 id，过期请求不会覆盖回执。
 
 在 `panel/updates/` 新增一个 `YYYY-MM-DD-HHmmss-topic.json` 对象，24 小时制，主题用小写英文、数字和连字符。保留所有历史，安装器动态枚举，无需逐条改清单。`date` 与文件日期一致，`items` 至少一项，用中文填写 `title`、`summary`、`detail`，说明实际变化、用法和限制。`icon` 选 files、desktop、weather、network 或 news，试用项加 `"trial": true`。
 
-`node --test --test-name-pattern=announcement work/tests/test-panel.cjs`。检查 PR 历史时先把环境变量 `PANEL_NOTES_BASE` 设为基线提交。
+独立测试用 `node --test modules/announcements/tests/announcements.test.cjs modules/announcements/tests/api.test.cjs`，接口和公告规范用 `node --test --test-name-pattern=announcement work/tests/test-panel.cjs`。检查 PR 历史时先把环境变量 `PANEL_NOTES_BASE` 设为基线提交。
 
 ## 启动
 
@@ -46,8 +46,9 @@
 | 输入法 | [模块与测试](modules/input-method/README.md)、[共享会话](modules/input-method/linux/claude-input-method)、[原生选图会话](modules/input-method/linux/claude-native-input.py)、[Xfce](modules/input-method/linux/claude-xfce-input.sh)、[设置入口](modules/input-method/linux/claude-input-method-settings) |
 | 快捷方式与图标 | [模块与专项测试](modules/shortcuts/README.md) → [快捷方式对话框](modules/shortcuts/panel/shortcuts.js)、[面板校验与参数](modules/shortcuts/panel/shortcuts.cjs)、[Windows 链接](modules/shortcuts/windows/Shortcuts.ps1)、[图形应用启动](modules/shortcuts/windows/Start-App.ps1) |
 | 桌面集成 | [剪贴板](outputs/Clipboard-Bridge.ps1)、[Xfce](outputs/Start-Trial-Desktop.ps1) |
+| 浏览器与文件打开 | [模块说明](modules/open-files/README.md)、[链接与 MIME 分派](modules/open-files/linux/claude_open_files.py)、[离线测试](modules/open-files/tests/test_open_files.py) |
 | 磁盘空间提示 | [Windows 检查](outputs/Disk-Space.ps1)、[Linux 写入检查](work/linux/workspace-manager) 的 `check_disk`，失败码 80 |
-| 诊断与测试 | [诊断](outputs/Diagnose.ps1)、[测试指南](work/tests/README.md)、[按路径选择测试](work/tests/select-tests.py) |
+| 诊断与测试 | [只读诊断](modules/diagnostics/README.md)（[兼容入口](outputs/Diagnose.ps1)、[报告与脱敏](modules/diagnostics/windows/Diagnose.ps1)、[专项测试](modules/diagnostics/tests/Test-Diagnose.ps1)）、[测试指南](work/tests/README.md)、[按路径选择测试](work/tests/select-tests.py) |
 
 ### 面板资源
 
