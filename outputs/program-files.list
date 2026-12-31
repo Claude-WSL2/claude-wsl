@@ -19,6 +19,9 @@ modules/announcements/panel/icons.html
 modules/announcements/panel/view.css
 modules/announcements/panel/view.html
 modules/announcements/panel/view.js
+modules/access/android/linux/android-bridge-server.py
+modules/access/android/linux/claude-android-bridge
+modules/access/android/linux/claude-android-vpn
 modules/access/local-ssh/linux/cursor-isolated-bridge
 modules/access/local-ssh/linux/cursor-isolated-sshd
 modules/access/local-ssh/linux/cursor-sshd_config
@@ -181,14 +184,11 @@ runtime/vendor/js-yaml.min.js
 version.txt
 shared/file-transfer/linux/claude_file_transfer.py
 shared/file-transfer/windows/Batch.cs
-work/linux/android-bridge-server.py
 work/linux/anysphere.gpg
 work/linux/apt-proxy.conf
 work/linux/bash-profile
 work/linux/bashrc
 work/linux/bootstrap.sh
-work/linux/claude-android-bridge
-work/linux/claude-android-vpn
 work/linux/claude-browser
 work/linux/claude-chrome
 work/linux/claude-chrome.desktop
