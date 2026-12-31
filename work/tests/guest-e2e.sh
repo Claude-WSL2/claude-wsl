@@ -39,6 +39,17 @@ if [[ "$part" != inside ]]; then
     tail -2 "$work/apt.log"
     grep -q claude-workspace /home/claude/.bashrc
     [[ -x "$guard" && ! -e /usr/local/bin/claude-browser && ! -e /etc/claude-remote-desktop ]]
+    runuser -u claude -- python3 -IB -c '
+import io, runpy, tempfile
+from pathlib import Path
+api = runpy.run_path("/usr/local/libexec/claude-clipboard-files")
+assert api["VERSION"] == "file-paste-1"
+assert api["store"].__code__.co_filename == "/usr/local/libexec/claude_file_transfer.py"
+with tempfile.TemporaryDirectory() as home:
+    batch = "20261230-121212-" + "a" * 32
+    roots = api["store"](io.BytesIO(b"D 0 0 ZGly\nE\n"), Path(home), "imports", batch, 1, lambda: True)
+    assert roots == [Path(home) / "Downloads/Imports" / batch / "dir"] and roots[0].is_dir()
+'
     ! dpkg -s xrdp >/dev/null 2>&1
     python3 -B "$src/work/tests/test-status-line.py"
     openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=test-ca -keyout "$work/ca.key" -out "$work/ca.crt" 2>/dev/null

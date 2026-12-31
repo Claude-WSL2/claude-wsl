@@ -1,6 +1,7 @@
 # Windows Shell data object, no access to the interactive clipboard.
 $ErrorActionPreference = 'Stop'
-$source = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../outputs/Clipboard-Files.cs') -Raw -Encoding UTF8
+. (Join-Path $PSScriptRoot '../../outputs/Clipboard-Files.ps1')
+$source = Get-FileHostSource
 $source += @"
 namespace ClaudeFilePaste {
     using System;
