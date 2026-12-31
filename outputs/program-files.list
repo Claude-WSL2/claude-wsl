@@ -51,6 +51,8 @@ modules/claude-code/linux/claude-code
 modules/claude-code/linux/claude-code-collaboration.md
 modules/claude-code/linux/install-claude.sh
 modules/claude-code/linux/settings.json
+modules/dev-tools/linux/gradle.properties
+modules/dev-tools/linux/maven-settings.xml
 modules/diagnostics/windows/Diagnose.ps1
 modules/download/windows/Download-Proxy.cjs
 modules/download/windows/Download.ps1
@@ -223,12 +225,10 @@ work/linux/cursor-sshd_config
 work/linux/devservices
 work/linux/devservices-my.cnf
 work/linux/dnscrypt-proxy.toml
-work/linux/gradle.properties
 work/linux/icon-trial-claude.desktop
 work/linux/icon-trial-files.desktop
 work/linux/icon-trial-firefox.desktop
 work/linux/icon-trial-terminal.desktop
-work/linux/maven-settings.xml
 work/linux/mc
 work/linux/mysql
 work/linux/network.nft
