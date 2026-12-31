@@ -37,6 +37,10 @@
 
 [PasteHost](modules/file-paste/windows/PasteHost.cs) 识别窗口、快捷键和剪切，[终端交付](modules/file-paste/linux/claude_terminal_paste.py)把路径写入已核对的提示符。入口、边界和测试见[模块说明](modules/file-paste/README.md)。
 
+## 原生文件对话框
+
+[Windows 对话框](modules/native-dialogs/windows/FileDialogs.cs)打开和保存文件，[启动与分派](outputs/Native-Dialogs.cs)连接 [Linux portal](work/linux/claude-native-dialogs)，[Linux 传输](modules/native-dialogs/linux/claude_dialog_transfer.py)收发内容。边界和测试见[模块说明](modules/native-dialogs/README.md)。
+
 ## 文件传输
 
 [Windows 宿主](outputs/Clipboard-Files.ps1) 的 `Get-FileHostSource` 联合编译[隔离进程适配](outputs/Clipboard-Files.cs)、[文件粘贴](modules/file-paste/README.md)和 [Batch](shared/file-transfer/windows/Batch.cs)。[Linux 入口](work/linux/claude-clipboard-files) 选择目标，[共享接收器](shared/file-transfer/linux/claude_file_transfer.py) 负责暂存、校验与发布。原生选图也使用同一批次格式。接口和离线测试见[共享层说明](shared/file-transfer/README.md)。

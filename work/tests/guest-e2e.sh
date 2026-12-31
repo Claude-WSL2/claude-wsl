@@ -268,6 +268,11 @@ done
 runuser -u claude -- rm "$desktop/trial-firefox.desktop"
 echo '# mine' >>"$desktop/trial-claude.desktop"
 runuser -u claude -- python3 -B "$src/work/tests/test-xfce-desktop.py"
+runuser -u claude -- python3 -IB -c '
+import runpy
+portal = runpy.run_path("/usr/local/libexec/claude-native-dialogs")
+assert portal["receive"].__code__.co_filename == "/usr/local/libexec/claude_dialog_transfer.py"
+'
 for pass in 1 2; do
     sleep 1  # The installer names backup archives with second resolution.
     python3 "$src/work/rebuild/guest/deploy.py" install
