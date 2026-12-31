@@ -27,6 +27,15 @@ modules/app-maintenance/linux/retry-curl
 modules/app-maintenance/linux/update-apps
 modules/app-maintenance/linux/update-desktop
 modules/app-maintenance/windows/Start-WSL-Maintenance.ps1
+modules/apps/cursor/linux/anysphere.gpg
+modules/apps/cursor/linux/cursor-desktop-isolated
+modules/apps/cursor/linux/cursor-ext-backup
+modules/apps/cursor/linux/cursor-wslg-url.desktop
+modules/apps/cursor/linux/cursor-wslg.desktop
+modules/apps/cursor/linux/cursor.sources
+modules/apps/cursor/linux/devin-desktop.desktop
+modules/apps/cursor/linux/jdtls
+modules/apps/cursor/windows/Start-Cursor-Linux-WSL.ps1
 modules/apps/openai/linux/chatgpt-archive-keyring.gpg
 modules/apps/openai/linux/chatgpt.desktop
 modules/apps/openai/linux/chatgpt.sources
@@ -174,7 +183,6 @@ version.txt
 shared/file-transfer/linux/claude_file_transfer.py
 shared/file-transfer/windows/Batch.cs
 work/linux/android-bridge-server.py
-work/linux/anysphere.gpg
 work/linux/apt-proxy.conf
 work/linux/bash-profile
 work/linux/bashrc
@@ -207,15 +215,9 @@ work/linux/claude-trial-desktop
 work/linux/claude-trial-session
 work/linux/claude_launch.py
 work/linux/claude_trial_launch.py
-work/linux/cursor-desktop-isolated
-work/linux/cursor-ext-backup
 work/linux/cursor-isolated-bridge
 work/linux/cursor-isolated-sshd
 work/linux/cursor-sshd_config
-work/linux/cursor-wslg-url.desktop
-work/linux/cursor-wslg.desktop
-work/linux/cursor.sources
-work/linux/devin-desktop.desktop
 work/linux/devservices
 work/linux/devservices-my.cnf
 work/linux/dnscrypt-proxy.toml
@@ -226,7 +228,6 @@ work/linux/icon-trial-claude.desktop
 work/linux/icon-trial-files.desktop
 work/linux/icon-trial-firefox.desktop
 work/linux/icon-trial-terminal.desktop
-work/linux/jdtls
 work/linux/maven-settings.xml
 work/linux/mc
 work/linux/mysql
