@@ -1,9 +1,10 @@
 function Get-FileHostSource([switch]$DesktopDrop, [switch]$NativeDialogs, [switch]$DesktopShell) {
-    $files = @('Clipboard-Files.cs', '../shared/file-transfer/windows/Batch.cs')
+    $files = @('Clipboard-Files.cs', '../modules/file-paste/windows/PasteHost.cs',
+        '../shared/file-transfer/windows/Batch.cs')
     # The drop target and the desktop shell share one window lookup.
     if ($DesktopDrop -or $DesktopShell) { $files += '../modules/desktop/windows/DesktopWindow.cs' }
-    if ($DesktopDrop) { $files += 'Desktop-Drop.cs' }
-    if ($NativeDialogs) { $files += 'Native-Dialogs.cs' }
+    if ($DesktopDrop) { $files += 'Desktop-Drop.cs', '../modules/drag-drop/windows/DropData.cs' }
+    if ($NativeDialogs) { $files += 'Native-Dialogs.cs', '../modules/native-dialogs/windows/FileDialogs.cs' }
     if ($DesktopShell) { $files += 'Preview-Shell.cs' }
     -join @($files | ForEach-Object { Get-Content -LiteralPath (Join-Path $PSScriptRoot $_) -Raw -Encoding UTF8 -ErrorAction Stop })
 }

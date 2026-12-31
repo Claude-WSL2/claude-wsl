@@ -7,12 +7,8 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).ProviderPath
 if ($LASTEXITCODE) { throw 'Panel icon tests failed' }
 # Exercise the launcher's title filter without activating a real desktop.
 & {
-    $launcher = [IO.File]::ReadAllText((Join-Path $root 'outputs/Start-Trial-Desktop.ps1'))
-    $start = $launcher.IndexOf('function Initialize-TrialWindow')
-    $end = $launcher.IndexOf('function Enter-TrialMutex')
-    $functions = $launcher.Substring($start, $end - $start)
-    $functions = $functions.Replace('return [TrialWindow]::Restore($Initial.IsPresent)', 'return [TrialWindow]::MatchesTitle($title)')
-    . ([scriptblock]::Create($functions))
+    . (Join-Path $root 'modules/xfce/windows/Trial-Session.ps1')
+    function Show-TrialWindow { Initialize-TrialWindow; return [TrialWindow]::MatchesTitle($title) }
     function Get-TrialToken { throw 'Unexpected restart prompt' }
     $title = 'Claude-WSL Desktop (Trial)'
     if (!(Show-TrialWindow)) { throw 'Missing plain desktop title' }
@@ -78,9 +74,15 @@ Confirm-That (@(Get-Windows).Count -eq 1 -and @(Get-Windows)[0].Id -eq $window.I
 
 $data = Join-Path ([IO.Path]::GetTempPath()) "claude-wsl-window-$($window.Id)"
 Confirm-That (Test-Path -LiteralPath $data) 'its data is in the temporary folder'
+# What earlier windows left behind: one has ended (no process has an odd id), one is still open.
+$ended, $open = 2147483647, $PID | ForEach-Object { Join-Path ([IO.Path]::GetTempPath()) "claude-wsl-window-$_" }
+foreach ($folder in $ended, $open) { $null = New-Item -ItemType Directory -Force -Path (Join-Path $folder 'EBWebView') }
 Close-Window
 Confirm-That (Wait-Until { !@(Get-Windows).Count -and !@(Get-Servers).Count -and $window.HasExited } 20) 'closing it ends the panel'
-Confirm-That (!(Test-Path -LiteralPath $data)) 'and removes its data'
+Confirm-That (!(Test-Path -LiteralPath $ended) -and (Test-Path -LiteralPath $open)) 'and removes what an ended window left, not the data of an open one'
+Remove-Item -LiteralPath $open -Recurse
+# WebView2 may hold its files for longer than closing waits. Then the next window removes them, see below.
+Write-Host "     its own data is $(if (Test-Path -LiteralPath $data) { 'still in use' } else { 'removed' })"
 
 # What a version without a window does after it replaced its files.
 $env:CLAUDE_WSL_PANEL = '17999:' + 'a' * 48
@@ -91,6 +93,7 @@ $status = Invoke-RestMethod -UseBasicParsing -Uri 'http://127.0.0.1:17999/api/st
 Confirm-That $status.window 'the old browser tab learns about it'
 Close-Window
 Confirm-That (Wait-Until { $panel.HasExited } 20) 'closing it ends that panel too'
+Confirm-That (Wait-Until { !(Test-Path -LiteralPath $data) } 10) 'and nothing of the first window is left'
 
 $libraries = Join-Path $root 'panel/webview2'
 Rename-Item -LiteralPath $libraries -NewName 'webview2-away'

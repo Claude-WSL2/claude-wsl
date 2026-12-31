@@ -161,6 +161,7 @@ def claude_storage(root):
         script = script.replace('source /etc/claude-workspace/profile.sh', ':')
         script = script.replace('/usr/local/libexec/claude_launch.py', str(helper))
         script = script.replace('-x /usr/bin/google-chrome-stable', '-x /bin/true')
+        script = script.replace('-x /usr/bin/chatgpt', '-x /bin/true')
         def run_shell(*values, **env):
             return subprocess.run(['bash', '-c', script, name, *values], text=True, capture_output=True,
                                   env=dict(HOME=str(root), PATH='/usr/bin:/bin', **env))
@@ -296,7 +297,7 @@ def clipboard():
         parent, child = socket.socketpair()
         command = [sys.executable, str(binary)]
         if reconnect:
-            command = [sys.executable, '-c', binary.read_text().replace(
+            command = [sys.executable, '-c', f'__file__ = {str(binary)!r}\n' + binary.read_text().replace(
                 "control = attach(sys.argv[2]) if sys.argv[1:2] == ['--attach'] else None",
                 f'control = socket.socket(fileno={child.fileno()})')]
         with parent, child, subprocess.Popen(command, pass_fds=(child.fileno(),),

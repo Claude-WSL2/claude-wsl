@@ -58,15 +58,25 @@ jobs:
       - run: python3 work/tests/test-import.py
       - run: python3 -B modules/projects/tests/test_mounts.py
       - run: docker run --rm --network none -v "$PWD:/src:ro" ubuntu:24.04 bash /src/work/tests/test-update-apps.sh
+      - run: docker run --rm --network none -v "$PWD:/src:ro" ubuntu:24.04 bash /src/modules/app-maintenance/tests/install-apps.sh
       - run: python3 -B shared/file-transfer/tests/test-transfer.py
       - run: python3 work/tests/test-clipboard-files.py
+      - run: python3 -B modules/file-paste/tests/test-terminal.py
+      - run: python3 -B modules/native-dialogs/tests/test-transfer.py
+      - run: python3 -B modules/drag-drop/tests/test-drop.py
+      - run: python3 -B modules/clipboard/tests/test-content.py
       - run: bash work/tests/test-pointer-launch.sh
+      - run: bash work/tests/test-node-warning.sh
       - run: bash modules/input-method/tests/settings.sh
       - run: bash modules/input-method/tests/shared.sh
       - run: bash work/tests/xfce-input.sh
       - run: python3 -B modules/input-method/tests/offline.py
       - run: python3 -B modules/open-files/tests/test_open_files.py
       - run: bash modules/open-files/tests/launch.sh
+      - run: python3 -B modules/claude-code/tests/test_settings.py
+      - run: bash modules/claude-code/tests/launch.sh
+      - run: python3 -B modules/apps/openai/tests/test_openai.py
+      - run: python3 -B modules/apps/cursor/tests/test_cursor.py
       - run: python3 -B modules/apps/chrome/tests/test_chrome.py
       - run: bash work/tests/test-apt.sh
       - run: bash work/tests/test-disk-check.sh
@@ -79,7 +89,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: pwsh -NoProfile -File work/tests/Test-Diagnose.ps1
-      - run: pwsh -NoProfile -File work/tests/Test-XfceLaunch.ps1
+      - run: pwsh -NoProfile -File modules/xfce/tests/Test-XfceLaunch.ps1
+      - run: pwsh -NoProfile -File modules/apps/cursor/tests/Test-CursorLaunch.ps1
       - uses: ./.github/actions/test-assets
         with:
           kind: linux
@@ -149,7 +160,7 @@ jobs:
         run: node --test modules/launch/tests/test-handoff.cjs
       - name: Xfce clipboard protocol and reconnect
         shell: cmd
-        run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File work\tests\Test-ClipboardBridge.ps1
+        run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File modules\clipboard\tests\Test-ClipboardBridge.ps1
       - name: Xfce window recovery and archive updates
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-XfceUpdate.ps1
@@ -158,20 +169,26 @@ jobs:
         run: python -Bu work/tests/test-update-history.py
       - name: Xfce launcher decisions and messages
         shell: cmd
-        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-XfceLaunch.ps1
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File modules\xfce\tests\Test-XfceLaunch.ps1
       - run: python -B shared/file-transfer/tests/test-transfer.py
       - name: Windows file paste and simulated Shell acknowledgement
         shell: cmd
         run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File work\tests\Test-ClipboardFiles.ps1
+      - name: Native dialog framing and verified saves
+        shell: cmd
+        run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File modules\native-dialogs\tests\Test-NativeDialogs.ps1
       - name: Native Shell move of a disposable file
         shell: cmd
-        run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File work\tests\Test-ClipboardShell.ps1
+        run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File modules\file-paste\tests\Test-ClipboardShell.ps1
       - name: Downloads through the fixed exit
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-Download.ps1
       - name: Diagnostic report without secrets
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-Diagnose.ps1
+      - name: Maintenance stops without a verified exit
+        shell: cmd
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File modules\app-maintenance\tests\Test-Maintenance.ps1
       - name: Update of the program itself
         shell: cmd
         # Use the checked-out tree. On pull_request this is the temporary merge

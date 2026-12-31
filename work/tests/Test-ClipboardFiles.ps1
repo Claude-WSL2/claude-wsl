@@ -387,30 +387,7 @@ try {
     [ClaudeFilePaste.TestShell]::TestDropFormats()
     $sample = [ClaudeFilePaste.TestShell]::BackgroundSample()
     if ($ExportBackgroundSample) { Write-Output ('OLE_SAMPLE ' + $sample) }
-    $native = [ClaudeFilePaste.NativeDialogs]
-    foreach ($unsafe in '..\escape','C:\file','file.txt:stream','NUL.txt','trail.') {
-        if ($native::SuggestedName($unsafe) -ne 'download') { throw 'Unsafe suggested name' }
-    }
-    $writer = [IO.StringWriter]::new()
-    $native::Send([string[]]@($file,$inner),$writer)
-    $lines = $writer.ToString().Trim().Split([char]10)
-    if ($lines[-1].Trim() -ne '.' -or [Text.Encoding]::ASCII.GetString([Convert]::FromBase64String($lines[0])) -notmatch ' copy 2') { throw 'Chooser upload framing' }
-    $save = Join-Path $dir 'save.bin'
-    $data = [byte[]]@(0,1,128,255)
-    $sha = [Security.Cryptography.SHA256]::Create()
-    $content = [Convert]::ToBase64String($data) + [char]10 + 'end 4 ' + [Convert]::ToBase64String($sha.ComputeHash($data))
-    $sha.Dispose()
-    $dest = [ClaudeFilePaste.NativeDialogs+Destination]::new($save)
-    [IO.File]::WriteAllText($save,'concurrent change')
-    Assert-Rejected { $dest.Receive([IO.StringReader]::new($content)) }
-    $dest = [ClaudeFilePaste.NativeDialogs+Destination]::new($save)
-    foreach ($bad in 'AA==','!',"AA==`nend 1 bad") {
-        Assert-Rejected { $dest.Receive([IO.StringReader]::new($bad)) }
-        if ([IO.File]::ReadAllText($save) -ne 'concurrent change') { throw 'Lost original file' }
-    }
-    $dest.Receive([IO.StringReader]::new($content))
-    if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($save)) -ne [Convert]::ToBase64String($data)) { throw 'Save mismatch' }
-    if ([IO.Directory]::GetFiles($dir,'.claude-*.tmp').Length) { throw 'Leftover temporary file' }
+    & (Join-Path $root 'modules/native-dialogs/tests/Test-NativeDialogs.ps1')
     Write-Output 'File paste checks passed.'
 } finally {
     if ([IO.Path]::GetDirectoryName($dir) -eq [IO.Path]::GetTempPath().TrimEnd('\') -and
