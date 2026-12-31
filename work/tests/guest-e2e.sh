@@ -45,6 +45,8 @@ from pathlib import Path
 api = runpy.run_path("/usr/local/libexec/claude-clipboard-files")
 assert api["VERSION"] == "file-paste-1"
 assert api["store"].__code__.co_filename == "/usr/local/libexec/claude_file_transfer.py"
+terminal = api["load"]("modules/file-paste/linux", "claude_terminal_paste.py")
+assert terminal["terminal_state"].__code__.co_filename == "/usr/local/libexec/claude_terminal_paste.py"
 with tempfile.TemporaryDirectory() as home:
     batch = "20261230-121212-" + "a" * 32
     roots = api["store"](io.BytesIO(b"D 0 0 ZGly\nE\n"), Path(home), "imports", batch, 1, lambda: True)
@@ -274,7 +276,7 @@ for pass in 1 2; do
     cmp "$work/settings.json" "$settings"  # Removed on purpose.
     python3 "$src/work/rebuild/guest/deploy.py" verify
 done
-runuser -u claude -- python3 -B "$src/work/tests/test-xfce-file-paste.py"
+runuser -u claude -- python3 -B "$src/modules/file-paste/tests/test-xfce-file-paste.py"
 rm "$work/packages"
 
 echo '== projects and tools'

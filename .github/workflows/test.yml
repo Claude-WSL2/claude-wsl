@@ -60,7 +60,9 @@ jobs:
       - run: docker run --rm --network none -v "$PWD:/src:ro" ubuntu:24.04 bash /src/work/tests/test-update-apps.sh
       - run: python3 -B shared/file-transfer/tests/test-transfer.py
       - run: python3 work/tests/test-clipboard-files.py
+      - run: python3 -B modules/file-paste/tests/test-terminal.py
       - run: bash work/tests/test-pointer-launch.sh
+      - run: bash work/tests/test-node-warning.sh
       - run: bash modules/input-method/tests/settings.sh
       - run: bash modules/input-method/tests/shared.sh
       - run: bash work/tests/xfce-input.sh
@@ -164,7 +166,7 @@ jobs:
         run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File work\tests\Test-ClipboardFiles.ps1
       - name: Native Shell move of a disposable file
         shell: cmd
-        run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File work\tests\Test-ClipboardShell.ps1
+        run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File modules\file-paste\tests\Test-ClipboardShell.ps1
       - name: Downloads through the fixed exit
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-Download.ps1

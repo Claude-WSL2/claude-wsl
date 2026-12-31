@@ -18,6 +18,8 @@ modules/announcements/panel/view.css
 modules/announcements/panel/view.html
 modules/announcements/panel/view.js
 modules/diagnostics/windows/Diagnose.ps1
+modules/file-paste/linux/claude_terminal_paste.py
+modules/file-paste/windows/PasteHost.cs
 modules/forward/linux/claude-port-bridge
 modules/forward/windows/Forward-Port.cjs
 modules/input-method/linux/claude-input-method
@@ -161,6 +163,7 @@ work/linux/claude-code-collaboration.md
 work/linux/claude-desktop-archive-keyring.asc
 work/linux/claude-desktop-drop
 work/linux/claude-native-dialogs
+work/linux/claude-node
 work/linux/claude-desktop-isolated
 work/linux/claude-desktop.desktop
 work/linux/claude-desktop.list
