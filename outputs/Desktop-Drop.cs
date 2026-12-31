@@ -410,22 +410,31 @@ namespace ClaudeFilePaste
                 name.EndsWith(" — Claude", StringComparison.Ordinal);
         }
 
-        static IntPtr FindApp()
+        static IntPtr FindApp() { return AppWindows().FirstOrDefault(); }
+
+        internal static IntPtr[] AppWindows()
         {
-            IntPtr found = IntPtr.Zero;
+            var found = new System.Collections.Generic.List<IntPtr>();
             // EnumWindows visits the most recently foregrounded window first.
             EnumWindows(delegate(IntPtr w, IntPtr unused) {
                 if (!IsWindowVisible(w) || TextOf(w, true) != "RAIL_WINDOW") return true;
                 try {
                     if (!AppWindow(Shell.Owner(w), "RAIL_WINDOW", TextOf(w, false))) return true;
-                    found = w;
-                    return false;
+                    found.Add(w);
+                    return true;
                 }
                 catch (ArgumentException) { return true; }
                 catch (InvalidOperationException) { return true; }
                 catch (System.ComponentModel.Win32Exception) { return true; }
             }, IntPtr.Zero);
-            return found;
+            return found.ToArray();
+        }
+
+        internal static void Restore(IntPtr window)
+        {
+            if (IsIconic(window)) ShowWindowAsync(window, 9); // SW_RESTORE
+            for (int i = 0; i < 20 && IsIconic(window); ++i) Thread.Sleep(25);
+            if (!SetForegroundWindow(window)) FlashWindow(window, true);
         }
 
         // Called only after the normal egress check. A second click during cold start
@@ -438,12 +447,7 @@ namespace ClaudeFilePaste
             if (window != IntPtr.Zero || !first)
             {
                 pending.Dispose();
-                if (window != IntPtr.Zero)
-                {
-                    if (IsIconic(window)) ShowWindowAsync(window, 9); // SW_RESTORE
-                    for (int i = 0; i < 20 && IsIconic(window); ++i) Thread.Sleep(25);
-                    if (!SetForegroundWindow(window)) FlashWindow(window, true);
-                }
+                if (window != IntPtr.Zero) Restore(window);
                 return false;
             }
             // Only keep the named handle until the first window appears. After a close
