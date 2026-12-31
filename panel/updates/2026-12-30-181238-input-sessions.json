@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-30",
+  "items": [
+    {
+      "icon": "desktop",
+      "title": "统一管理 Claude 和 Xfce 的拼音配置",
+      "summary": "输入法启动脚本和默认配置已集中到同一模块。独立窗口、Windows 文件选择器会话和 Xfce 仍分别连接各自的输入法服务。",
+      "detail": "保存工作后按面板提示更新 Linux 环境。重新打开 Claude，按 Ctrl + 空格切换中英文。启用 Windows 文件选择器时，修改拼音设置后需完全退出 Claude 再启动。"
+    }
+  ]
+}

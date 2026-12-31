@@ -15,6 +15,15 @@ if ($Detach) {
     exit 0
 }
 try {
+    . (Join-Path $PSScriptRoot 'Disk-Space.ps1')
+    $space = Get-SpaceProblem
+    if ($space -and !$Url) {
+        # Compiling and showing the window both need room for temporary files.
+        Add-Type -AssemblyName System.Windows.Forms
+        $owner = New-Object Windows.Forms.Form -Property @{TopMost=$true}
+        try { $null = [Windows.Forms.MessageBox]::Show([Windows.Forms.IWin32Window]$owner, "$space。Claude-WSL 的窗口可能打不开，或者只在任务栏里看得到。`n`n$spaceSteps", 'Claude-WSL', 'OK', 'Warning') }
+        finally { $owner.Dispose() }
+    }
     # Used from a copy: an update can then replace the originals while the window is open. The copy also
     # loses the mark of a downloaded file, which .NET refuses to load.
     $source = Join-Path $root 'panel/webview2'
@@ -38,5 +47,7 @@ try {
     if ($Url) { [Console]::Error.WriteLine($reason); exit 1 }  # The running panel stays in the browser.
     # Better in the browser than not at all.
     $env:CLAUDE_WSL_WINDOW_ERROR = $reason
-    Start-Process -FilePath node.exe -ArgumentList ('"' + (Join-Path $root 'panel/server.cjs') + '"')
+    $node = Join-Path $root 'runtime/node/node.exe'
+    if (!(Test-Path -LiteralPath $node -PathType Leaf)) { $node = (Get-Command node.exe -CommandType Application -ErrorAction Stop).Source }
+    Start-Process -FilePath $node -ArgumentList ('"' + (Join-Path $root 'panel/server.cjs') + '"')
 }

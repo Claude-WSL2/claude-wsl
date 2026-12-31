@@ -7,17 +7,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const project = path.join(__dirname, '../..');
-const { createPanel, listen, noteFile } = require('../../panel/server.cjs');
+const { listen, noteFile } = require('../../panel/server.cjs');
 
-test('the inline scripts in the panel compile', () => {
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
-  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
-  assert.ok(scripts.length);
-  const { Script } = require('node:vm');
-  for (const [, source] of scripts) new Script(source, { filename: 'panel/index.html' });
-});
-
-const ok = { code: 0, out: '', err: '' };
+const { startPanel, ok } = require('./panel-api.cjs');
 const input = () => ({
   nodes: [
     { name: 'A', type: 'hysteria2', server: '198.51.100.1', port: '443', password: 'node-secret', extra: { sni: 'example.com', 'obfs-password': 'obfs-secret' } },
@@ -34,31 +26,15 @@ async function fixture(t, overrides = {}, prepare = () => {}) {
   fs.mkdirSync(path.join(root, 'work/rebuild/guest'), { recursive: true });
   fs.copyFileSync(path.join(project, 'work/rebuild/guest/components.json'), path.join(root, 'work/rebuild/guest/components.json'));
   fs.mkdirSync(path.join(root, 'work/linux'));
+  for (const file of ['work/linux/x', 'work/linux/bootstrap.sh', 'work/linux/policy-rc.d', 'work/rebuild/guest/deploy.py'])
+    fs.writeFileSync(path.join(root, file), 'fixture');
+  fs.writeFileSync(path.join(root, 'work/rebuild/guest/files.json'), JSON.stringify([{ component: 'core', source: 'x', path: '/x' }]));
   if (overrides.version) fs.writeFileSync(path.join(root, 'version.txt'), overrides.version);
   prepare(root);
-  const calls = [], jobs = [];
-  const log = name => async (...a) => { calls.push(name === 'ip' ? `ip ${a[0]}` : name); return ok; };
-  const system = {
-    distro: async () => 'running', hasProxyBinary: () => true, protect: log('protect'), closeGate: log('close'),
-    setEgressIp: log('ip'), start: log('start'), stop: log('stop'), saveJob: (_, job) => { jobs.push(job); },
-    guardStatus: async () => ({ ...ok, out: JSON.stringify({ open: true, monitor_alive: true, expected_ip: '8.8.8.8', kernel_lease: 'elements = { 172.20.0.1 }' }) }),
-    checks: async () => ({ ...ok, out: '[{"Name":"Node.js","Ok":true,"Detail":"22","Later":false}]' }),
-    guestState: async () => ({ ...ok, out: 'complete\n["core"]' }),
-    ...overrides,
-  };
-  const { server, token } = createPanel({ root, system, restart: () => calls.push('restart') });
-  await listen(server, 0);
-  t.after(() => { server.close(); fs.rmSync(root, { recursive: true, force: true }); });
-  const port = server.address().port;
-  const request = (name, data, headers = {}) => new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port, path: name, method: data ? 'POST' : 'GET', headers: { 'X-Panel-Token': token, ...headers } }, res => {
-      let s = ''; res.on('data', d => s += d).on('end', () => resolve({ status: res.statusCode, text: s, json: () => JSON.parse(s) }));
-    });
-    req.on('error', reject); req.end(data && JSON.stringify(data));
-  });
-  const json = f => JSON.parse(fs.readFileSync(path.join(dir, f)));
-  return { dir, calls, jobs, request, json };
+  return startPanel(t, root, overrides);
 }
+
+require('./panel-interactions.cjs')(fixture);
 
 test('launch preferences are local, typed and never expose arbitrary environment values', async t => {
   const f = await fixture(t);
@@ -87,30 +63,6 @@ test('launch preferences are local, typed and never expose arbitrary environment
   assert.deepEqual(broken.saved, defaults);
   assert.doesNotMatch(JSON.stringify(broken), /secret/);
   assert.deepEqual(f.calls, []);
-});
-
-test('the launch dialog retains drag preferences while file paste is disabled and resets locally', async t => {
-  const f = await fixture(t);
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
-  const controls = {};
-  const $ = id => controls[id] ??= { showModal() {}, close() {}, reportValidity: () => true };
-  const api = async (_, data) => (await f.request('/api/launch', data)).json();
-  const script = html.slice(html.indexOf('const launchFlags ='), html.indexOf("$('linksCancel').onclick"));
-  require('node:vm').runInNewContext(script, { $, api, busy: false, say() {} });
-  await $('launchSettings').onclick();
-  assert.equal($('dragDrop').checked, true);
-  $('filePaste').checked = false;
-  $('filePaste').onchange();
-  assert.equal($('dragDrop').disabled, true);
-  await $('launchSave').onclick();
-  const { saved } = await api();
-  assert.equal(saved.filePaste, false);
-  assert.equal(saved.dragDrop, true);
-  $('launchReset').onclick();
-  assert.equal($('dragDrop').disabled, false);
-  assert.equal((await api()).saved.filePaste, false);
-  await $('launchSave').onclick();
-  assert.equal((await api()).saved.filePaste, true);
 });
 
 test('shortcut changes are limited to known apps and locations, never arbitrary launch commands', async t => {
@@ -276,6 +228,30 @@ const c = JSON.parse(fs.readFileSync(path.join(dir, 'config.yaml')));
 const proxies = [...fs.readFileSync(path.join(dir, 'nodes.yaml'), 'utf8').matchAll(/name: (\\w+)/g)].map(m => ({ name: m[1], type: 'Socks5' }));
 require('node:http').createServer((q, r) => r.end(JSON.stringify({ proxies }))).listen(c['external-controller'].split(':')[1], '127.0.0.1');`;
 
+test('missing or invalid local mihomo stops before subscription download and setup, then retries', async t => {
+  let valid = false;
+  const download = t.mock.method(require('../../runtime/subscription.cjs'), 'download', async () => assert.fail('unexpected download'));
+  const hint = '请从可信的完整安装包复制 mihomo.exe';
+  const f = await fixture(t, {
+    distro: async () => 'missing',
+    checkProxyProgram: async () => valid ? ok : { ...ok, code: 1, out: hint },
+    setup: () => assert.fail('unexpected setup'),
+  });
+  const result = (await f.request('/api/subscription', { url: 'https://example.invalid/sub?token=private-marker' })).json();
+  assert.equal(result.host, 'example.invalid');
+  assert.doesNotMatch(JSON.stringify(result), /private-marker|\/sub\?token/);
+  assert.doesNotMatch(JSON.stringify(f.jobs), /private-marker|example\.invalid/);
+  assert.equal(result.ok, false);
+  assert.equal(result.steps.at(-1).detail, hint);
+  assert.equal(download.mock.callCount(), 0);
+  await f.request('/api/install', { mode: 'install', proxy: input() });
+  assert.equal((await settled(f)).steps.at(-1).detail, hint);
+  assert.equal(fs.existsSync(path.join(f.dir, 'exit.json')), false);
+  assert.equal((await f.request('/api/validate', input())).status, 400);
+  valid = true;
+  assert.equal((await f.request('/api/validate', input())).status, 200);
+});
+
 test('every window saves the subscription that it shows', { skip: process.platform === 'win32' }, async t => {
   let verge = '';
   const f = await fixture(t, { proxyProgram: root => path.join(root, 'reader'), clashVergeConfig: () => verge });
@@ -401,7 +377,7 @@ test('Xfce checks live files even after a successful install and never starts a 
   fs.writeFileSync(path.join(root, 'outputs/Clipboard-Bridge.cs'), 'CLAUDE_CLIPBOARD_MODE=attach-v1');
   fs.writeFileSync(path.join(root, 'work/linux/claude-trial-desktop'), 'launcher');
   fs.writeFileSync(path.join(root, 'work/rebuild/guest/files.json'), JSON.stringify([
-    { path: '/usr/local/bin/claude-trial-desktop', source: 'claude-trial-desktop' }
+    { component: 'desktop', path: '/usr/local/bin/claude-trial-desktop', source: 'claude-trial-desktop' }
   ]));
   await f.request('/api/install', { mode: 'update' }); await settled(f);
   const env = async () => (await f.request('/api/environment')).json();
@@ -512,6 +488,14 @@ test('Explorer checks WSL before touching a share and reports failures', async t
   state = 'running';
   assert.match((await open()).json().error, /资源管理器/);
   assert.equal(attempts, 2);
+});
+
+test('project mounts require the interactive Windows authorization window', async t => {
+  const opened = [];
+  const f = await fixture(t, { open: (...args) => opened.push(args.slice(1)) });
+  for (const name of ['mount-project', 'unmount-project'])
+    await f.request('/api/open', { name, path: 'ignored', write: true });
+  assert.deepEqual(opened, [['mount-project', true, null], ['unmount-project', true, null]]);
 });
 
 test('only Xfce accepts a bounded numeric monitor hint', async t => {
@@ -756,35 +740,6 @@ proxy-groups:
   for (const other of ['', 'dm1lc3M6Ly9hYmM=', 'a: [']) assert.equal(groups.parse(Buffer.from(other)).groups.size, 0);
 });
 
-test('the latency checkbox follows the selected group and never applies to a fixed node or subscription exit', () => {
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
-  const script = html.slice(html.indexOf('let latencyGroup;'), html.indexOf('function chooseLine(')) +
-    html.slice(html.indexOf('function collect()'), html.indexOf('async function loadConfig()'));
-  const elements = { byLatency: {}, latencyRow: {}, latencyHint: {}, nodes: { children: [] }, policies: { querySelectorAll: () => [] } };
-  const ctx = {
-    $: id => elements[id], F: { xType: {}, xServer: {}, xPort: { value: '1080' }, xUser: {}, xPass: {}, egress: {} },
-    sub: { groups: [{ name: 'Outer', latencyTarget: 'Auto' }], nodes: [{ name: 'A' }] },
-    wantedNode: 'Outer', wantedExit: 'A', kind: () => 'proxy', choice: () => ctx.wantedNode,
-    updateSelection: () => ctx.showLatency(),
-  };
-  require('node:vm').runInNewContext(script, ctx);
-  ctx.showLatency();
-  assert.equal(elements.latencyRow.hidden, false);
-  assert.equal(elements.byLatency.checked, false);
-  elements.byLatency.checked = true;
-  elements.byLatency.onchange();
-  assert.equal(ctx.collect().latencyGroup, 'Auto');
-  ctx.wantedNode = 'A';
-  ctx.showLatency();
-  assert.equal(elements.latencyRow.hidden, true);
-  assert.equal(ctx.collect().latencyGroup, undefined);
-  ctx.wantedNode = 'Outer';
-  ctx.kind = () => 'subscription';
-  ctx.showLatency();
-  assert.equal(elements.latencyRow.hidden, true);
-  assert.equal(ctx.collect().latencyGroup, undefined);
-});
-
 test('latency routing persists only for the chosen fallback before a separate exit', async t => {
   const f = await fixture(t);
   const config = require('../../panel/config.cjs');
@@ -929,12 +884,32 @@ test('missing or unreadable announcements do not block the panel', async t => {
   assert.equal((await f.request('/api/status')).status, 200);
 });
 
+test('cold panel GETs stay local without a running distribution', async t => {
+  for (const distro of ['missing', 'stopped']) {
+    const calls = [];
+    const blocked = name => async () => { calls.push(name); throw new Error(name); };
+    const f = await fixture(t, {
+      distro: async () => distro, latestVersion: blocked('check'), updateProject: blocked('apply'),
+      guestState: blocked('guest'), guardStatus: blocked('guard'),
+    });
+    for (const route of ['/', '/api/config', '/api/status', '/api/environment', '/api/updates', '/api/update']) {
+      assert.equal((await f.request(route)).status, 200, route);
+    }
+    assert.deepEqual([...calls, ...f.calls], []);
+  }
+});
+
 test('a new version is offered, installed and followed by the Linux files', async t => {
   const [old, next] = ['a'.repeat(40), 'b'.repeat(40)];
   let checks = 0;
   const f = await fixture(t, { version: `${old} 2026-12-01\n`, latestVersion: async () => { checks++; return { ...ok, out: `${next} 2026-12-25` }; },
     updateProject: async (root, sha) => { f.calls.push('replace ' + sha); return ok; }, setup: async () => ok });
-  const state = (await f.request('/api/update')).json();
+  const cold = (await f.request('/api/update')).json();
+  assert.equal(cold.version.sha, old);
+  assert.equal(cold.available, false);
+  assert.match((await f.request('/api/update-project', {})).text, /检查更新/);
+  assert.equal(checks, 0);
+  const state = (await f.request('/api/update-check', {})).json();
   assert.deepEqual([state.available, state.version.date, state.latest.date], [true, '2026-12-01', '2026-12-25']);
   await f.request('/api/update');
   assert.equal(checks, 1, 'GitHub is not asked on every page load');
@@ -954,375 +929,108 @@ test('a new version is offered, installed and followed by the Linux files', asyn
 test('updates are refused when there is nothing to do or it is unsafe', async t => {
   const sha = 'a'.repeat(40);
   const same = await fixture(t, { version: `${sha} 2026-12-01`, latestVersion: async () => ({ ...ok, out: `${sha} 2026-12-01` }), updateProject: () => assert.fail('replaced') });
+  await same.request('/api/update-check', {});
   assert.match((await same.request('/api/update-project', {})).text, /已经是最新/);
-  const offline = await fixture(t, { latestVersion: async () => ({ code: 1, out: '', err: 'x' }) });
-  assert.match((await offline.request('/api/update')).json().error, /GitHub/);
-  const clone = await fixture(t, { version: '$Format:%H %cs$', latestVersion: async () => ({ ...ok, out: `${sha} 2026-12-01` }) });
+  let online = true;
+  const offline = await fixture(t, { version: 'b'.repeat(40) + ' 2026-01-01',
+    latestVersion: async () => online ? { ...ok, out: sha + ' 2026-12-01' } : { code: 1, out: '', err: 'x' } });
+  assert.equal((await offline.request('/api/update-check', {})).json().available, true);
+  online = false;
+  assert.match((await offline.request('/api/update-check', {})).json().error, /固定 IP.*重试/);
+  assert.equal((await offline.request('/api/update')).json().available, false);
+  assert.match((await offline.request('/api/update-project', {})).text, /检查更新/);
+  const clone = await fixture(t, { version: '$Format:%H %cs$', latestVersion: () => assert.fail('Git checkout') });
   fs.mkdirSync(path.join(clone.dir, '../../.git'));
+  assert.equal((await clone.request('/api/update-check', {})).json().clone, true);
   assert.match((await clone.request('/api/update-project', {})).text, /git pull/);
 });
 
-test('the download proxy uses the system proxy, then the node, and spares the fixed exit', async t => {
+test('Ubuntu images and packages require the complete pinned route', async t => {
   const f = await fixture(t);
   const root = path.join(f.dir, '../..');
   fs.mkdirSync(path.join(root, 'outputs'));
   fs.copyFileSync(path.join(project, 'outputs/Download-Proxy.cjs'), path.join(root, 'outputs/Download-Proxy.cjs'));
   const make = (...more) => {
-    const r = spawnSync(process.execPath, [path.join(root, 'outputs/Download-Proxy.cjs'), '192.0.2.1', '17897', '192.0.2.2', 'http://archive.ubuntu.com/ubuntu/', ...more], { encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [path.join(root, 'outputs/Download-Proxy.cjs'), '192.0.2.1', '17897', '192.0.2.2', '--packages', ...more], { encoding: 'utf8' });
     return { ...r, config: r.status === 0 && f.json('download.yaml') };
   };
-  const last = c => c['proxy-groups'].at(-1).proxies;
+  const makeImage = () => spawnSync(process.execPath, [path.join(root, 'outputs/Download-Proxy.cjs'),
+    '127.0.0.1', '17898', '127.0.0.1', '--image', 'http://127.0.0.1:7890'], { encoding: 'utf8' });
+  assert.equal(makeImage().status, 1, 'a system proxy alone cannot carry image downloads');
+  assert.equal(make('http://127.0.0.1:7890').status, 1, 'system proxy alone cannot carry packages');
   assert.equal(make().status, 1, 'nothing to use');
   assert.deepEqual(fs.readdirSync(f.dir), []);
 
-  let { config } = make('http://127.0.0.1:7890');
-  assert.deepEqual(config.proxies, [{ name: 'Windows system proxy', type: 'http', server: '127.0.0.1', port: 7890 }]);
-  assert.deepEqual([config['bind-address'], config['lan-allowed-ips']], ['192.0.2.1', ['192.0.2.2/32']]);
-
   await f.request('/api/apply', input());
+  const image = makeImage();
+  assert.equal(image.status, 0);
+  assert.doesNotMatch(image.stdout + image.stderr, /secret|198\.51/);
+  const pinned = f.json('download.yaml');
+  assert.equal(pinned['allow-lan'], false);
+  assert.deepEqual(pinned.rules, ['MATCH,Pinned exit']);
+  assert.equal(pinned.proxies.find(p => p.name === 'Pinned exit')['dialer-proxy'], 'Upstream fallback');
+  assert.equal(pinned['interface-name'], undefined);
   const r = make('http://127.0.0.1:7890');
-  assert.deepEqual(last(r.config), ['Windows system proxy', 'Upstream fallback']);
-  assert.doesNotMatch(JSON.stringify(r.config), /exit-secret/);
+  assert.deepEqual(r.config, { ...pinned, 'allow-lan': true, port: 17897,
+    'bind-address': '192.0.2.1', 'lan-allowed-ips': ['192.0.2.2/32'] });
   assert.doesNotMatch(r.stdout + r.stderr, /secret|198\.51/);
   assert.ok(!fs.existsSync(path.join(f.dir, 'config.yaml')), 'the files of the dedicated proxy stay as they are');
 
   await f.request('/api/apply', { ...input(), nodes: [] });
-  ({ config } = make());
-  assert.deepEqual([last(config), config.proxies.length], [['Pinned exit'], 1]);
+  const { config } = make();
+  assert.deepEqual([config.rules, config.proxies.map(p => p.name)], [['MATCH,Pinned exit'], ['Pinned exit']]);
+  fs.unlinkSync(path.join(f.dir, 'approved-exit.pin'));
+  assert.equal(make('http://127.0.0.1:7890').status, 1, 'cannot substitute the system proxy for a missing pin');
 });
 
-const developmentOnly = file => file.startsWith('work/tests/') || file.startsWith('.github/');
+const announcementExempt = file => file.startsWith('work/tests/') || file.startsWith('.github/');
+const developerGuides = ['AGENTS.md', 'FEATURES.md'];
+const moduleDevelopment = /^(?:modules\/(?:(?:apps|access)\/|(?!apps\/|access\/))|shared\/)[^/]+\/(?:README\.md$|tests\/)/;
+const excludedFromRelease = file => announcementExempt(file) || developerGuides.includes(file) || moduleDevelopment.test(file);
+const moduleRoots = ['modules/example', 'modules/apps/example', 'modules/access/example', 'shared/example'];
+const moduleDevFiles = moduleRoots.flatMap(root => [root + '/README.md', root + '/tests/unit/run.py']);
+
+test('shared guide links resolve in a Git checkout', () => {
+  for (const file of developerGuides) {
+    const source = fs.readFileSync(path.join(project, file), 'utf8');
+    for (const [, target] of source.matchAll(/\]\(([^)]+)\)/g)) {
+      const [name, section] = target.split('#');
+      const dest = path.join(project, name || file);
+      assert.ok(fs.existsSync(dest), target);
+      if (section) assert.ok(fs.readFileSync(dest, 'utf8').split(/\r?\n/).includes('## ' + section), target);
+    }
+  }
+});
 
 test('the list of program files covers the release and excludes development tools', () => {
   // Removing an old copy deletes only what is listed.
   const { status, stdout, stderr } = spawnSync('git', ['ls-files', '-z'], { cwd: project, encoding: 'utf8' });
   assert.equal(status, 0, stderr);
   const listed = fs.readFileSync(path.join(project, 'outputs/program-files.list'), 'utf8').split('\n');
-  assert.deepEqual(listed.filter(developmentOnly), []);
+  assert.deepEqual(listed.filter(excludedFromRelease), []);
+  const examples = moduleRoots.flatMap(root => ['LICENSE', 'tests.cjs', 'src/README.md', 'src/tests/run.py']
+    .map(name => root + '/' + name));
+  examples.push('modules/apps/tests/run.cjs', 'modules/access/tests/LICENSE');
+  for (const file of examples) assert.equal(excludedFromRelease(file), false, file);
+  for (const file of moduleDevFiles) assert.equal(excludedFromRelease(file), true, file);
+  const attrs = spawnSync('git', ['check-attr', '-z', '--stdin', 'export-ignore'],
+    { cwd: project, encoding: 'utf8', input: stdout + [...examples, ...moduleDevFiles].join('\0') + '\0' });
+  assert.equal(attrs.status, 0, attrs.stderr);
+  const fields = attrs.stdout.split('\0');
+  for (let i = 0; i < fields.length - 1; i += 3) {
+    const file = fields[i];
+    // Directory attributes are not inherited by children in git check-attr.
+    if (!announcementExempt(file)) assert.equal(fields[i + 2] === 'set', excludedFromRelease(file), file);
+  }
   // Setup enumerates the running copy's announcement directory independently.
   const dynamic = fs.readdirSync(path.join(project, 'panel/updates')).filter(n => noteFile.test(n));
   listed.push(...dynamic.map(n => 'panel/updates/' + n));
-  assert.deepEqual(stdout.split('\0').filter(f => f && !developmentOnly(f) && !listed.includes(f)), []);
+  assert.deepEqual(stdout.split('\0').filter(f => f && !excludedFromRelease(f) && !listed.includes(f)), []);
 });
 
 test('the page knows whether the panel has its own window', async t => {
   const f = await fixture(t);
   assert.equal((await f.request('/api/status')).json().window, false);
-});
-
-test('removing an old copy requires a choice when multiple folders exist', () => {
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
-  const controls = {};
-  const $ = id => controls[id] ??= { replaceChildren() {}, showModal() {} };
-  const env = { oldFolders: ['D:/one', 'D:/two'] };
-  const source = html.slice(html.indexOf("$('drop').onclick ="), html.indexOf("$('dropNo').onclick ="));
-  require('node:vm').runInNewContext(source, { $, env, Option: class {} });
-  $('drop').onclick();
-  assert.equal($('dropFolder').value, '');
-  assert.equal($('dropYes').disabled, true);
-  $('dropFolder').value = env.oldFolders[1];
-  $('dropFolder').oninput();
-  assert.equal($('dropYes').disabled, false);
-  $('dropLinux').checked = true;
-  $('dropLinux').onchange();
-  assert.equal($('dropYes').disabled, true);
-  env.oldFolders.pop();
-  $('drop').onclick();
-  assert.equal($('dropFolder').value, env.oldFolders[0]);
-});
-
-test('the page has every element that its script looks up', () => {
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
-  const ids = [...html.matchAll(/\sid="([^"$]+)"/g)].map(m => m[1]);
-  assert.equal(new Set(ids).size, ids.length, 'duplicate id');
-  const missing = [...html.matchAll(/\$\('([^']+)'\)/g)].map(m => m[1]).filter(id => !ids.includes(id));
-  assert.deepEqual([...new Set(missing)], []);
-  // The policy of the server blocks inline styles and handlers.
-  assert.doesNotMatch(html, /<[^>]+\s(?:style|on[a-z]+)="/);
-});
-
-test('navigation switches immediately, restores each scroll position and still refreshes proxy data', () => {
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
-  const pages = ['home', 'proxy', 'parts', 'care'].map(value => ({
-    value, hasAttribute() { return this.current; }, setAttribute() { this.current = true; },
-    removeAttribute() { this.current = false; }, focus() { focused = this.value; },
-  }));
-  let focused, loads = 0, routes = 0;
-  const tabs = { querySelectorAll: () => pages, querySelector: () => null };
-  const main = { dataset: { page: 'home' }, scrollTop: 0 };
-  const source = html.slice(html.indexOf('const reduceMotion ='), html.indexOf("$('begin').onclick"));
-  require('node:vm').runInNewContext(source, {
-    $: id => id === 'main' ? main : { querySelector: () => tabs, getAnimations: () => [] },
-    document: {}, window: { addEventListener() {} }, matchMedia: () => ({ matches: true, addEventListener() {} }),
-    performance, needNodes() { loads++; }, refreshRoute() { routes++; },
-  });
-  const press = key => tabs.onkeydown({ key, target: pages.find(b => b.current), preventDefault() {} });
-  main.scrollTop = 141;
-  press('ArrowRight');
-  assert.equal(main.dataset.page, 'proxy');
-  assert.equal(focused, 'proxy');
-  assert.equal(main.scrollTop, 0);
-  main.scrollTop = 280;
-  press('End');
-  assert.equal(main.dataset.page, 'care');
-  press('ArrowRight');
-  assert.equal(main.scrollTop, 141);
-  pages[1].onclick();
-  assert.equal(main.scrollTop, 280);
-  assert.equal(loads, 2);
-  assert.equal(routes, 2);
-  press('Home');
-  assert.deepEqual(pages.filter(b => b.current).map(b => b.value), ['home']);
-});
-
-test('one undo restores the whole dependency change and leaves unrelated or installed components alone', () => {
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
-  const components = Object.entries(JSON.parse(fs.readFileSync(path.join(project, 'work/rebuild/guest/components.json'))))
-    .map(([name, component]) => ({ name, ...component }));
-  const boxes = Object.fromEntries(components.map(({ name }) => [name, { value: name, checked: false }]));
-  boxes.core.checked = boxes.core.disabled = true;
-  boxes.ssh.checked = true;
-  const parts = { querySelector: selector => boxes[selector.slice(7, -1)] };
-  const source = html.slice(html.indexOf('const box = name =>'), html.indexOf('const chosen ='));
-  const context = { $: () => parts, env: { components }, busy: false, last: null,
-    document: { addEventListener() {} }, reduceMotion: { matches: true } };
-  require('node:vm').runInNewContext(source, context);
-  const toggle = input => { input.checked = !input.checked; context.changePart(input); };
-  const press = key => parts.onkeydown({ key, ctrlKey: true, preventDefault() {} });
-  const selected = () => ['core', 'gui', 'desktop', 'apps', 'ssh'].filter(name => boxes[name].checked);
-  toggle(boxes.apps);
-  assert.deepEqual(selected(), ['core', 'gui', 'desktop', 'apps', 'ssh']);
-  toggle(boxes.gui);
-  assert.deepEqual(selected(), ['core', 'ssh']);
-  press('z');
-  assert.deepEqual(selected(), ['core', 'gui', 'desktop', 'apps', 'ssh']);
-  press('y');
-  assert.deepEqual(selected(), ['core', 'ssh']);
-  press('z');
-  press('z');
-  toggle(boxes.desktop);
-  press('y');
-  assert.deepEqual(selected(), ['core', 'gui', 'desktop', 'ssh']);
-});
-
-function penguinFixture(storage = new Map()) {
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
-  const [, width, height] = /<canvas id="penguin" width="(\d+)" height="(\d+)"/.exec(html).map(Number);
-  const pixels = new Map(), listeners = {};
-  let now = 0, tick, observe;
-  const ctx = {
-    clearRect() { pixels.clear(); },
-    fillRect(x, y, w, h) {
-      assert.ok(this.fillStyle && x >= 0 && y >= 0 && x + w <= width && y + h <= height);
-      for (let i = x; i < x + w; i++) for (let j = y; j < y + h; j++) pixels.set(`${i},${j}`, this.fillStyle);
-    },
-  };
-  const canvas = { width, height, dataset: {}, getContext: () => ctx };
-  const media = { matches: false, addEventListener(_, listener) { this.change = listener; } };
-  const elements = { penguin: canvas };
-  const env = {
-    $: id => elements[id] ??= { replaceChildren() {} }, inWindow: false, go() {},
-    document: { addEventListener(name, fn) { listeners[name] = fn; }, createElement: () => ({ append() {} }) },
-    sessionStorage: { getItem: k => storage.get(k), setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) },
-    busy: false, env: null, setupSeen: false, buttons() {}, poll() {}, say() {}, verdict() {},
-    setInterval() {}, clearInterval() {},
-    matchMedia: () => media, performance: { now: () => now },
-    IntersectionObserver: class { constructor(fn) { observe = fn; } observe() {} },
-    setTimeout(fn) { tick = fn; return fn; }, clearTimeout(fn) { if (tick === fn) tick = null; },
-  };
-  const script = html.slice(html.indexOf('function createPenguin('), html.indexOf('const form =')) +
-    html.slice(html.indexOf('function showStatus('), html.indexOf('let last = null;')) +
-    html.slice(html.indexOf('let update = null, running;'), html.indexOf('async function loadUpdate(')) +
-    html.slice(html.indexOf('async function act('), html.indexOf("$('start').onclick =")) +
-    'update = { available: true, latest: { sha: "next" } }; showUpdate();';
-  require('node:vm').runInNewContext(script, env);
-  const visible = value => observe([{ isIntersecting: value }]);
-  visible(true);
-  return {
-    pixels, media, visible, listeners, job: env.showJob, move: () => canvas.dataset.move,
-    status: version => env.showStatus({ version, distro: 'missing' }),
-    update(api) { env.api = api; return elements.newsGo.onclick(); },
-    advance(ms) { now += ms; tick?.(); },
-  };
-}
-
-test('the bulletin carries the full logo independently of the animated home canvas', () => {
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
-  const logo = fs.readFileSync(path.join(project, 'panel/logo.svg'), 'utf8');
-  const bulletin = html.split('<dialog id="bulletin"')[1].split('</dialog>')[0];
-  assert.ok(bulletin.includes(logo.slice(logo.indexOf('<g '), logo.indexOf('</svg>'))));
-});
-
-test('the penguin at rest matches logo.svg including the outline, even during jobs with motion reduced', () => {
-  const f = penguinFixture(), wanted = new Map();
-  const logo = fs.readFileSync(path.join(project, 'panel/logo.svg'), 'utf8');
-  for (const [, ...v] of logo.matchAll(/<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" fill="(#\w+)"/g)) {
-    const [x, y, w, h] = v.slice(0, 4).map(n => n / 8);
-    for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) wanted.set(`${8 + x + i},${11 + y + j}`, v[4]);
-  }
-  assert.ok(wanted.size);
-  assert.deepEqual(f.pixels, wanted);
-  f.advance(800);
-  assert.notDeepEqual(f.pixels, wanted);
-  f.media.matches = true; f.media.change();
-  f.job({ title: '安装', running: true, steps: [] });
-  f.advance(800);
-  assert.deepEqual(f.pixels, wanted);
-  f.media.matches = false; f.media.change();
-  assert.equal(f.move(), 'type');
-});
-
-test('the penguin greets once, looks around, dozes after a minute and wakes on input', () => {
-  const f = penguinFixture();
-  f.job(null);
-  assert.equal(f.move(), 'wave');
-  f.advance(32 * 40);
-  assert.equal(f.pixels.get('17,23'), '#1F1E1D', 'left eye stays open during the wink');
-  assert.equal(f.pixels.get('27,23'), '#D97757');
-  assert.equal(f.pixels.get('27,24'), '#1F1E1D');
-  assert.equal(f.pixels.get('27,17'), '#FAF9F5');
-  f.advance(48 * 40);
-  assert.equal(f.move(), 'idle');
-  f.advance(15 * 40);
-  assert.equal(f.pixels.get('17,23'), '#1F1E1D', 'the lower eyes turn left');
-  assert.equal(f.pixels.get('19,23'), '#D97757');
-  assert.equal(f.pixels.get('18,17'), '#FAF9F5', 'the white dots stay in place');
-  assert.equal(f.pixels.get('25,19'), '#F2B84B', 'the beak stays in place');
-  f.advance(14 * 40);
-  assert.equal(f.pixels.get('18,23'), '#D97757', 'the lower eyes blink');
-  assert.equal(f.pixels.get('17,25'), '#1F1E1D');
-  assert.equal(f.pixels.get('18,17'), '#FAF9F5');
-  f.advance(60000);
-  assert.equal(f.move(), 'sleep');
-  f.job(null);
-  assert.equal(f.move(), 'sleep', 'polling is not input');
-  f.listeners.keydown();
-  assert.equal(f.move(), 'idle');
-  f.visible(false);
-  const snapshot = new Map(f.pixels);
-  f.advance(2000);
-  assert.deepEqual(f.pixels, snapshot);
-});
-
-test('jobs interrupt the greeting and only a new successful install or update triggers a jump', () => {
-  const f = penguinFixture();
-  const run = title => f.job({ title, running: true, steps: [] });
-  const done = (title, ok, direct) => f.job({ title, running: false, ok, steps: [] }, direct);
-  done('安装', true);
-  assert.equal(f.move(), 'wave', 'previous result on page load');
-  run('更新应用和系统补丁');
-  assert.equal(f.move(), 'type');
-  done('更新应用和系统补丁', true);
-  f.advance(880);
-  assert.equal(f.move(), 'jump');
-  assert.ok(f.pixels.has('20,1'), 'top of the jump');
-  done('更新应用和系统补丁', true);
-  f.advance(2320);
-  assert.equal(f.move(), 'idle');
-  run('安装');
-  done('安装', false);
-  assert.equal(f.move(), 'idle');
-  for (const title of ['恢复网络', '卸载', '立即断网']) {
-    run(title); assert.equal(f.move(), 'walk');
-    done(title, true); assert.equal(f.move(), 'idle');
-  }
-  run('更新订阅');
-  assert.equal(f.move(), 'idle');
-  done('更新订阅', true);
-  done('更新', true, true);
-  assert.equal(f.move(), 'jump', 'completed before the first poll');
-});
-
-test('a greeting pauses off screen and a jump queued in the background gets its full duration', () => {
-  const f = penguinFixture();
-  f.advance(600);
-  const greeting = new Map(f.pixels);
-  f.visible(false);
-  f.advance(5000);
-  f.visible(true);
-  assert.equal(f.move(), 'wave');
-  assert.deepEqual(f.pixels, greeting);
-  f.visible(false);
-  f.advance(1000);
-  f.job({ title: '安装', ok: true, steps: [] }, true);
-  f.advance(8000);
-  f.visible(true);
-  f.advance(880);
-  assert.equal(f.move(), 'jump');
-  assert.ok(f.pixels.has('20,1'));
-  f.advance(2320);
-  assert.equal(f.move(), 'idle');
-});
-
-test('a fast program update types before the first poll and celebrates only on the new version', async () => {
-  const storage = new Map(), f = penguinFixture(storage);
-  f.status('old');
-  f.advance(4000);
-  let finish;
-  const request = f.update(() => new Promise(resolve => { finish = resolve; }));
-  assert.equal(f.move(), 'type');
-  f.status('old');
-  assert.equal(f.move(), 'type', 'an older status response must not interrupt typing');
-  finish({ title: '更新程序', ok: true, steps: [] });
-  await request;
-  assert.equal(f.move(), 'idle');
-  const other = penguinFixture(new Map(storage));
-  other.status('other');
-  assert.equal(other.move(), 'wave');
-  const next = penguinFixture(storage);
-  next.status('next');
-  assert.equal(next.move(), 'jump');
-  next.advance(3200);
-  next.status('next');
-  assert.equal(next.move(), 'idle');
-  const reopened = penguinFixture(storage);
-  reopened.status('next');
-  assert.equal(reopened.move(), 'wave');
-  await reopened.update(async () => ({ title: '更新程序', ok: false, steps: [{ state: 'failed' }] }));
-  assert.equal(storage.size, 0);
-  assert.equal(reopened.move(), 'idle');
-});
-
-test('subscription cards show nested policies in order without listing hidden relays twice', () => {
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
-  const helpers = html.slice(html.indexOf('function policySections('), html.indexOf('function renderPolicies('));
-  const { policySections, initialChoice } = require('node:vm').runInNewContext(helpers + '\n({ policySections, initialChoice })');
-  const groups = [
-    { name: 'Entry', type: 'select', hidden: true, members: ['Relay'] },
-    { name: 'Main', type: 'select', members: ['Auto', 'A'] },
-    { name: 'Auto', type: 'fallback', members: ['B', 'A'] },
-  ];
-  const nodes = ['A', 'B', 'C'].map(name => ({ name, type: 'Vless' }));
-  const top = new Map(nodes.map(n => [n.name, n.type]));
-  const sections = policySections({ nodes, groups });
-  assert.deepEqual(sections.map(s => s.name), ['Main', 'Auto', '其他节点']);
-  assert.deepEqual(sections.map(s => s.members), [['Auto', 'A'], ['B', 'A'], ['C']]);
-  assert.equal(initialChoice(sections, top, new Map(groups.map(g => [g.name, g]))), 'Auto');
-  assert.equal(initialChoice(policySections({ nodes, groups: [] }), top, new Map()), 'A');
-  assert.equal(initialChoice(policySections({ nodes, groups: [groups[2]] }), top, new Map()), 'Auto');
-  assert.doesNotMatch(html, /自动选择最快的节点|id="subNode"|id="exitNode"/);
-});
-
-test('the selected automatic group stays highlighted when pinning and restoring a shared node', () => {
-  const html = fs.readFileSync(path.join(project, 'panel/index.html'), 'utf8');
-  const source = html.slice(html.indexOf('const kind = () => F.exitKind'), html.indexOf('function policySections('));
-  const card = (name, pinGroup, header = false) => ({
-    dataset: { name, pinGroup }, classList: { contains: () => header },
-    setAttribute(key, value) { this[key] = value; },
-  });
-  const cards = [card('Auto'), card('Auto', '', true), card('B', 'Auto'), card('B', 'Other'), card('B')];
-  const context = {
-    F: { exitKind: { value: 'proxy' } }, wantedNode: 'Auto', sub: {},
-    document: { createElement: () => ({}) },
-    $: () => ({ replaceChildren() {}, querySelectorAll: selector => selector === '[data-fallback]' ? [] : cards }),
-  };
-  const choose = require('node:vm').runInNewContext(source + '\nchooseLine', context);
-  choose('Auto', 'B');
-  assert.deepEqual(cards.map(c => c['aria-pressed']), ['true', 'true', 'true', 'false', 'false']);
-  assert.equal(cards[1].textContent, '恢复自动');
-  choose('Auto', '');
-  assert.deepEqual(cards.map(c => c['aria-pressed']), ['true', 'true', 'false', 'false', 'false']);
-  assert.equal(cards[1].textContent, '✓ 已选此组');
 });
 
 test('pinning a member keeps its group through save and restores the original policy', async t => {
@@ -1496,7 +1204,7 @@ test('panel announcements have a valid date, icon and new user-facing text', () 
 const notesBase = process.env.PANEL_NOTES_BASE;
 function checkAnnouncements(changes) {
   // --no-renames exposes both sides of a move across the release boundary.
-  if (changes.length && changes.every(([, file]) => developmentOnly(file))) return;
+  if (changes.length && changes.every(([, file]) => announcementExempt(file))) return;
   const notes = changes.filter(([, file]) => file === 'panel/updates.json' || file.startsWith('panel/updates/'));
   assert.equal(notes.length, 1, '发布更新只新增一期公告，不修改历史记录');
   const [[status, file]] = notes;
@@ -1509,6 +1217,11 @@ test('only development changes can omit the announcement', () => {
   const dev = [['A', 'work/tests/tool.py'], ['M', '.github/workflows/test.yml']];
   const note = ['A', 'panel/updates/2026-12-28-150000-example.json'];
   checkAnnouncements(dev);
+  for (const file of [...developerGuides, ...moduleDevFiles]) {
+    assert.throws(() => checkAnnouncements([['A', file]]));
+    assert.throws(() => checkAnnouncements([...dev, ['M', file]]));
+    checkAnnouncements([...dev, ['M', file], note]);
+  }
   checkAnnouncements([...dev, ['M', 'outputs/Setup.ps1'], note]);
   for (const file of ['work/tests-old/tool.py', 'work/linux/tool', 'README.md', 'panel/updates.json', note[1]]) {
     assert.throws(() => checkAnnouncements([...dev, ['D', file]]));
@@ -1527,3 +1240,137 @@ test('a PR to main preserves announcement history', { skip: !notesBase }, () => 
   for (let i = 0; i < fields.length; i += 2) changes.push([fields[i], fields[i + 1]]);
   checkAnnouncements(changes);
 });
+
+const { sourceNames, guestSources } = require('../rebuild/guest/sources.cjs');
+test('guest source spelling, portability and collisions agree with the deployer', () => {
+  const release = guestSources(project);
+  const program = fs.readFileSync(path.join(project, 'outputs/program-files.list'), 'utf8').split('\n');
+  for (const name of release.files) assert.ok(program.includes(name), name);
+  const names = values => sourceNames(values.map(source => ({ source })));
+  for (const bad of [null, {}, [], [null], [{}]]) assert.throws(() => sourceNames(bad));
+  for (const bad of ['../x', 'CON.txt', 'modules/X/linux/a', 'modules/x/linux/a/b', 'modules/x/linux/lpt0'])
+    assert.throws(() => names([bad]));
+  assert.throws(() => names(['x', 'X']));
+  assert.equal(names(['x', 'x']).size, 1);
+  const cases = process.env.GUEST_SOURCE_CASES || path.join(__dirname, 'guest-source-cases.json');
+  if (process.env.GUEST_SOURCE_CASES || fs.existsSync(cases)) {
+    const samples = JSON.parse(fs.readFileSync(cases));
+    for (const [source, file] of samples.valid) assert.equal(names([source]).get(source), file);
+    for (const bad of samples.invalid) assert.throws(() => names([bad]));
+    for (const values of samples.acceptedTogether) assert.doesNotThrow(() => names(values));
+    for (const values of samples.conflicts) assert.throws(() => names(values));
+  }
+});
+
+test('guest transfer validates before staging and sends only the declared binary files', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), '安装 目录-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = name => path.join(root, name);
+  const manifest = 'work/rebuild/guest/files.json';
+  const mod = 'modules/demo/linux/x';
+  const grouped = ['modules/apps/demo/linux/x', 'modules/access/demo/linux/x', 'shared/demo/linux/x'];
+  const expected = [manifest, 'work/rebuild/guest/components.json', 'work/rebuild/guest/deploy.py',
+    'work/linux/bootstrap.sh', 'work/linux/policy-rc.d', 'work/linux/x', mod, ...grouped];
+  for (const name of [...expected, 'runtime/proxy/private', 'modules/demo/README.md', mod + '.test',
+    'modules/apps/demo/tests/unit.py', 'modules/access/demo/README.md', 'shared/demo/linux/unlisted',
+    'work/linux/private', 'work/rebuild/guest/debug.py']) {
+    fs.mkdirSync(path.dirname(file(name)), { recursive: true });
+    fs.writeFileSync(file(name), Buffer.from([0, 255, 13, 10, 128, expected.indexOf(name)]));
+  }
+  fs.writeFileSync(file('work/rebuild/guest/components.json'), '{"core":{}}');
+  fs.copyFileSync(path.join(project, 'work/rebuild/guest/sources.cjs'), file('work/rebuild/guest/sources.cjs'));
+  const windows = process.platform === 'win32';
+  const env = { ...process.env };
+  if (!windows) {
+    fs.mkdirSync(file('System32'));
+    fs.symlinkSync('/usr/bin/tar', file('System32/tar.exe'));
+    fs.symlinkSync(process.execPath, file('System32/node.exe'));
+    env.SystemRoot = root;
+    env.PATH = file('System32') + ':' + env.PATH;
+  }
+  const archive = file('out.tar');
+  const run = () => spawnSync(windows ? 'powershell.exe' : 'pwsh',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'Test-GuestTransfer.ps1'), root, archive],
+    { env, encoding: 'utf8' });
+  const write = sources => fs.writeFileSync(file(manifest), JSON.stringify(sources.map((source, i) => ({ component: 'core', source, path: '/' + i }))));
+  fs.writeFileSync(file(manifest), '[{"component":"core","source":"../unsafe","source":"x","path":"/x"}]');
+  assert.throws(() => guestSources(root));
+  write(['x', mod, ...grouped, 'shared/demo/linux/missing']);
+  assert.notEqual(run().status, 0);
+  assert.ok(!fs.existsSync(archive + '.started'));
+  write(['x', mod, mod, ...grouped]);
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  // Use the installer's tar. Git Bash's tar treats a Windows drive prefix as a remote archive.
+  const tar = windows ? path.join(env.SystemRoot, 'System32', 'tar.exe') : '/usr/bin/tar';
+  const list = spawnSync(tar, ['-tf', archive], { encoding: 'utf8' });
+  assert.equal(list.status, 0, list.stderr);
+  assert.deepEqual(list.stdout.trim().split(/\r?\n/).sort(), expected.sort());
+  for (const name of [mod, ...grouped]) {
+    const item = spawnSync(tar, ['-xOf', archive, name]);
+    assert.equal(item.status, 0, item.stderr?.toString());
+    assert.deepEqual(item.stdout, fs.readFileSync(file(name)));
+  }
+  write(['X']);
+  assert.throws(() => guestSources(root));
+  write([mod]);
+  fs.linkSync(file(mod), file('alias'));
+  assert.throws(() => guestSources(root));
+  fs.unlinkSync(file('alias'));
+  fs.renameSync(file('modules/demo'), file('real'));
+  fs.symlinkSync(file('real'), file('modules/demo'), windows ? 'junction' : 'dir');
+  assert.throws(() => guestSources(root));
+  fs.unlinkSync(file('modules/demo'));
+  fs.renameSync(file('real'), file('modules/demo'));
+  write(grouped);
+  fs.renameSync(file('shared/demo'), file('real'));
+  fs.symlinkSync(file('real'), file('shared/demo'), windows ? 'junction' : 'dir');
+  assert.throws(() => guestSources(root));
+  fs.unlinkSync(file('shared/demo'));
+  fs.renameSync(file('real'), file('shared/demo'));
+  fs.unlinkSync(file('work/linux/policy-rc.d'));
+  assert.throws(() => guestSources(root));
+});
+
+test('module changes affect the Linux version and Xfce hashes, unrelated files do not', async t => {
+  const hash = require('node:crypto').createHash('sha256').update('launcher').digest('hex');
+  const f = await fixture(t, {
+    distro: async () => 'running', guestState: async () => ({ ...ok, out: 'complete\n["core","desktop"]' }),
+    setup: async () => ok, xfce: async () => ({ ...ok, out: 'ready connected\n' + hash })
+  });
+  const file = name => path.resolve(f.dir, '../..', name);
+  fs.mkdirSync(file('outputs'));
+  fs.writeFileSync(file('outputs/Clipboard-Bridge.cs'), '');
+  const source = 'modules/demo/linux/claude-trial-desktop';
+  fs.mkdirSync(path.dirname(file(source)), { recursive: true });
+  fs.writeFileSync(file(source), 'launcher');
+  const grouped = ['modules/apps/demo/linux/x', 'modules/access/demo/linux/x', 'shared/demo/linux/x'];
+  for (const name of grouped) {
+    fs.mkdirSync(path.dirname(file(name)), { recursive: true });
+    fs.writeFileSync(file(name), 'original');
+  }
+  fs.writeFileSync(file('work/rebuild/guest/files.json'), JSON.stringify([
+    { component: 'desktop', source, path: '/usr/local/bin/launcher' },
+    ...grouped.map((source, i) => ({ component: 'desktop', source, path: '/opt/tool' + i }))
+  ]));
+  await f.request('/api/install', { mode: 'update' }); await settled(f);
+  const env = async () => (await f.request('/api/environment')).json();
+  for (const name of ['modules/demo/README.md', source + '.test', 'work/rebuild/guest/README.md', 'work/linux/x'])
+    fs.writeFileSync(file(name), 'unrelated');
+  assert.equal((await env()).guestOutdated, false);
+  assert.equal((await env()).xfce.matches, true);
+  for (const name of grouped) {
+    fs.writeFileSync(file(name), 'changed');
+    assert.equal((await env()).guestOutdated, true, name);
+    fs.writeFileSync(file(name), 'original');
+    assert.equal((await env()).guestOutdated, false, name);
+  }
+  fs.writeFileSync(file(source), 'changed');
+  assert.equal((await env()).xfce.matches, false);
+  fs.unlinkSync(file('outputs/Clipboard-Bridge.cs')); // Isolate the digest from the live comparison.
+  assert.equal((await env()).guestOutdated, true);
+  fs.unlinkSync(file(source));
+  assert.equal((await env()).guestOutdated, true);
+});
+
+require('./panel-assets.cjs');

@@ -127,8 +127,8 @@ module.exports = {
   guestState: () => guest(['/bin/bash', '-c', 'if test -x ' + GUARD + ' && grep -q claude-egress-guard /etc/wsl.conf; then echo complete; cat /var/lib/claude-workstation-rebuild/components.json 2>/dev/null; else echo unfinished; fi; exit 0'], { timeout: 60000 }),
   hasProxyBinary: root => fs.existsSync(path.join(root, 'runtime', 'proxy', 'mihomo.exe')),
   proxyProgram: root => path.join(root, 'runtime', 'proxy', 'mihomo.exe'),
-  fetchProxyProgram: root => run(POWERSHELL, script(root, ['-ProxyOnly']), { timeout: 600000 }),
-  latestVersion: root => run(POWERSHELL, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'outputs', 'Update-Project.ps1'), '-Action', 'Check'], { timeout: 30000 }),
+  checkProxyProgram: root => run(POWERSHELL, script(root, ['-ProxyOnly'])),
+  latestVersion: root => run(POWERSHELL, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'outputs', 'Update-Project.ps1'), '-Action', 'Check'], { timeout: 55000 }),
   updateProject: (root, sha) => run(POWERSHELL, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'outputs', 'Update-Project.ps1'), '-Action', 'Apply', '-Sha', sha], { timeout: 600000 }),
   // For outputs/Diagnose.ps1. Otherwise the error is gone when this window closes.
   saveJob(root, { title, ok, steps, log = [] }) {
@@ -141,15 +141,6 @@ module.exports = {
   // What Clash Verge runs right now, including groups added by its own scripts.
   clashVergeConfig: () => ['io.github.clash-verge-rev.clash-verge-rev', 'io.github.clash-verge-rev.clash-verge-rev.dev', 'clash-verge']
     .map(name => path.join(process.env.APPDATA || '', name, 'clash-verge.yaml')).find(file => fs.existsSync(file)) ?? null,
-  // The link is an account token, so it travels through stdin and never appears in a command line.
-  async downloadWithSystemProxy(url) {
-    const r = await run(POWERSHELL, ['-NoProfile', '-Command', `$ProgressPreference='SilentlyContinue'
-      [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-      $client = New-Object Net.WebClient; $client.Headers.Add('User-Agent', 'clash.meta')
-      [Console]::Out.Write([Convert]::ToBase64String($client.DownloadData([Console]::In.ReadLine())))`], { input: url + '\n', timeout: 40000, limit: 40 * 1024 * 1024 });
-    if (r.code !== 0) throw new Error('system proxy');
-    return Buffer.from(r.out, 'base64');
-  },
   // Same ACL as Initialize-ProxyInputs.ps1: SYSTEM, Administrators and the current user.
   async protect(dir) {
     const who = await run(path.join(system32, 'whoami.exe'), ['/user', '/fo', 'csv', '/nh']);

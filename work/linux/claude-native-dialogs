@@ -22,6 +22,7 @@ files = runpy.run_path(str(Path(__file__).with_name('claude-clipboard-files')))
 require = files['require']
 PORTAL = '/org/freedesktop/portal/desktop'
 BUS = 'org.freedesktop.DBus'
+input_method = runpy.run_path(str(Path(__file__).with_name('claude-native-input.py')))['input_method']
 CHOOSER = Gio.DBusNodeInfo.new_for_xml(
     '<node><interface name="org.freedesktop.portal.FileChooser">'
     '<property name="version" type="u" access="read"/>' +
@@ -77,9 +78,30 @@ class Upload(io.RawIOBase):
             self.ended = record(self.source) in (b'.', b'!')
 
 
-def receive(source, home, active):
+def mounted_projects():
+    # Only advertise mounts visible in this application's private namespace.
+    for line in Path('/proc/self/mountinfo').read_text().splitlines():
+        fields = line.split()
+        if re.fullmatch('/run/claude-projects/[a-f0-9]{32}', fields[4]):
+            index = fields.index('-')
+            if fields[index + 1] == '9p':
+                source = re.sub(r'\\([0-7]{3})', lambda m: chr(int(m[1], 8)), fields[index + 2])
+                yield source, Path(fields[4])
+
+
+def receive(source, home, active, projects=()):
     upload = Upload(source)
     try:
+        if projects:
+            first = record(source)
+            if first.startswith(b'project '):
+                index = int(first[8:])
+                require(0 <= index < len(projects) and active())
+                return [projects[index][1]]
+            if first in (b'.', b'!'):
+                upload.ended = True
+                raise Cancelled()
+            upload.pending = base64.b64decode(first, validate=True)
         with io.BufferedReader(upload) as stream:
             version, batch, action, count = files['line'](stream, first=True).split()
             require(version == files['VERSION'] and action == 'copy')
@@ -165,8 +187,11 @@ class Portal:
         code, paths = 1, []
         try:
             if method == 'OpenFile':
-                prompt('open', multiple=bool(options.get('multiple')), directory=bool(options.get('directory')))
-                paths = receive(sys.stdin.buffer, Path.home(), self.active)
+                directory = bool(options.get('directory'))
+                projects = list(mounted_projects()) if directory else []
+                prompt('open', multiple=bool(options.get('multiple')), directory=directory,
+                       projects=[source for source, _ in projects])
+                paths = receive(sys.stdin.buffer, Path.home(), self.active, projects)
             else:
                 self.save(options.get('current_name', 'download'))
             code = 0
@@ -247,7 +272,7 @@ def main():
         })[entry]
 
     alerts = os.environ.pop('CLAUDE_DESKTOP_ALERTS', '')
-    attention = session = nullcontext()
+    attention = nullcontext()
     if alerts in ('standard', 'auto'):
         try:
             companion('preview-notify.py', 'preview_notifications')(portal)
@@ -255,13 +280,12 @@ def main():
                 attention = companion('preview-attention.py', 'attention_session')(portal)
         except (OSError, GLib.Error, ValueError):
             prompt('observer-off')
-    if os.environ.pop('CLAUDE_DESKTOP_XIM', '') == '1':
-        os.environ['GTK_IM_MODULE'] = 'xim'
-    elif Path(__file__).with_name('preview-ime.py').is_file():
-        session = companion('preview-ime.py', 'preview_session')()
+    xim = os.environ.pop('CLAUDE_DESKTOP_XIM', '') == '1'
+    typing = nullcontext('xim') if xim else input_method(portal)
     loop = GLib.MainLoop()
-    with attention, session, subprocess.Popen(sys.argv[1:], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                          stderr=subprocess.DEVNULL) as app:
+    with attention, typing as module, subprocess.Popen(
+            sys.argv[1:], env=dict(os.environ, GTK_IM_MODULE=module),
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as app:
         portal.app = app
 
         def check_app():

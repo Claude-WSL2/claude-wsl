@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import secrets
 import select
 import socket
@@ -371,11 +372,13 @@ def clipboard():
                     raise AssertionError(errors)
 
 
-def native_dialogs(root):
+def native_dialogs(root, dialogs):
     import hashlib
     import io
-    dialogs = module('claude-native-dialogs')
     batch = '20261228-123456-' + 'b' * 32
+    selection = io.BytesIO(b'project 0\n.\n!\n')
+    assert dialogs.receive(selection, root, lambda: True, [('source', root)]) == [root]
+    assert selection.read() == b'!\n'
     wire = f'file-paste-1 {batch} copy 2\n'.encode()
     blobs = (b'', bytes(range(256)) * 513)
     for n, data in enumerate(blobs):
@@ -410,11 +413,10 @@ def native_dialogs(root):
         raise AssertionError('Followed a symlink')
 
 
-def portal_save():
+def portal_save(dialogs):
     from gi.repository import GLib
     import io
     import threading
-    dialogs = module('claude-native-dialogs')
     portal = dialogs.Portal.__new__(dialogs.Portal)
     portal.active = lambda: True
     for rename in (False, True):
@@ -596,8 +598,11 @@ def test(root, sample=None):
     from gi.repository import Gtk
     assert Gtk.init_check()[0]
     (root / 'netns-id').write_text(os.readlink('/proc/self/ns/net'))
-    native_dialogs(root)
-    portal_save()
+    suite = runpy.run_path(str(WORK.parent / 'modules/input-method/tests/native.py'))
+    dialogs = suite['load_dialogs'](root, LINUX, module)
+    native_dialogs(root, dialogs)
+    suite['native_input'](root, dialogs)
+    portal_save(dialogs)
     desktop_drop(sample)
     if sample is None:
         installation(root)

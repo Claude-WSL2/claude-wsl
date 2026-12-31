@@ -10,9 +10,12 @@ if [[ "${1:-}" != run ]]; then
     image=${1:?Pass the Ubuntu 24.04 WSL image}
     export FAKE_WSL_IMAGE=${FAKE_WSL_IMAGE:-claude-wsl-test:latest}
     docker image inspect "$FAKE_WSL_IMAGE" >/dev/null 2>&1 || docker import "$image" "$FAKE_WSL_IMAGE" >/dev/null || exit 1
+    source "$tests/apt-fixture.sh"
+    start_apt_fixture || exit 1
     shift; [[ $# == 0 ]] || all=("$@")
-    for name in "${all[@]}"; do bash "$0" run "$name" & done
-    failed=0; for name in "${all[@]}"; do wait -n || failed=1; done
+    jobs_to_wait=()
+    for name in "${all[@]}"; do bash "$0" run "$name" & jobs_to_wait+=("$!"); done
+    failed=0; for pid in "${jobs_to_wait[@]}"; do wait "$pid" || failed=1; done
     ((failed == 0)) && echo 'All interrupted installations can be continued.'
     exit "$failed"
 fi
@@ -24,6 +27,7 @@ mkdir -p "$FAKE_WSL" "$FAKE_ROOT/runtime" "$SystemRoot/System32" "$LOCALAPPDATA"
 export TMPDIR=$work/temp
 trap 'docker rm -f "${work##*/}" >/dev/null 2>&1; rm -rf -- "$work"' EXIT
 cp -r "$tests/../../outputs" "$tests/../../work" "$FAKE_ROOT/"
+if [[ -d "$tests/../../modules" ]]; then cp -r "$tests/../../modules" "$FAKE_ROOT/"; fi
 install -m 0755 "$tests/fake-wsl.sh" "$SystemRoot/System32/wsl.exe"
 for tool in tar curl; do ln -s "$(command -v "$tool")" "$SystemRoot/System32/$tool.exe"; done
 ln -s "$SystemRoot/System32/wsl.exe" "$work/bin/wsl.exe"; ln -s "$(command -v node)" "$work/bin/node.exe"
@@ -32,7 +36,9 @@ printf '#!/bin/bash\necho Mihomo Meta v0\n' >"$work/mihomo"; chmod 0755 "$work/m
 
 guest() { wsl.exe -d Claude-WSL -u root --exec "$@"; }
 setup() { # EXPECTED_EXIT ARGUMENTS...
-    pwsh -NoProfile -File "$tests/Run-Setup.ps1" -Yes "${@:2}" </dev/null >"$work/log" 2>&1
+    local -a route=()
+    if [[ " $* " == *' -ExpectedIp '* && " $* " != *' -Proxy '* ]]; then route=(-Proxy "$APT_FIXTURE"); fi
+    pwsh -NoProfile -File "$tests/Run-Setup.ps1" -Yes "${@:2}" "${route[@]}" </dev/null >"$work/log" 2>&1
     local code=$?
     [[ "$code" == "$1" ]] || { cat "$work/log"; echo "FAIL $name: exit $code instead of $1 for ${*:2}"; exit 1; }
 }
@@ -64,9 +70,15 @@ reinstall)
     check 'no backup is pending' test ! -e "$LOCALAPPDATA/Claude-WSL-Backup/pending.json" ;;
 killed)
     (setup 1 "${new[@]}") >/dev/null &
-    # Not the first dpkg process: apt also starts it to read settings.
-    until guest bash -c 'dpkg --audit | grep -q .' >/dev/null 2>&1; do jobs -r | grep -q . || break; sleep 0.1; done 2>/dev/null
-    wsl.exe --terminate Claude-WSL; wait
+    installer=$!
+    # Observe only. Calling guest can boot the box before setup does and race
+    # fake-wsl's TLS fixture installation. apt also invokes dpkg for settings.
+    until docker exec "${FAKE_WSL##*/}" bash -c 'dpkg --audit | grep -q .' >/dev/null 2>&1; do
+        kill -0 "$installer" 2>/dev/null || break
+        sleep 0.1
+    done
+    wsl.exe --terminate Claude-WSL
+    wait "$installer" || { tail -30 "$work/log"; exit 1; }
     # Prove we actually interrupted dpkg before injecting a second fault.
     check 'packages are half installed' bash -c 'wsl.exe -d Claude-WSL -u root --exec dpkg --audit | grep -q .'
     # The rarest moment: dpkg demands a reinstallation. Only a package without a newer version stays that way.
@@ -90,6 +102,9 @@ deploy)
     check 'backs up' said '已备份'
     check 'personal files are restored' guest grep -q mine /home/claude/projects/keep ;;
 mihomo)
+    setup 1 -ExpectedIp 8.8.8.8 -Components core -Image "$work/ubuntu.wsl"
+    check 'missing local media explains how to retry' said '完整安装包'
+    check 'no installation record before local media' test ! -e "$FAKE_ROOT/runtime/components.json"
     setup 1 -ExpectedIp 8.8.8.8 -Components core -Image "$work/ubuntu.wsl" -Mihomo /bin/true
     check 'stops before Ubuntu without mihomo' test ! -e "$FAKE_ROOT/runtime/proxy/mihomo.exe"
     setup 0 "${new[@]}"

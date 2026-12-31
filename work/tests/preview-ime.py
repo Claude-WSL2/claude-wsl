@@ -2,7 +2,7 @@
 import subprocess, pathlib
 root=pathlib.Path(__file__).resolve().parents[2]
 def source(name):
-    return (root/'work'/name).read_text(encoding='utf8')
+    return (root/name).read_text(encoding='utf8')
 test=r"""
 import os,time,ctypes as C,gi
 gi.require_version('Gtk','3.0')
@@ -50,16 +50,18 @@ from gi.repository import Gio, GLib
 from pathlib import Path
 import runpy, sys, socket, os, subprocess
 assert os.getuid() and socket.if_nameindex() == [(1, 'lo')]
-module = Path.home()/'preview-ime.py'
-marker = "Path('/run/claude-workspace/netns-id').read_text().strip()"
-source = %r
-assert source.count(marker) == 1
-module.write_text(source.replace(marker, repr(os.readlink('/proc/self/ns/net'))))
-session = runpy.run_path(str(module), init_globals=dict(Gio=Gio, GLib=GLib, BUS='org.freedesktop.DBus'))
-with session['preview_session']():
-    assert os.environ['GTK_IM_MODULE'] == 'fcitx'
-    subprocess.run([sys.executable, '-IB', '-c', %r], check=True, timeout=12)
-""" % (source('linux/preview-ime.py'), test)
+module = Path.home()/'claude-native-input.py'
+module.write_text(%r)
+class Portal:
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+    def dbus(self, method, signature, args):
+        name = 'org.freedesktop.DBus'
+        return self.bus.call_sync(name, '/org/freedesktop/DBus', name, method,
+                                  GLib.Variant(signature, args), None, 0, 2500, None).unpack()[0]
+with runpy.run_path(str(module))['input_method'](Portal()) as name:
+    assert name == 'fcitx'
+    subprocess.run([sys.executable, '-IB', '-c', %r], env=dict(os.environ, GTK_IM_MODULE=name), check=True, timeout=12)
+""" % (source('modules/input-method/linux/claude-native-input.py'), test)
 driver="""
 from pathlib import Path
 import subprocess,os,sys,time
@@ -78,6 +80,6 @@ try:
 finally:
     app.terminate()
     app.wait(timeout=4)
-"""%(source('linux/fcitx5-profile'),source('linux/fcitx5-config'),private,test)
-outer="__file__='/tmp/work/tests/test-xfce-desktop.py'\n"+source("tests/test-xfce-desktop.py").split("if __name__")[0]+"\nprivate_session([sys.executable,'-IB','-c',"+repr(driver)+"])"
+"""%(source('modules/input-method/linux/fcitx5-profile'),source('modules/input-method/linux/fcitx5-config'),private,test)
+outer="__file__='/tmp/work/tests/test-xfce-desktop.py'\n"+source("work/tests/test-xfce-desktop.py").split("if __name__")[0]+"\nprivate_session([sys.executable,'-IB','-c',"+repr(driver)+"])"
 subprocess.run(['wsl.exe','-d','Claude-WSL','-u','root','--cd','/','--exec','/usr/bin/unshare','--net','/usr/sbin/runuser','-u','claude','--','/usr/bin/python3','-IB','-'],input=outer.encode(),check=True)

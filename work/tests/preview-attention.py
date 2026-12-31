@@ -52,8 +52,9 @@ Gtk.main()
 """
 # Use the shipped portal and its runpy companions together on a private bus.
 names = ('claude-native-dialogs', 'claude-clipboard-files', 'preview-notify.py',
-         'preview-attention.py', 'preview-ime.py')
+         'preview-attention.py')
 sources = {name: (root/'work/linux'/name).read_text(encoding='utf8') for name in names}
+sources['claude-native-input.py'] = (root/'modules/input-method/linux/claude-native-input.py').read_text(encoding='utf8')
 driver = """
 import os, socket, sys
 from pathlib import Path
@@ -62,7 +63,7 @@ assert Path.home().parent == Path('/tmp')
 # Only the disconnected fixture's namespace is valid in this disposable copy.
 marker = "Path('/run/claude-workspace/netns-id').read_text().strip()"
 for name, source in %r.items():
-    if name in ('claude-native-dialogs', 'preview-ime.py'):
+    if name == 'claude-native-dialogs':
         assert source.count(marker) == 1
         source = source.replace(marker, repr(os.readlink('/proc/self/ns/net')))
     (Path.home()/name).write_text(source)
