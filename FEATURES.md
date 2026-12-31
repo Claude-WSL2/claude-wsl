@@ -17,6 +17,7 @@
 `pointerSize` 为 1–9999 或 auto。手动值可由 Windows 的 `XCURSOR_SIZE` 覆盖，自动值由 [Get-LaunchPointerSize](modules/launch/windows/Wslg-Pointer.ps1) 根据 Windows 和 WSLg 缩放换算。[启动器](outputs/Start-Claude-WSL.ps1) 通过 WSLENV 传递 `CLAUDE_WSLG_POINTER/u` 并恢复环境。[workspace-manager](work/linux/workspace-manager) 优先取已有 `XCURSOR_SIZE`，清空环境、降权后由 [workspace-launch](work/linux/workspace-launch) 调用 [uses_wslg_pointer](modules/launch/linux/wslg-pointer) 识别图形命令及原生对话框的 `/usr/bin/env CLAUDE_NATIVE_DIALOGS=1` 包装，再导出合法尺寸。普通 shell 和 Xfce 不沿用该设置。
 
 - [模块说明和三端离线交接测试](modules/launch/README.md)
+- 旧入口 [Preview.cmd](outputs/Preview.cmd) 的参数由 [Start-Preview.ps1](outputs/Start-Preview.ps1) 换成临时选项，测试为 `modules/launch/tests/Test-PreviewEntry.ps1`
 - 面板运行 `node --test --test-name-pattern="launch preferences" work/tests/test-panel.cjs`
 - Windows 运行 `powershell.exe -NoProfile -File work/tests/Test-WslgPointer.ps1`
 - Bash 运行 `bash work/tests/test-pointer-launch.sh`，仅验证筛选逻辑
