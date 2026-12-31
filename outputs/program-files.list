@@ -80,6 +80,11 @@ modules/shortcuts/panel/shortcuts.html
 modules/shortcuts/panel/shortcuts.js
 modules/shortcuts/windows/Shortcuts.ps1
 modules/shortcuts/windows/Start-App.ps1
+modules/xfce/linux/claude-trial-bashrc
+modules/xfce/linux/claude-trial-geometry-sync
+modules/xfce/linux/claude-trial-shell
+modules/xfce/windows/Trial-Session.ps1
+modules/xfce/windows/TrialWindow.cs
 outputs/Assist.ps1
 outputs/bootstrap.json
 outputs/Check-WSLg-Display.ps1
@@ -184,11 +189,8 @@ work/linux/claude-remote-session
 work/linux/claude-restore-icons
 work/linux/claude-restore-icons.desktop
 work/linux/claude-trial-app
-work/linux/claude-trial-bashrc
 work/linux/claude-trial-desktop
-work/linux/claude-trial-geometry-sync
 work/linux/claude-trial-session
-work/linux/claude-trial-shell
 work/linux/claude_launch.py
 work/linux/claude_trial_launch.py
 work/linux/codex-desktop-isolated

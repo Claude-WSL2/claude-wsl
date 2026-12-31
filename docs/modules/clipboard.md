@@ -8,4 +8,4 @@
 - **内容。** 数据只走继承的管道，不写日志，不落到公共目录。
 - 旧更新器检查 `CLAUDE_CLIPBOARD_MODE=attach-v1` 和 `--attach`，保留两处原路径和协议。
 
-运行 `powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File work/tests/Test-ClipboardBridge.ps1`，用成对管道模拟，不碰宿主剪贴板。Linux 的 `test-xfce-session.py` 和 `test-xfce-desktop.py` 由 `guest-e2e.sh` 在一次性环境运行。**扩大排查：** 桌面一起退出时看 [Xfce](xfce.md)。
+运行 `powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File work/tests/Test-ClipboardBridge.ps1`，用成对管道模拟，不碰宿主剪贴板。Linux 的 `test-xfce-session.py` 和 `test-xfce-desktop.py` 由 `guest-e2e.sh` 在一次性环境运行。**扩大排查：** 桌面一起退出时看 [Xfce](../../modules/xfce/README.md)。
