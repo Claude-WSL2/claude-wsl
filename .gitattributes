@@ -12,6 +12,9 @@ version.txt export-subst
 /AGENTS.md export-ignore
 /FEATURES.md export-ignore
 /MODULES.md export-ignore
+# Ignore the directory too, so archives carry no empty folders.
+/docs export-ignore
+/docs/** export-ignore
 # Only module-root guides and test directories are development files.
 /modules/*/README.md export-ignore
 /modules/*/tests export-ignore

@@ -22,30 +22,30 @@
 
 - **旧版直升。** 每个合入版本都要能从五种历史更新器直接升级。[更新器](outputs/Update-Project.ps1)点名的程序入口、源码特征和 22 个 Linux 裸来源保留原名、原路径和真实实现，不能用注释、空文件或两份实现应付检查。
 - **三份清单各管一件事。** [程序清单](outputs/program-files.list)管在线归档，[files.json](work/rebuild/guest/files.json) 管 Linux 来源、目标和权限，[components.json](work/rebuild/guest/components.json) 管选装和软件包。[主机清单](work/rebuild/host/release-files.json)只管离线主机文件。搬动来源时保持安装目标、属主、权限和组件不变，写法见[部署说明](work/rebuild/guest/README.md#来源规则)。
-- **远程绑定。** 远程 SSH 记录了十个启动、代理和订阅文件的摘要。改动这些文件或让它们加载新文件前，先读[远程 SSH](modules/access/remote-ssh/README.md)。
+- **远程绑定。** 远程 SSH 记录了十个启动、代理和订阅文件的摘要。改动这些文件或让它们加载新文件前，先读[远程 SSH](docs/modules/access/remote-ssh.md)。
 - **验证。** 运行模块专项测试、`python -B work/rebuild/guest/deploy.py check-sources`、`python -B work/tests/test-guest-sources.py`、`node --test work/tests/test-panel.cjs`。改动清单或旧入口时，在 Windows 另跑 `python -Bu work/tests/test-update-history.py` 和 `python -B work/tests/test-host-stage.py`。
 - **失败。** 停止这一项，保留旧入口。撤销代码时同步撤销来源变更，保留已发布的公告。不以删除发行版代替回退，不回退直连。没有介质、专用环境或守护时标为未验证，不用其他结果代替。
 
 ## 模块表
 
-“原路径”表示代码还没搬，说明里列出现在的位置。阶段是建议的依赖顺序，网络和安装核心最后动。
+“原路径”表示代码还没搬，说明暂放 `docs/modules/`，里面列出现在的位置。迁移时随代码移到模块目录的 `README.md`，并改这里的链接。不要提前在 `modules/` 建只有说明的目录，否则源码包会带上空目录，卸载旧版时删不干净。阶段是建议的依赖顺序，网络和安装核心最后动。
 
 | 阶段 | 模块 | 状态 |
 | --- | --- | --- |
 | 1 | [Linux 部署](work/rebuild/guest/README.md)、[离线重建](work/rebuild/README.md)、[主机恢复](work/rebuild/host/README.md) | 固定位置，不搬 |
-| 1 | [程序更新](modules/program-update/README.md)、[安装下载](modules/download/README.md) | 原路径 |
+| 1 | [程序更新](docs/modules/program-update.md)、[安装下载](docs/modules/download.md) | 原路径 |
 | 2 | 面板外壳见[面板资源](FEATURES.md#面板资源)，更新公告见[公告](FEATURES.md#公告) | 外壳固定在 `panel/`，公告迁往 `modules/announcements` |
 | 3 | [快捷方式](modules/shortcuts/README.md)、[项目与文件](modules/projects/README.md)、[端口转发](modules/forward/README.md) | 已迁移 |
 | 3 | 启动设置见[启动](FEATURES.md#启动)，诊断见[其他入口](FEATURES.md#其他入口) | 迁往 `modules/launch`、`modules/diagnostics` |
 | 4 | [输入法](modules/input-method/README.md)、[浏览器与文件打开](modules/open-files/README.md) | 已迁移 |
 | 4 | 桌面窗口和共享文件传输见[拖放](FEATURES.md#拖放) | 迁往 `modules/desktop`、`shared/file-transfer` |
-| 4 | [文件粘贴](modules/file-paste/README.md)、[原生文件对话框](modules/native-dialogs/README.md)、[文件拖放](modules/drag-drop/README.md) | 原路径，各一个 PR |
-| 5 | [剪贴板](modules/clipboard/README.md)、[Xfce](modules/xfce/README.md) | 原路径 |
-| 5 | [Claude Code](modules/claude-code/README.md)、[应用维护](modules/app-maintenance/README.md) | 原路径 |
-| 5 | [OpenAI](modules/apps/openai/README.md)、[Cursor 与 Devin](modules/apps/cursor/README.md)、[Chrome](modules/apps/chrome/README.md) | 原路径 |
-| 5 | [开发工具](modules/dev-tools/README.md)、[开发数据库](modules/dev-data/README.md) | 原路径 |
-| 6 | [本机 SSH](modules/access/local-ssh/README.md)、[远程桌面](modules/access/remote-desktop/README.md)、[远程 SSH](modules/access/remote-ssh/README.md)、[Android](modules/access/android/README.md) | 原路径 |
-| 7 | [订阅](modules/subscriptions/README.md)、[代理](modules/proxy/README.md)、[固定出口](modules/egress/README.md)、[隔离工作区](modules/workspace/README.md)、[安装与卸载](modules/setup/README.md) | 原路径，风险最高 |
+| 4 | [文件粘贴](docs/modules/file-paste.md)、[原生文件对话框](docs/modules/native-dialogs.md)、[文件拖放](docs/modules/drag-drop.md) | 原路径，各一个 PR |
+| 5 | [剪贴板](docs/modules/clipboard.md)、[Xfce](docs/modules/xfce.md) | 原路径 |
+| 5 | [Claude Code](docs/modules/claude-code.md)、[应用维护](docs/modules/app-maintenance.md) | 原路径 |
+| 5 | [OpenAI](docs/modules/apps/openai.md)、[Cursor 与 Devin](docs/modules/apps/cursor.md)、[Chrome](docs/modules/apps/chrome.md) | 原路径 |
+| 5 | [开发工具](docs/modules/dev-tools.md)、[开发数据库](docs/modules/dev-data.md) | 原路径 |
+| 6 | [本机 SSH](docs/modules/access/local-ssh.md)、[远程桌面](docs/modules/access/remote-desktop.md)、[远程 SSH](docs/modules/access/remote-ssh.md)、[Android](docs/modules/access/android.md) | 原路径 |
+| 7 | [订阅](docs/modules/subscriptions.md)、[代理](docs/modules/proxy.md)、[固定出口](docs/modules/egress.md)、[隔离工作区](docs/modules/workspace.md)、[安装与卸载](docs/modules/setup.md) | 原路径，风险最高 |
 | 8 | 整包验收见[测试指南](work/tests/README.md)和[升级基线](work/tests/update-baseline.md) | 迁移完成后做 |
 
 本机 RDP 桌面和 T3 启动器已从仓库移除，不再列为模块。`outputs/` 的 `Preview*`、`Start-Preview.ps1`、`Attachments.cmd` 和 `work/linux/preview-*`（托盘、回复提醒、附件管理）还没有归属，搬动前先定归属。
