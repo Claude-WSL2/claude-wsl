@@ -283,12 +283,16 @@ try {
         Step 'Firefox from Mozilla replaces an earlier download'
         # Windows PowerShell drops double quotes inside arguments, so there are none.
         $package = 'readlink /opt/firefox | grep -qx /usr/lib/firefox && apt-mark showhold | grep -qx firefox && test -s /opt/firefox/browser/chrome/icons/default/default64.png && grep -q ''^Exec=firefox '' /usr/share/applications/firefox.desktop'
-        $page = 'rm -f ~/page.png; timeout 120 /opt/firefox/firefox --headless --profile ~/.mozilla/claude-workspace --screenshot ~/page.png about:license; test -s ~/page.png && test -s ~/.mozilla/claude-workspace/places.sqlite'
+        $page = 'rm -f ~/page.png; timeout 120 /opt/firefox/firefox --headless --profile ~/.mozilla/claude-workspace --screenshot ~/page.png data:text/html,hello; test -s ~/page.png && test -s ~/.mozilla/claude-workspace/prefs.js'
+        $files = 'find ~/.mozilla/claude-workspace -type f -exec sha256sum {} + | sort | sha256sum'
         Invoke-Launcher 'Run' @('/bin/bash', '-c', $package)
         & wsl.exe -d Claude-WSL -u root --exec /bin/bash -c 'set -e; rm /opt/firefox; cp -a /usr/lib/firefox /opt/firefox; apt-mark unhold firefox; dpkg --purge firefox; rm /etc/apt/sources.list.d/mozilla.sources'
         Confirm-That ($LASTEXITCODE -eq 0) 'only the downloaded program is left'
         Invoke-Launcher 'Run' @('/bin/bash', '-c', $page)
+        $before = [regex]::Match([string](Invoke-Launcher 'Run' @('/bin/bash', '-c', $files)), '[0-9a-f]{64}').Value
         Invoke-Script 'Start-WSL-Maintenance.ps1' @('-Mode', 'UpdateApps')
+        $after = [regex]::Match([string](Invoke-Launcher 'Run' @('/bin/bash', '-c', $files)), '[0-9a-f]{64}').Value
+        Confirm-That ($before -and $before -eq $after) 'the update leaves the profile alone'
         Invoke-Launcher 'Run' @('/bin/bash', '-c', "$package && $page")
     }
 
