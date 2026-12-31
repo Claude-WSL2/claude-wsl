@@ -37,9 +37,9 @@ def exercise(folder, seat):
     dispatcher = Path('modules/shortcuts/windows/Start-App.ps1')
     (folder / dispatcher.parent).mkdir(parents=True, exist_ok=True)
     shutil.copyfile(ROOT / dispatcher, folder / dispatcher)
-    batch = Path('shared/file-transfer/windows/Batch.cs')
-    (folder / batch.parent).mkdir(parents=True)
-    shutil.copyfile(ROOT / batch, folder / batch)
+    for source in (Path('modules/file-paste/windows/PasteHost.cs'), Path('shared/file-transfer/windows/Batch.cs')):
+        (folder / source.parent).mkdir(parents=True)
+        shutil.copyfile(ROOT / source, folder / source)
     # Inspect the production bridge arguments before any real wsl.exe call.
     native = out / 'Native-Dialogs.cs'
     source = native.read_text(encoding='utf-8')
