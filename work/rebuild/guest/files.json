@@ -26,6 +26,8 @@
   {"component": "core", "source": "claude-clipboard-files", "path": "/usr/local/libexec/claude-clipboard-files", "owner": "root", "group": "root", "mode": "755"},
   {"component": "core", "source": "claude-clipboard-terminal", "path": "/usr/local/libexec/claude-clipboard-terminal", "owner": "root", "group": "root", "mode": "755"},
   {"component": "gui", "source": "claude-desktop-drop", "path": "/usr/local/libexec/claude-desktop-drop", "owner": "root", "group": "root", "mode": "644"},
+  {"component": "gui", "source": "preview-notify.py", "path": "/usr/local/libexec/preview-notify.py", "owner": "root", "group": "root", "mode": "644"},
+  {"component": "gui", "source": "preview-attention.py", "path": "/usr/local/libexec/preview-attention.py", "owner": "root", "group": "root", "mode": "644"},
   {"component": "gui", "source": "claude-native-dialogs", "path": "/usr/local/libexec/claude-native-dialogs", "owner": "root", "group": "root", "mode": "644"},
   {"component": "gui", "source": "modules/input-method/linux/claude-native-input.py", "path": "/usr/local/libexec/claude-native-input.py", "owner": "root", "group": "root", "mode": "644"},
   {"component": "gui", "source": "claude-clipboard-target", "path": "/usr/local/libexec/claude-clipboard-target", "owner": "root", "group": "root", "mode": "755"},

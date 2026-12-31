@@ -361,6 +361,11 @@ test('Xfce starts without a console while interactive commands keep theirs', () 
   const { open } = require('../../panel/system.cjs');
   const root = path.resolve('desktop path & test');
   const launch = (file, args, options) => ({ on: () => ({ file, args, options }) });
+  const imports = open(root, 'preview-imports', false, null, launch);
+  assert.equal(path.basename(imports.file), 'powershell.exe');
+  assert.deepEqual(imports.args.slice(-2), ['-File', path.join(root, 'outputs', 'Preview-Imports.ps1')]);
+  assert.equal(imports.options.windowsHide, true);
+  assert.equal(imports.options.shell, undefined);
   const desktop = open(root, 'trial', false, '2750,-50', launch);
   assert.equal(path.basename(desktop.file), 'powershell.exe');
   assert.deepEqual(desktop.args.slice(-3), ['-File', path.join(root, 'outputs', 'Start-Trial-Desktop.ps1'), '-Detach']);

@@ -235,6 +235,8 @@ if ($Mode -eq 'Run' -and $Command.Count -eq 1 -and $Command[0] -eq '/usr/local/b
 }
 $filePaste = $null
 $nativeDialogs = $false
+$tray = $null
+$alerts = $false
 $terminal = '/usr/local/libexec/claude-clipboard-terminal'
 $plan = Get-LaunchPlan $Mode $Command $LaunchOptions
 if ($plan.Standalone) {
@@ -244,11 +246,18 @@ if ($plan.Standalone) {
     . (Join-Path $PSScriptRoot 'Clipboard-Files.ps1')
     try {
         # Compile together even when one integration is disabled. This does not start any listeners.
-        Initialize-FileHost -DesktopDrop -NativeDialogs
+        Initialize-FileHost -DesktopDrop -NativeDialogs -DesktopShell
         if ($plan.RestoreWindow -and ![ClaudeFilePaste.DesktopDrop]::BeginLaunch()) { exit 0 }
         if ($plan.NativeDialogs) {
             & wsl.exe -d Claude-WSL -u claude --exec /usr/bin/test -r /usr/local/libexec/claude-native-dialogs
             $nativeDialogs = $LASTEXITCODE -eq 0
+        }
+        if ($env:CLAUDE_NO_DESKTOP_TRAY -ne '1') {
+            if ($nativeDialogs -and $env:CLAUDE_NO_DESKTOP_NOTIFY -ne '1') {
+                & wsl.exe -d Claude-WSL -u claude --exec /usr/bin/test -r /usr/local/libexec/preview-notify.py
+                $alerts = $LASTEXITCODE -eq 0
+            }
+            $tray = [ClaudeFilePaste.PreviewShell]::new($taskRoot, $taskGateway, $alerts)
         }
     } catch {
         Write-Warning 'Windows integration unavailable. Using the isolated Linux launcher.'
@@ -285,10 +294,16 @@ try {
         $env:CLAUDE_WSLG_POINTER = if ($plan.PointerSize -eq 'auto') { Get-LaunchPointerSize -Automatic } else { $plan.PointerSize }
         $env:WSLENV = (@($savedWslEnv, 'CLAUDE_WSLG_POINTER/u') | Where-Object { $_ }) -join ':'
     }
-    $workspaceArgs = Get-WorkspaceArguments $taskAction $taskGateway $taskLinuxCommand -NativeDialogs:$nativeDialogs
+    $workspaceArgs = Get-WorkspaceArguments $taskAction $taskGateway $taskLinuxCommand -NativeDialogs:$nativeDialogs `
+        -DesktopAlerts:($tray -and $alerts) -Xim:($env:CLAUDE_DESKTOP_XIM -eq '1')
     if ($nativeDialogs) {
         . (Join-Path $PSScriptRoot 'Native-Process.ps1')
         $line = ($workspaceArgs | ForEach-Object { ConvertTo-NativeArgument $_ }) -join ' '
+        if ($tray -and $alerts) {
+            $notify = [Delegate]::CreateDelegate([Action], $tray, 'Notify')
+            $progress = [Delegate]::CreateDelegate([Action[string]], $tray, 'Progress')
+            exit ([ClaudeFilePaste.NativeDialogs]::RunPrepared($line, $notify, $progress))
+        }
         exit ([ClaudeFilePaste.NativeDialogs]::RunPrepared($line))
     }
     & wsl.exe @workspaceArgs
@@ -296,5 +311,6 @@ try {
 } finally {
     $env:WSLENV = $savedWslEnv
     $env:CLAUDE_WSLG_POINTER = $savedPointer
+    if ($tray) { $tray.Dispose() }
     foreach ($hostProcess in $filePaste) { $hostProcess.Dispose() }
 }

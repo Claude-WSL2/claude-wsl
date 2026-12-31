@@ -96,6 +96,10 @@ module.exports = {
   },
   open(root, name, hold = false, point = null, launch = spawn) {
     // "start cmd.exe" creates a second, visible console even with windowsHide.
+    if (name === 'preview-imports') {
+      return launch(POWERSHELL, ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File',
+        path.join(root, 'outputs', 'Preview-Imports.ps1')], { stdio: 'ignore', windowsHide: true }).on('error', () => {});
+    }
     // Wait only for the short-lived dispatcher. It starts the bridge without a console.
     if (name === 'desktop') {
       return new Promise((resolve, reject) => {

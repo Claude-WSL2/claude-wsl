@@ -1,6 +1,14 @@
 .gitattributes
 .gitignore
 Claude-WSL.cmd
+outputs/Preview.cmd
+outputs/Attachments.cmd
+outputs/Preview-Imports.ps1
+outputs/Preview-Shell.cs
+outputs/Start-Preview.ps1
+work/linux/preview-imports.py
+work/linux/preview-notify.py
+work/linux/preview-attention.py
 LICENSE
 modules/forward/linux/claude-port-bridge
 modules/forward/windows/Forward-Port.cjs

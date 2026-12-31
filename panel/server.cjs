@@ -503,7 +503,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       } finally { forget(); }
     },
     open: async ({ name, center }) => {
-      if (!['code', 'desktop', 'browser', 'files', 'trial', 'mount-project', 'unmount-project', 'import-files', 'import-folder', 'import-project', 'paste', 'export', 'diagnose'].includes(name)) throw new config.InputError('请求格式不正确。');
+      if (!['code', 'desktop', 'browser', 'files', 'trial', 'mount-project', 'unmount-project', 'import-files', 'import-folder', 'import-project', 'paste', 'export', 'diagnose', 'preview-imports'].includes(name)) throw new config.InputError('请求格式不正确。');
       // The result of these is only shown in their window.
       const point = name === 'trial' && Array.isArray(center) && center.length === 2 &&
         center.every(n => Number.isInteger(n) && Math.abs(n) < 100000) ? center.join(',') : null;

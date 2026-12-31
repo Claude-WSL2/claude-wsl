@@ -328,7 +328,7 @@ summary:hover{color:var(--accent)}
     <div>
       <h2>打开</h2>
       <div id="launch" class="launch"></div>
-      <p id="desktopHint" class="dim gap" hidden>再次点击 Claude Desktop 可返回已有窗口。点 × 关闭当前窗口，在 Claude 中按 Ctrl+Q 退出应用。其他隔离任务会继续运行。</p>
+      <p id="desktopHint" class="dim gap" hidden>再次点击 Claude Desktop 可返回已有窗口。右键托盘图标可切换窗口、查看网络和提醒状态、管理附件。点 × 关闭当前窗口，在 Claude 中按 Ctrl+Q 退出应用。其他隔离任务会继续运行。</p>
       <p id="xfceStatus" class="dim gap" role="status" hidden></p>
       <h3 id="explorerTitle" class="gap">用 Windows 资源管理器打开</h3>
       <div id="explorer" class="actions note" role="group" aria-labelledby="explorerTitle">
@@ -1359,6 +1359,7 @@ const MOVE = [
   ['挂载项目', '直接访问 Windows 原目录，默认只读', ['mount-project', '挂载', '挂载项目'], ['unmount-project', '取消挂载', '查看或取消挂载']],
   ['导入文件或文件夹', '保存到 ~/Downloads/Imports', ['import-files', '文件', '导入文件'], ['import-folder', '文件夹', '导入文件夹']],
   ['粘贴截图或文件', '把剪贴板内容交给 Claude Code', ['paste', '粘贴', '粘贴截图或文件']],
+  ['管理导入附件', '筛选和清理 Linux 副本', ['preview-imports', '管理', '管理附件']],
   ['导出项目', '打包成 ZIP，存到 Windows 的“下载”', ['export', '导出', '导出项目']],
 ];
 function icon(name) {
