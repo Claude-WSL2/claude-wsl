@@ -508,11 +508,9 @@ class Files(unittest.TestCase):
             self.send(record(0, 'data', b'good'))
 
     def test_old_cleanup_excludes_moved_files(self):
-        import re
         import subprocess
         import sys
-        source = (LINUX.parents[1] / 'outputs/Manage-Projects.ps1').read_text(encoding='utf-8-sig')
-        cleanup = re.search(r"^\$imports = @'\n(.*?)\n'@", source, re.S | re.M)[1]
+        cleanup = (LINUX.parents[1] / 'modules/projects/linux/imports.py').read_text(encoding='utf-8')
         moved = self.send(record(0, 'x', b'keep'))[0]
         copied = self.send(record(0, 'x', b'copy'), dest='imports')[0]
         subprocess.run([sys.executable, '-I', '-c', cleanup, BATCH], check=True, env=dict(os.environ, HOME=str(self.home)))
