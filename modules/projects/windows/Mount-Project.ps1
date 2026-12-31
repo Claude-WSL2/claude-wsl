@@ -27,12 +27,12 @@ function Get-ProjectPathProblem([string]$Path) {
         '不能共享整个磁盘或网络位置。请选择本机磁盘里的一个项目文件夹。'
     } elseif ($Path -match '\\\.\.?(\\|$)' -or $Path -ne [IO.Path]::GetFullPath($Path)) {
         '路径写法不规范。请重新选择实际的文件夹。'
+    } elseif ($Path -match '^[A-Za-z]:\\Users(\\[^\\]+)?$' -or $Path -in $personal) {
+        '不能共享整个用户目录、桌面或文档。请选择其中单独的项目文件夹，或新建一个。'
     } elseif ($base -eq $Path -or $base.StartsWith("$Path\",[StringComparison]::OrdinalIgnoreCase)) {
         "它包含 Claude-WSL 程序本身（$base），共享后 Linux 应用能读取或改动程序，隔离会失效。请另选或新建一个项目文件夹。"
     } elseif ($Path.StartsWith("$base\",[StringComparison]::OrdinalIgnoreCase)) {
         "它在 Claude-WSL 程序目录（$base）里面。请把项目放到程序目录外面再共享。"
-    } elseif ($Path -match '^[A-Za-z]:\\Users(\\[^\\]+)?$' -or $Path -in $personal) {
-        '不能共享整个用户目录、桌面或文档。请选择其中单独的项目文件夹，或新建一个。'
     } elseif ($Path -match '^[A-Za-z]:\\(Windows)(\\|$)' -or
         $Path -match '\\(\.ssh|\.aws|\.azure|\.gnupg|\.claude|\.codex|\.kube|\.git|AppData|ProgramData|Program Files(?: \(x86\))?)(\\|$)') {
         "路径中的 $($Matches[1]) 用于存放系统、程序或凭据数据，不能共享。请选择单独的项目文件夹。"
