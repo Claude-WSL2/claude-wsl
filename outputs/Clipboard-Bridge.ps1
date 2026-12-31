@@ -5,7 +5,8 @@ if ([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') { throw 'Clipboa
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.Web.Extensions
-$source = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Clipboard-Bridge.cs') -Raw
+$source = -join @('Clipboard-Bridge.cs', '../modules/clipboard/windows/ClipboardContent.cs' | ForEach-Object {
+    Get-Content -LiteralPath (Join-Path $PSScriptRoot $_) -Raw -Encoding UTF8 -ErrorAction Stop })
 Add-Type -TypeDefinition $source -ReferencedAssemblies System.Windows.Forms,System.Drawing,System.Web.Extensions
 . (Join-Path $PSScriptRoot 'Clipboard-Files.ps1')
 . (Join-Path $PSScriptRoot 'Launch.ps1')

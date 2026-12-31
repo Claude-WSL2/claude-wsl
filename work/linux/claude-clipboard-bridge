@@ -1,11 +1,11 @@
 #!/usr/bin/python3
 """Session-scoped GTK clipboard peer. Payloads travel only over inherited pipes."""
 import base64
-import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import runpy
 import signal
 import socket
 import struct
@@ -36,7 +36,12 @@ control = attach(sys.argv[2]) if sys.argv[1:2] == ['--attach'] else None
 os.environ['GDK_BACKEND'] = 'x11'
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
-from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
+from gi.repository import Gdk, GLib, Gtk
+# The installed helper is a sibling. Checkouts and offline bundles mirror the repository.
+here = Path(__file__).resolve().parent
+if here.parts[-2:] == ('work', 'linux'):
+    here = here.parents[1] / 'modules/clipboard/linux'
+content = runpy.run_path(str(here / 'claude_clipboard_content.py'))
 
 
 class Bridge:
@@ -72,16 +77,6 @@ class Bridge:
         except (BrokenPipeError, OSError):
             self.stop()
 
-    @staticmethod
-    def image_key(image):
-        pixels = image.get_pixels()
-        stride, w, h, n = image.get_rowstride(), image.get_width(), image.get_height(), image.get_n_channels()
-        digest = hashlib.sha256()
-        digest.update(f'{w},{h},{n}'.encode())
-        for row in range(h):
-            digest.update(pixels[row * stride:row * stride + w * n])
-        return ('image', digest.digest())
-
     def apply(self, line):
         message = json.loads(line)
         revision = message['revision']
@@ -105,24 +100,11 @@ class Bridge:
         if kind == 'init':
             self.revision = revision
             return
-        payload = base64.b64decode(message['data'], validate=True)
         if kind == 'text':
-            text = payload.decode('utf-8')
-            if '\0' in text:
-                raise ValueError('Invalid clipboard text')
-            key = ('text', hashlib.sha256(payload).digest())
+            text, key = content['decode_text'](message['data'])
             self.clipboard.set_text(text, -1)
         else:
-            loader = GdkPixbuf.PixbufLoader.new_with_type('png')
-            try:
-                loader.write(payload)
-            finally:
-                loader.close()
-            pixbuf = loader.get_pixbuf()
-            if pixbuf is None:
-                raise ValueError('Empty image')
-            image = pixbuf.copy()
-            key = self.image_key(image)
+            image, key = content['decode_image'](message['data'])
             self.clipboard.set_image(image)
         self.fingerprint = key
         self.clipboard.get_display().flush()
@@ -193,25 +175,10 @@ class Bridge:
             clipboard.request_text(self.text, token)
 
     def files(self, clipboard, selection, token):
-        if not self.current(token) or not 0 < selection.get_length() <= 4 * 1024 * 1024:
+        if not self.current(token) or selection.get_length() <= 0:
             return
-        try:
-            action, *uris = selection.get_data().decode('utf-8').splitlines()
-            if action not in ('copy', 'cut') or not 0 < len(uris) <= 4096:
-                return
-            home = Path.home()
-            paths = []
-            for uri in uris:
-                if '\0' in uri:
-                    return
-                name, host = GLib.filename_from_uri(uri)
-                path = Path(name)
-                relative = path.relative_to(home)
-                if (host or not relative.parts or '..' in relative.parts or path.resolve(strict=True) != path
-                        or not (path.is_file() or path.is_dir())):
-                    return
-                paths.append(str(relative))
-        except (ValueError, OSError, RuntimeError, GLib.Error):
+        paths = content['relative_files'](selection.get_data(), Path.home())
+        if paths is None:
             return
         self.fingerprint = None
         self.send({'kind': 'files', 'paths': paths, 'base': token[1]})
@@ -255,7 +222,7 @@ class Bridge:
         if not self.current(token) or text is None:
             return
         payload = text.encode('utf-8')
-        key = ('text', hashlib.sha256(payload).digest())
+        key = content['text_key'](payload)
         if key == self.fingerprint:
             return
         self.fingerprint = key
@@ -266,16 +233,16 @@ class Bridge:
     def image(self, clipboard, image, token):
         if not self.current(token) or image is None:
             return
-        key = self.image_key(image)
+        key = content['image_key'](image)
         if key == self.fingerprint:
             return
-        success, payload = image.save_to_bufferv('png', [], [])
-        if not success:
+        data = content['encode_image'](image)
+        if data is None:
             return
         self.fingerprint = key
         clipboard.set_image(image)
         clipboard.get_display().flush()
-        self.send({'kind': 'image', 'data': base64.b64encode(payload).decode(), 'base': token[1]})
+        self.send({'kind': 'image', 'data': data, 'base': token[1]})
 
     def run(self):
         self.send({'kind': 'ready'})

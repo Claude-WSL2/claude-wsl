@@ -40,7 +40,8 @@
 | 3 | [启动设置](modules/launch/README.md)、[诊断](modules/diagnostics/README.md)、[快捷方式](modules/shortcuts/README.md)、[项目与文件](modules/projects/README.md)、[端口转发](modules/forward/README.md) | 已迁移 |
 | 4 | [输入法](modules/input-method/README.md)、[浏览器与文件打开](modules/open-files/README.md) | 已迁移 |
 | 4 | [桌面窗口](modules/desktop/README.md)、[共享文件传输](shared/file-transfer/README.md)、[文件粘贴](modules/file-paste/README.md)、[原生文件对话框](modules/native-dialogs/README.md)、[文件拖放](modules/drag-drop/README.md) | 已迁移 |
-| 5 | [剪贴板](docs/modules/clipboard.md)、[Xfce](docs/modules/xfce.md) | 原路径 |
+| 5 | [剪贴板](modules/clipboard/README.md) | 已迁移 |
+| 5 | [Xfce](docs/modules/xfce.md) | 原路径 |
 | 5 | [Claude Code](docs/modules/claude-code.md)、[应用维护](docs/modules/app-maintenance.md) | 原路径 |
 | 5 | [OpenAI](docs/modules/apps/openai.md)、[Cursor 与 Devin](docs/modules/apps/cursor.md)、[Chrome](docs/modules/apps/chrome.md) | 原路径 |
 | 5 | [开发工具](docs/modules/dev-tools.md)、[开发数据库](docs/modules/dev-data.md) | 原路径 |

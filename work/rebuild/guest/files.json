@@ -83,6 +83,7 @@
   {"component": "desktop", "source": "claude-trial-bashrc", "path": "/usr/local/libexec/claude-trial-bashrc", "owner": "root", "group": "root", "mode": "755"},
   {"component": "desktop", "source": "claude-trial-shell", "path": "/usr/local/libexec/claude-trial-shell", "owner": "root", "group": "root", "mode": "755"},
   {"component": "desktop", "source": "claude-clipboard-bridge", "path": "/usr/local/libexec/claude-clipboard-bridge", "owner": "root", "group": "root", "mode": "755"},
+  {"component": "desktop", "source": "modules/clipboard/linux/claude_clipboard_content.py", "path": "/usr/local/libexec/claude_clipboard_content.py", "owner": "root", "group": "root", "mode": "644"},
   {"component": "desktop", "source": "xrdp.ini.template", "path": "/etc/claude-remote-desktop/xrdp.ini.template", "owner": "root", "group": "root", "mode": "644"},
   {"component": "desktop", "source": "claude-restore-icons", "path": "/usr/local/libexec/claude-restore-icons", "owner": "root", "group": "root", "mode": "755"},
   {"component": "desktop", "source": "claude-restore-icons.desktop", "path": "/usr/local/share/claude-trial/applications/claude-restore-icons.desktop", "owner": "root", "group": "root", "mode": "644"},

@@ -14,4 +14,4 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File work/tests/Test-XfceLaun
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File work/tests/Test-XfceUpdate.ps1
 ```
 
-`test-xfce-*.py` 使用私有显示，由 `guest-e2e.sh` 在一次性 Linux 环境运行。**扩大排查：** 重连后内容不对看[剪贴板](clipboard.md)，更新提示不对看面板的 `guestDigest`。
+`test-xfce-*.py` 使用私有显示，由 `guest-e2e.sh` 在一次性 Linux 环境运行。**扩大排查：** 重连后内容不对看[剪贴板](../../modules/clipboard/README.md)，更新提示不对看面板的 `guestDigest`。
