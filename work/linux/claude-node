@@ -1,0 +1,4 @@
+#!/bin/sh
+# "node" for the workspace. Hides only the proxy warning of NODE_USE_ENV_PROXY; every other warning stays.
+# Not in NODE_OPTIONS: Node.js before 20.11 refuses to start with this flag there, and Electron apps complain.
+exec /opt/node/bin/node --disable-warning=UNDICI-EHPA "$@"

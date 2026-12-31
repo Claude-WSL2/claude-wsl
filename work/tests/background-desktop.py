@@ -14,7 +14,7 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 GATEWAY = runpy.run_path(str(Path(__file__).with_name('desktop-gateway.py')))
 GUEST = ('tests/background-desktop.py', 'tests/desktop-gateway.py', 'tests/test-xfce-desktop.py',
-         'tests/test-xfce-background.py', 'tests/test-xfce-file-paste.py',
+         'tests/test-xfce-background.py',
          'tests/test-clipboard-files.py', 'linux/claude-clipboard-files',
          'linux/claude-desktop-drop', 'linux/claude-clipboard-target',
          'linux/claude-clipboard-bridge', 'linux/claude-native-dialogs')
@@ -118,6 +118,7 @@ def ole():
 def bundle(sample):
     paths = ['work/' + name for name in GUEST] + ['modules/projects/linux/imports.py']
     paths.extend(['modules/input-method/linux/claude-native-input.py', 'modules/input-method/tests/native.py'])
+    paths.append('modules/file-paste/tests/test-xfce-file-paste.py')
     paths.append('shared/file-transfer/linux/claude_file_transfer.py')
     payload = {name: base64.b64encode((ROOT / name).read_bytes()).decode() for name in paths}
     payload['sample.json'] = base64.b64encode(sample).decode()
