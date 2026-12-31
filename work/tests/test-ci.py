@@ -118,7 +118,7 @@ class TestCI(unittest.TestCase):
                          (select([launch[:-1]]), "wsl", "paths"))
         for path, risk in (("modules/network/check.py", "network"), ("shared/proxy.cjs", "network"),
                            ("modules/launch/linux/claude-egress-guard", "network"),
-                           ("modules/install/setup.ps1", "install"), ("shared/files.json", "install"),
+                           ("modules/install/setup.ps1", "install"), ("modules/program-update/panel/update.cjs", "install"), ("shared/files.json", "install"),
                            ("modules/launch/manifest.json", "install"), ("panel/config.cjs", "network"),
                            ("work/rebuild/host/release-files.json", "install"), ("shared/api.js", "wsl")):
             old = delete + path + "\0"
