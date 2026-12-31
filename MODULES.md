@@ -45,7 +45,8 @@
 | 5 | [OpenAI](modules/apps/openai/README.md) | 已迁移 |
 | 5 | [Cursor 与 Devin](docs/modules/apps/cursor.md)、[Chrome](docs/modules/apps/chrome.md) | 原路径 |
 | 5 | [开发工具](docs/modules/dev-tools.md)、[开发数据库](docs/modules/dev-data.md) | 原路径 |
-| 6 | [本机 SSH](docs/modules/access/local-ssh.md)、[远程桌面](docs/modules/access/remote-desktop.md)、[远程 SSH](docs/modules/access/remote-ssh.md)、[Android](docs/modules/access/android.md) | 原路径 |
+| 6 | [本机 SSH](modules/access/local-ssh/README.md) | 已迁移 |
+| 6 | [远程桌面](docs/modules/access/remote-desktop.md)、[远程 SSH](docs/modules/access/remote-ssh.md)、[Android](docs/modules/access/android.md) | 原路径 |
 | 7 | [订阅](docs/modules/subscriptions.md)、[代理](docs/modules/proxy.md)、[固定出口](docs/modules/egress.md)、[隔离工作区](docs/modules/workspace.md)、[安装与卸载](docs/modules/setup.md) | 原路径，风险最高 |
 | 8 | 整包验收见[测试指南](work/tests/README.md)和[升级基线](modules/program-update/tests/update-baseline.md) | 迁移完成后做 |
 
