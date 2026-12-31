@@ -31,18 +31,27 @@
 
 `node --test --test-name-pattern="launch preferences|launch dialog" work/tests/test-panel.cjs` 验证保存与生效值。启动计划复用上面的 Windows 测试。
 
-仅在交付异常时继续查 [OLE 覆盖窗口](outputs/Desktop-Drop.cs)、[共享文件传输](shared/file-transfer/README.md)、[Linux 分派](work/linux/claude-clipboard-files) 和 [拖放接收](work/linux/claude-desktop-drop)。开关测试不能证明真实松手交付。
+仅在交付异常时继续查 [OLE 覆盖窗口](outputs/Desktop-Drop.cs)、[格式读取](modules/drag-drop/windows/DropData.cs)、[共享文件传输](shared/file-transfer/README.md)、[Linux 分派](work/linux/claude-clipboard-files)、[拖放接收](work/linux/claude-desktop-drop) 和[内容检查](modules/drag-drop/linux/claude_drop_content.py)。边界和测试见[模块说明](modules/drag-drop/README.md)。开关测试不能证明真实松手交付。
+
+## 文件粘贴
+
+[PasteHost](modules/file-paste/windows/PasteHost.cs) 识别窗口、快捷键和剪切，[终端交付](modules/file-paste/linux/claude_terminal_paste.py)把路径写入已核对的提示符。入口、边界和测试见[模块说明](modules/file-paste/README.md)。
+
+## 原生文件对话框
+
+[Windows 对话框](modules/native-dialogs/windows/FileDialogs.cs)打开和保存文件，[启动与分派](outputs/Native-Dialogs.cs)连接 [Linux portal](work/linux/claude-native-dialogs)，[Linux 传输](modules/native-dialogs/linux/claude_dialog_transfer.py)收发内容。边界和测试见[模块说明](modules/native-dialogs/README.md)。
 
 ## 文件传输
 
-[Windows 宿主](outputs/Clipboard-Files.ps1) 的 `Get-FileHostSource` 联合编译[进程与 Shell 适配](outputs/Clipboard-Files.cs)和 [Batch](shared/file-transfer/windows/Batch.cs)。[Linux 入口](work/linux/claude-clipboard-files) 选择目标，[共享接收器](shared/file-transfer/linux/claude_file_transfer.py) 负责暂存、校验与发布。原生选图也使用同一批次格式。接口和离线测试见[共享层说明](shared/file-transfer/README.md)。
+[Windows 宿主](outputs/Clipboard-Files.ps1) 的 `Get-FileHostSource` 联合编译[隔离进程适配](outputs/Clipboard-Files.cs)、[文件粘贴](modules/file-paste/README.md)和 [Batch](shared/file-transfer/windows/Batch.cs)。[Linux 入口](work/linux/claude-clipboard-files) 选择目标，[共享接收器](shared/file-transfer/linux/claude_file_transfer.py) 负责暂存、校验与发布。原生选图也使用同一批次格式。接口和离线测试见[共享层说明](shared/file-transfer/README.md)。
 
 ## 其他入口
 
 | 功能 | 入口及依赖 |
 | --- | --- |
 | Windows x64 完整包 | [离线制包与验证](work/tests/bootstrap.md)、[依赖锁](outputs/bootstrap.json)、[本地安装](outputs/Assist.ps1) |
-| 命令、安装、程序更新 | [命令分派](Claude-WSL.cmd) → [安装](outputs/Setup.ps1)、[更新](outputs/Update-Project.ps1) 和 [程序清单](outputs/program-files.list) |
+| 命令、安装、程序更新 | [命令分派](Claude-WSL.cmd) → [安装](outputs/Setup.ps1)、[更新](outputs/Update-Project.ps1) 和 [程序清单](outputs/program-files.list)。[更新模块](modules/program-update/README.md)含面板接口、页面和升级测试 |
+| 安装下载 | [模块与测试](modules/download/README.md)：[兼容入口](outputs/Download.ps1) → [镜像下载与临时代理](modules/download/windows/Download.ps1) → [线路生成](modules/download/windows/Download-Proxy.cjs) |
 | 本机开发端口转发 | [forward](modules/forward/README.md) · [Windows 入口](outputs/Forward-Port.cjs) → [转发器](modules/forward/windows/Forward-Port.cjs) → [Linux 桥接](modules/forward/linux/claude-port-bridge) |
 | 面板与代理 | [页面](panel/index.html) → [资源清单](panel/assets.cjs) → [本地 API](panel/server.cjs) → [配置](panel/config.cjs)、[订阅](runtime/subscription.cjs)、[代理准备](runtime/prepare-proxy.cjs) |
 | 隔离与部署 | [工作区](work/linux/workspace-manager)、[路径与权限](work/rebuild/guest/files.json)、[组件依赖](work/rebuild/guest/components.json)。运行 `python -B work/rebuild/guest/deploy.py check-sources` |

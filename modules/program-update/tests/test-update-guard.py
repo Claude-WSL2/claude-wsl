@@ -106,7 +106,7 @@ def fake_wsl(args):
 
 
 def test(repo, sha, zip_path, installed):
-    root = Path(__file__).resolve().parents[2]
+    root = Path(__file__).resolve().parents[3]
     work = Path(zip_path).parent
     script = work / 'updater.ps1'
     source = (root / 'outputs/Update-Project.ps1').read_text(encoding='utf-8-sig')

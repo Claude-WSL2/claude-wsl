@@ -22,6 +22,12 @@ modules/claude-code/linux/claude-code-collaboration.md
 modules/claude-code/linux/install-claude.sh
 modules/claude-code/linux/settings.json
 modules/diagnostics/windows/Diagnose.ps1
+modules/download/windows/Download-Proxy.cjs
+modules/download/windows/Download.ps1
+modules/drag-drop/linux/claude_drop_content.py
+modules/drag-drop/windows/DropData.cs
+modules/file-paste/linux/claude_terminal_paste.py
+modules/file-paste/windows/PasteHost.cs
 modules/forward/linux/claude-port-bridge
 modules/forward/windows/Forward-Port.cjs
 modules/input-method/linux/claude-input-method
@@ -36,6 +42,9 @@ modules/launch/panel/launch.cjs
 modules/launch/panel/launch.html
 modules/launch/panel/launch.js
 modules/launch/windows/Wslg-Pointer.ps1
+modules/native-dialogs/linux/claude_dialog_transfer.py
+modules/native-dialogs/linux/portals.conf
+modules/native-dialogs/windows/FileDialogs.cs
 modules/open-files/linux/claude-browser.sh
 modules/open-files/linux/claude-code-url-handler.desktop
 modules/open-files/linux/claude-files.desktop
@@ -48,6 +57,10 @@ modules/open-files/linux/mpv.conf
 modules/open-files/linux/register-file-handlers
 modules/open-files/linux/workspace-filemanager.service
 modules/open-files/linux/xdg-open
+modules/program-update/panel/button.html
+modules/program-update/panel/update.cjs
+modules/program-update/panel/view.html
+modules/program-update/panel/view.js
 modules/projects/linux/export.py
 modules/projects/linux/imports.py
 modules/projects/linux/list.py
@@ -159,6 +172,7 @@ work/linux/claude-clipboard-target
 work/linux/claude-desktop-archive-keyring.asc
 work/linux/claude-desktop-drop
 work/linux/claude-native-dialogs
+work/linux/claude-node
 work/linux/claude-desktop-isolated
 work/linux/claude-desktop.desktop
 work/linux/claude-desktop.list
@@ -211,7 +225,6 @@ work/linux/mysql
 work/linux/network.nft
 work/linux/nsswitch.conf
 work/linux/policy-rc.d
-work/linux/portals.conf
 work/linux/profile.sh
 work/linux/redis-cli
 work/linux/resolv.conf

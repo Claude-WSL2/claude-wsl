@@ -11,7 +11,7 @@ INSTALL = r"^outputs/(Setup|Update-Project|program-files)|^work/rebuild/guest/|^
 NETWORK += (r"|(?i:^(modules|shared|work/rebuild)/.*"
             r"(network|proxy|egress|nft|isolated-ssh|forward-port|download|runtime/|panel/config\.cjs))")
 INSTALL += (r"|(?i:^(modules|shared|work/rebuild)/.*(install|setup|bootstrap|deploy|update-project|guest/)"
-            r"|^modules/(update|updater)/|(^|/)(manifests?/|manifest[.-]|program-files[.-]|release-files[.-]"
+            r"|^modules/(program-update|update|updater)/|(^|/)(manifests?/|manifest[.-]|program-files[.-]|release-files[.-]"
             r"|(base-lock|files|components|modules?)\.(json|list|ya?ml|toml)\Z))")
 # Only narrow known moves. Public interfaces and unclassified files keep all callers.
 ANNOUNCEMENTS = r"^modules/announcements/(?:panel/)?(?:announcements|updates|view|unread|sort|receipt)\.(?:cjs|js|css|html)\Z"

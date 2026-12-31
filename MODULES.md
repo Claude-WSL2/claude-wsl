@@ -33,13 +33,13 @@
 | 阶段 | 模块 | 状态 |
 | --- | --- | --- |
 | 1 | [Linux 部署](work/rebuild/guest/README.md)、[离线重建](work/rebuild/README.md)、[主机恢复](work/rebuild/host/README.md) | 固定位置，不搬 |
-| 1 | [程序更新](docs/modules/program-update.md)、[安装下载](docs/modules/download.md) | 原路径 |
+| 1 | [程序更新](modules/program-update/README.md) | 已迁移，更新脚本留在原路径 |
+| 1 | [安装下载](modules/download/README.md) | 已迁移 |
 | 2 | 面板外壳见[面板资源](FEATURES.md#面板资源) | 固定在 `panel/`，不搬 |
 | 2 | [更新公告](modules/announcements/README.md) | 已迁移 |
 | 3 | [启动设置](modules/launch/README.md)、[诊断](modules/diagnostics/README.md)、[快捷方式](modules/shortcuts/README.md)、[项目与文件](modules/projects/README.md)、[端口转发](modules/forward/README.md) | 已迁移 |
 | 4 | [输入法](modules/input-method/README.md)、[浏览器与文件打开](modules/open-files/README.md) | 已迁移 |
-| 4 | 桌面窗口和共享文件传输见[拖放](FEATURES.md#拖放) | 迁往 `modules/desktop`、`shared/file-transfer` |
-| 4 | [文件粘贴](docs/modules/file-paste.md)、[原生文件对话框](docs/modules/native-dialogs.md)、[文件拖放](docs/modules/drag-drop.md) | 原路径，各一个 PR |
+| 4 | [桌面窗口](modules/desktop/README.md)、[共享文件传输](shared/file-transfer/README.md)、[文件粘贴](modules/file-paste/README.md)、[原生文件对话框](modules/native-dialogs/README.md)、[文件拖放](modules/drag-drop/README.md) | 已迁移 |
 | 5 | [剪贴板](docs/modules/clipboard.md)、[Xfce](docs/modules/xfce.md) | 原路径 |
 | 5 | [Claude Code](modules/claude-code/README.md) | 已迁移 |
 | 5 | [应用维护](docs/modules/app-maintenance.md) | 原路径 |
@@ -47,6 +47,6 @@
 | 5 | [开发工具](docs/modules/dev-tools.md)、[开发数据库](docs/modules/dev-data.md) | 原路径 |
 | 6 | [本机 SSH](docs/modules/access/local-ssh.md)、[远程桌面](docs/modules/access/remote-desktop.md)、[远程 SSH](docs/modules/access/remote-ssh.md)、[Android](docs/modules/access/android.md) | 原路径 |
 | 7 | [订阅](docs/modules/subscriptions.md)、[代理](docs/modules/proxy.md)、[固定出口](docs/modules/egress.md)、[隔离工作区](docs/modules/workspace.md)、[安装与卸载](docs/modules/setup.md) | 原路径，风险最高 |
-| 8 | 整包验收见[测试指南](work/tests/README.md)和[升级基线](work/tests/update-baseline.md) | 迁移完成后做 |
+| 8 | 整包验收见[测试指南](work/tests/README.md)和[升级基线](modules/program-update/tests/update-baseline.md) | 迁移完成后做 |
 
 本机 RDP 桌面和 T3 启动器已从仓库移除，不再列为模块。`outputs/` 的 `Preview*`、`Start-Preview.ps1`、`Attachments.cmd` 和 `work/linux/preview-*`（托盘、回复提醒、附件管理）还没有归属，搬动前先定归属。
