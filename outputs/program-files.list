@@ -4,7 +4,12 @@ Claude-WSL.cmd
 LICENSE
 modules/forward/linux/claude-port-bridge
 modules/forward/windows/Forward-Port.cjs
+modules/input-method/linux/claude-input-method
 modules/input-method/linux/claude-input-method-settings
+modules/input-method/linux/claude-native-input.py
+modules/input-method/linux/claude-xfce-input.sh
+modules/input-method/linux/fcitx5-config
+modules/input-method/linux/fcitx5-profile
 modules/projects/linux/mounts.py
 modules/projects/windows/Mount-Project.ps1
 modules/projects/windows/ProjectDirectory.cs
@@ -117,7 +122,6 @@ work/linux/claude-egress-line
 work/linux/claude-files
 work/linux/claude-files.desktop
 work/linux/claude-firefox.desktop
-work/linux/claude-input-method
 work/linux/claude-local-desktop.py
 work/linux/claude-local-viewer.desktop
 work/linux/claude-open-file
@@ -150,8 +154,6 @@ work/linux/devin-desktop.desktop
 work/linux/devservices
 work/linux/devservices-my.cnf
 work/linux/dnscrypt-proxy.toml
-work/linux/fcitx5-config
-work/linux/fcitx5-profile
 work/linux/firefox-prefs.js
 work/linux/google-chrome.gpg
 work/linux/google-chrome.sources

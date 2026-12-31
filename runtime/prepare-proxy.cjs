@@ -1,6 +1,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const net = require('node:net');
+const targetName = 'Pinned exit';
+const fallback = 'Upstream fallback';
+const upstreamTypes = ['socks5', 'http', 'vless', 'vmess', 'trojan', 'hysteria2', 'ss'];
 const checkOnly = process.argv[2] === '--check-inputs';
 const privateDir = checkOnly ? process.argv[3] : path.join(__dirname, 'proxy');
 
@@ -24,6 +27,47 @@ function publish(file, data) {
   }
 }
 
+// Materialize exactly one path. Never give the download process a provider file,
+// policy URL, or a second candidate it could switch to after the caller's probes.
+const downloadKeys = new Set([
+  'name', 'type', 'server', 'port', 'dialer-proxy', 'username', 'password', 'uuid', 'cipher', 'alterId',
+  'tls', 'sni', 'servername', 'alpn', 'fingerprint', 'client-fingerprint', 'skip-cert-verify', 'udp',
+  'network', 'ws-opts', 'grpc-opts', 'http-opts', 'h2-opts', 'reality-opts', 'flow', 'packet-encoding',
+  'obfs', 'obfs-password', 'up', 'down', 'tfo', 'tcp-fast-open', 'ip-version',
+]);
+
+function downloadRoute(parsed, definitions, start, manual, exit) {
+  const fail = () => { throw new Error('无法安全生成安装线路，请改用各跳均为可信 IPv4 地址的线路。'); };
+  const route = exit ? [exit] : [];
+  if (manual) route.push(manual);
+  const visited = new Set();
+  let next = start;
+  while (parsed) {
+    if (!next || visited.has(next)) fail();
+    visited.add(next);
+    const group = parsed.groups.get(next);
+    if (group?.members.length) {
+      next = group.members[0];
+      continue;
+    }
+    const hop = group ? group.payload[0] : definitions.get(next);
+    if (!hop) fail();
+    route.push(hop);
+    next = hop['dialer-proxy'];
+    if (next === undefined) break;
+    if (typeof next !== 'string') fail();
+  }
+  const name = i => i === 0 ? targetName : i === 1 ? fallback : 'Relay ' + i;
+  return route.map((hop, i) => {
+    // Only ordinary IP transports. Unknown options (e.g. ECH DNS lookups,
+    // plugins and extra endpoints) must not be silently passed on or stripped.
+    if (!hop || !upstreamTypes.includes(hop.type) ||
+        !net.isIPv4(hop.server) || !Number.isInteger(hop.port) || hop.port < 1 || hop.port > 65535 ||
+        hop['skip-cert-verify'] || Object.keys(hop).some(key => !downloadKeys.has(key))) fail();
+    return { ...hop, name: name(i), ...(i + 1 < route.length ? { 'dialer-proxy': name(i + 1) } : {}) };
+  });
+}
+
 async function main() {
   const [gateway, sourceIp, physicalInterface, print] = process.argv.slice(2);
   if (!checkOnly && (!net.isIPv4(gateway) || !net.isIPv4(sourceIp) || !physicalInterface))
@@ -35,14 +79,12 @@ async function main() {
   if (subscription && (!/^subscription-[0-9a-f]{16}\.yaml$/.test(subscription.file) || !fs.existsSync(path.join(privateDir, subscription.file)) ||
       typeof (subscription.node ?? '') !== 'string'))
     throw new Error('Invalid subscription; offline.');
-  const proxies = subscription ? [] : multi ? readPrivate('upstreams.json') : [readPrivate('node.json')];
-  const targetName = 'Pinned exit';
-  const fallback = 'Upstream fallback';
+  let proxies = subscription ? [] : multi ? readPrivate('upstreams.json') : [readPrivate('node.json')];
   const reserved = new Set([targetName, fallback, 'DIRECT', 'REJECT', 'GLOBAL', 'PASS']);
   // An empty upstreams.json is an explicit choice to reach the exit directly.
   if (!Array.isArray(proxies) || (!multi && !proxies.length) || proxies.some(p =>
       !p || typeof p.name !== 'string' || !p.name.trim() || reserved.has(p.name) ||
-      !['socks5', 'http', 'vless', 'vmess', 'trojan', 'hysteria2', 'ss'].includes(p.type) ||
+      !upstreamTypes.includes(p.type) ||
       !net.isIPv4(p.server) || !Number.isInteger(p.port) || p.port < 1 || p.port > 65535 ||
       p['skip-cert-verify'] || p['dialer-proxy']))
     throw new Error('Invalid upstream configuration; offline.');
@@ -50,7 +92,9 @@ async function main() {
   if (new Set(names).size !== names.length) throw new Error('Duplicate upstream names.');
   // Named groups, single nodes and chained nodes of the subscription, rebuilt for mihomo.
   const clash = subscription && require('./clash-groups.cjs');
-  const parsed = subscription && clash.parse(fs.readFileSync(path.join(privateDir, subscription.file)));
+  const download = physicalInterface === 'download' && print === '--print';
+  const definitions = download && subscription ? new Map() : null;
+  const parsed = subscription && clash.parse(fs.readFileSync(path.join(privateDir, subscription.file)), definitions);
   const chosen = (name, wanted) => parsed.groups.has(wanted) || parsed.nodes.has(wanted)
     ? { name, type: 'select', proxies: [wanted] }
     : { name, type: 'select', use: ['subscription'], filter: clash.only(wanted) };
@@ -90,8 +134,10 @@ async function main() {
   if (subscription?.member !== undefined)
     clash.pinMember(parsed, exitNode || subscription.node, subscription.member);
   if (checkOnly) return;
-  const { groups: helpers, providers } = !subscription ? { groups: [] } : clash.rebuild(parsed, [exitNode || upstream]);
-  if (!exitNode) proxies.push({...exit, name: targetName, ...(node ? { 'dialer-proxy': node.name } : {})});
+  const { groups: helpers, providers } = !subscription || download ? { groups: [] } : clash.rebuild(parsed, [exitNode || upstream]);
+  if (download) {
+    proxies = downloadRoute(parsed, definitions, exitNode || upstream, proxies[0], exitNode ? null : exit);
+  } else if (!exitNode) proxies.push({...exit, name: targetName, ...(node ? { 'dialer-proxy': node.name } : {})});
   const config = {
     port: 17897,
     'allow-lan': true,
@@ -113,14 +159,14 @@ async function main() {
       'respect-rules': true,
       'default-nameserver': [`https://1.1.1.1/dns-query#${targetName}`],
       nameserver: [`https://1.1.1.1/dns-query#${targetName}`],
-      // Nodes are often host names. They are needed before any proxy works, so only these
-      // names are resolved directly. Everything else is resolved behind the exit.
-      'proxy-server-nameserver': subscription ? ['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query', 'https://1.1.1.1/dns-query']
+      // Only the daily subscription can bootstrap a node by hostname.
+      ...(download ? { 'use-system-hosts': false } : {}),
+      'proxy-server-nameserver': subscription && !download ? ['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query', 'https://1.1.1.1/dns-query']
         : [`https://1.1.1.1/dns-query#${targetName}`],
     },
     proxies,
-    ...(subscription ? { 'proxy-providers': { subscription: { type: 'file', path: './' + subscription.file, 'health-check': { enable: true, lazy: false, ...probe } }, ...providers } } : {}),
-    ...(exitNode ? { 'proxy-groups': [chosen(targetName, exitNode), ...helpers] }
+    ...(subscription && !download ? { 'proxy-providers': { subscription: { type: 'file', path: './' + subscription.file, 'health-check': { enable: true, lazy: false, ...probe } }, ...providers } } : {}),
+    ...(download ? {} : exitNode ? { 'proxy-groups': [chosen(targetName, exitNode), ...helpers] }
       : multi && node ? { 'proxy-groups': [node, ...helpers] } : {}),
     rules: [`MATCH,${targetName}`],
   };
