@@ -29,9 +29,10 @@ public sealed class ProjectDirectory : IDisposable
             part = Path.Combine(part, name);
             var handle = CreateFile(part, 0x80, 3, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
             handles.Add(handle);
-            if (handle.IsInvalid || !GetFileInformationByHandle(handle, out info) ||
-                (info.attributes & 0x410) != 0x10)
-                throw new IOException("请检查目录权限并避开链接、联接和云端占位符。");
+            if (handle.IsInvalid || !GetFileInformationByHandle(handle, out info))
+                throw new IOException("无法打开 " + part + "。请检查目录是否存在、当前用户是否有权限。");
+            if ((info.attributes & 0x410) != 0x10)
+                throw new IOException(part + " 是链接、联接或云端占位符。请选择实际存放在本机的目录。");
         }
         return String.Format("{0}:{1}:{2}:{3}:{4}", info.volume, info.indexHigh, info.indexLow,
                              info.createdHigh, info.createdLow);

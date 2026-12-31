@@ -11,6 +11,13 @@ work/linux/preview-notify.py
 work/linux/preview-attention.py
 LICENSE
 modules/desktop/windows/DesktopWindow.cs
+modules/announcements/announcements.cjs
+modules/announcements/panel/button.html
+modules/announcements/panel/icons.html
+modules/announcements/panel/view.css
+modules/announcements/panel/view.html
+modules/announcements/panel/view.js
+modules/diagnostics/windows/Diagnose.ps1
 modules/forward/linux/claude-port-bridge
 modules/forward/windows/Forward-Port.cjs
 modules/input-method/linux/claude-input-method
@@ -25,6 +32,18 @@ modules/launch/panel/launch.cjs
 modules/launch/panel/launch.html
 modules/launch/panel/launch.js
 modules/launch/windows/Wslg-Pointer.ps1
+modules/open-files/linux/claude-browser.sh
+modules/open-files/linux/claude-code-url-handler.desktop
+modules/open-files/linux/claude-files.desktop
+modules/open-files/linux/claude-files.sh
+modules/open-files/linux/claude-firefox.desktop
+modules/open-files/linux/claude_open_files.py
+modules/open-files/linux/firefox-prefs.js
+modules/open-files/linux/mimeapps.list
+modules/open-files/linux/mpv.conf
+modules/open-files/linux/register-file-handlers
+modules/open-files/linux/workspace-filemanager.service
+modules/open-files/linux/xdg-open
 modules/projects/linux/export.py
 modules/projects/linux/imports.py
 modules/projects/linux/list.py
@@ -135,7 +154,6 @@ work/linux/claude-clipboard-terminal
 work/linux/claude-clipboard-target
 work/linux/claude-code
 work/linux/claude-code-collaboration.md
-work/linux/claude-code-url-handler.desktop
 work/linux/claude-desktop-archive-keyring.asc
 work/linux/claude-desktop-drop
 work/linux/claude-native-dialogs
@@ -145,8 +163,6 @@ work/linux/claude-desktop.list
 work/linux/claude-egress-guard
 work/linux/claude-egress-line
 work/linux/claude-files
-work/linux/claude-files.desktop
-work/linux/claude-firefox.desktop
 work/linux/claude-local-viewer.desktop
 work/linux/claude-open-file
 work/linux/claude-remote-control
@@ -175,7 +191,6 @@ work/linux/devin-desktop.desktop
 work/linux/devservices
 work/linux/devservices-my.cnf
 work/linux/dnscrypt-proxy.toml
-work/linux/firefox-prefs.js
 work/linux/google-chrome.gpg
 work/linux/google-chrome.sources
 work/linux/gradle.properties
@@ -191,8 +206,6 @@ work/linux/install-tools.sh
 work/linux/jdtls
 work/linux/maven-settings.xml
 work/linux/mc
-work/linux/mimeapps.list
-work/linux/mpv.conf
 work/linux/mysql
 work/linux/network.nft
 work/linux/nsswitch.conf
@@ -200,7 +213,6 @@ work/linux/policy-rc.d
 work/linux/portals.conf
 work/linux/profile.sh
 work/linux/redis-cli
-work/linux/register-file-handlers
 work/linux/resolv.conf
 work/linux/retry-curl
 work/linux/settings.json
@@ -211,12 +223,10 @@ work/linux/update-apps
 work/linux/update-desktop
 work/linux/verify-desktop-isolation.py
 work/linux/verify-network.py
-work/linux/workspace-filemanager.service
 work/linux/workspace-launch
 work/linux/workspace-login
 work/linux/workspace-manager
 work/linux/wsl.conf
-work/linux/xdg-open
 work/linux/xrdp.ini.template
 work/rebuild/base/base-lock.json
 work/rebuild/base/Install-Base.ps1

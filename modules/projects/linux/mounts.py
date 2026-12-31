@@ -14,7 +14,7 @@ ROOT = Path('/run/claude-projects')
 PROJECTS = Path('/home/claude/projects')
 
 
-def link(entry, remove=False):
+def link(entry, remove=False, check=False):
     # Only the unprivileged account may touch paths below its home.
     child = os.fork()
     if child == 0:
@@ -27,6 +27,8 @@ def link(entry, remove=False):
                 raise ValueError()
             os.chdir(PROJECTS)
             name = PureWindowsPath(entry['path']).name
+            if check:
+                os._exit(2 if os.path.lexists(name) else 0)
             target = ROOT / entry['id']
             if not os.path.lexists(name):
                 if not remove:
@@ -35,12 +37,15 @@ def link(entry, remove=False):
                 if remove:
                     os.unlink(name)
             elif not remove:
-                raise ValueError()
+                os._exit(2)
         except Exception:
             os._exit(1)
         os._exit(0)
-    if os.waitpid(child, 0)[1]:
-        raise SystemExit('请检查 ~/projects 是否存在、是否有同名项目。')
+    status = os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
+    if status == 2:
+        raise SystemExit('~/projects 里已有同名项目。请先给其中一个改名。')
+    if status:
+        raise SystemExit('无法访问 ~/projects。请检查它是否存在、是否为普通目录。')
 
 
 def mounted(target):
@@ -110,15 +115,18 @@ def change(action, request):
     if action == 'list':
         print(json.dumps([dict(e, active=bool(mounted(ROOT / e['id']))) for e in entries]))
         return
-    if action == 'add':
+    if action in ('check', 'add'):
         path = PureWindowsPath(request['path'])
         if not path.name or path.name.startswith('.') or not path.is_absolute():
-            raise SystemExit('请选择本地项目子目录。')
+            raise SystemExit('请选择名称不以点开头的本地项目子目录。')
         for old in entries:
             other = PureWindowsPath(old['path'])
             if (path.is_relative_to(other) or other.is_relative_to(path) or
                     path.name.casefold() == other.name.casefold() or old['identity'] == request['identity']):
-                raise SystemExit('与已有授权重叠，请先取消原挂载。')
+                raise SystemExit(f'与已授权的 {other} 重叠或同名。请先在“取消挂载”中移除它。')
+        if action == 'check':
+            link(request, check=True)
+            return
         entry = dict(request, id=uuid.uuid4().hex)
         save(entries + [entry])
     else:

@@ -56,6 +56,7 @@ jobs:
           PANEL_NOTES_BASE: ${{ github.base_ref == 'main' && github.event.pull_request.base.sha || '' }}
       - run: node --test work/tests/test-subscription.cjs
       - run: python3 work/tests/test-import.py
+      - run: python3 -B modules/projects/tests/test_mounts.py
       - run: docker run --rm --network none -v "$PWD:/src:ro" ubuntu:24.04 bash /src/work/tests/test-update-apps.sh
       - run: python3 -B shared/file-transfer/tests/test-transfer.py
       - run: python3 work/tests/test-clipboard-files.py
@@ -64,6 +65,8 @@ jobs:
       - run: bash modules/input-method/tests/shared.sh
       - run: bash work/tests/xfce-input.sh
       - run: python3 -B modules/input-method/tests/offline.py
+      - run: python3 -B modules/open-files/tests/test_open_files.py
+      - run: bash modules/open-files/tests/launch.sh
       - run: bash work/tests/test-apt.sh
       - run: bash work/tests/test-disk-check.sh
       - run: python3 -B work/rebuild/guest/deploy.py check-sources
@@ -128,6 +131,8 @@ jobs:
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-Syntax.ps1
       - name: Project transfers in a temporary home without WSL
         run: python -B modules/projects/tests/windows.py
+      - name: Project mount checks without WSL
+        run: python -B modules/projects/tests/windows_mounts.py
       - name: Offline Windows bundle and remote launch dependencies
         run: python -B work/tests/test-host-stage.py
       - name: Remote binding and trusted upgrades without system changes
@@ -160,9 +165,9 @@ jobs:
       - name: Native Shell move of a disposable file
         shell: cmd
         run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File work\tests\Test-ClipboardShell.ps1
-      - name: Downloads through the system proxy
+      - name: Downloads through the fixed exit
         shell: cmd
-        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-Download.ps1 -ChangeSystemProxy
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-Download.ps1
       - name: Diagnostic report without secrets
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-Diagnose.ps1
