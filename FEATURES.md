@@ -42,7 +42,7 @@
 | 快捷方式与图标 | [模块与专项测试](modules/shortcuts/README.md) → [快捷方式对话框](modules/shortcuts/panel/shortcuts.js)、[面板校验与参数](modules/shortcuts/panel/shortcuts.cjs)、[Windows 链接](modules/shortcuts/windows/Shortcuts.ps1)、[图形应用启动](modules/shortcuts/windows/Start-App.ps1) |
 | 桌面集成 | [剪贴板](outputs/Clipboard-Bridge.ps1)、[Xfce](outputs/Start-Trial-Desktop.ps1) |
 | 磁盘空间提示 | [Windows 检查](outputs/Disk-Space.ps1)、[Linux 写入检查](work/linux/workspace-manager) 的 `check_disk`，失败码 80 |
-| 诊断与测试 | [诊断](outputs/Diagnose.ps1)、[测试指南](work/tests/README.md)、[按路径选择测试](work/tests/select-tests.py) |
+| 诊断与测试 | [只读诊断](modules/diagnostics/README.md)（[兼容入口](outputs/Diagnose.ps1)、[报告与脱敏](modules/diagnostics/windows/Diagnose.ps1)、[专项测试](modules/diagnostics/tests/Test-Diagnose.ps1)）、[测试指南](work/tests/README.md)、[按路径选择测试](work/tests/select-tests.py) |
 
 ### 面板资源
 
