@@ -8,6 +8,7 @@ const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
 const { guestSources } = require('../work/rebuild/guest/sources.cjs');
 const shortcuts = require('../modules/shortcuts/panel/shortcuts.cjs');
 const { createAnnouncements, noteFile } = require('../modules/announcements/announcements.cjs');
+const { createProgramUpdate } = require('../modules/program-update/panel/update.cjs');
 const config = require('./config.cjs');
 const launch = require('./launch.cjs');
 const page = require('./assets.cjs');
@@ -18,13 +19,6 @@ const plain = text => text.replace(/^(?:At |所在位置 ).*:\d+ .*(?:\r?\n[ +].
 const CHANGED = '保存的订阅已在另一个窗口里改过，没有作任何改动。请重新读取订阅，或刷新页面后再保存。';
 const tail = r => (plain(r.err) || r.out || `退出码 ${r.code}`).slice(-800);
 
-// Written by GitHub into its archives. A clone has a placeholder instead.
-function readVersion(root) {
-  let text = '';
-  try { text = fs.readFileSync(path.join(root, 'version.txt'), 'utf8'); } catch {}
-  const found = /^([0-9a-f]{40}) (\d{4}-\d\d-\d\d)/.exec(text);
-  return found && { sha: found[1], date: found[2] };
-}
 // Identifies the Linux files, so that the page can tell when the distribution has older ones.
 function guestDigest(root, sources = guestSources(root)) {
   const hash = createHash('sha256');
@@ -70,27 +64,12 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
     if (distro === 'unknown') throw Object.assign(new Error('暂时无法读取 WSL 状态，请稍后再试；一直这样就重启电脑。'), { status: 503 });
     return distro;
   };
-  const version = readVersion(root);
+  const programUpdate = createProgramUpdate({ root, system, runJob, restart, InputError: config.InputError });
+  const { version } = programUpdate;
   const announcements = createAnnouncements(root);
   // Phases of Setup.ps1 that begin once the Linux files are in place.
   const DEPLOYED = ['核验固定 IP', '安装应用'];
   const guestFile = path.join(root, 'runtime', 'guest-version');
-  let latest = null; // { sha, date, at }
-
-  // Opening the panel reads local state only. Only an explicit check can refresh it.
-  async function checkUpdate(now) {
-    const local = { version, clone: fs.existsSync(path.join(root, '.git')), available: false };
-    if (local.clone) return local;
-    if (now) {
-      latest = null;
-      const r = await system.latestVersion(root);
-      const found = /([0-9a-f]{40}) (\d{4}-\d\d-\d\d)/.exec(r.out);
-      if (r.code !== 0 || !found) return { ...local, error: '未能通过隔离工作区检查 GitHub。请启动 Claude-WSL，确认固定 IP 验证通过后重试。' };
-      latest = { sha: found[1], date: found[2], at: Date.now() };
-    }
-    if (!latest || Date.now() - latest.at > 3600 * 1000) return local;
-    return { ...local, latest: { sha: latest.sha, date: latest.date }, available: Boolean(version && version.sha !== latest.sha) };
-  }
 
   async function status(fresh = false) {
     const window = windowed();
@@ -461,17 +440,8 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
       }
       return { ok: true };
     },
-    'update-check': () => checkUpdate(true),
-    'update-project': async () => {
-      const state = await checkUpdate(false);
-      if (state.clone) throw new config.InputError('这份程序是用 Git 克隆的，请运行 git pull 更新。');
-      if (!state.latest) throw new config.InputError('请先点击“检查更新”获取最新版本。');
-      if (!state.available) throw new config.InputError('已经是最新版本。');
-      const result = await runJob('更新程序', step => step('下载新版并替换程序文件', () => system.updateProject(root, state.latest.sha)), { closable: true });
-      // The new files only take effect in a new process. The page reloads when it answers.
-      if (result.ok) setTimeout(restart, 500);
-      return result;
-    },
+    'update-check': programUpdate.check,
+    'update-project': programUpdate.apply,
     repair: ({ what }) => {
       const title = { wsl: '安装 WSL', nat: '修改 WSL 网络模式' }[what];
       if (!title) throw new config.InputError('请求格式不正确。');
@@ -557,7 +527,7 @@ function createPanel({ root, system, token = randomBytes(24).toString('hex'), re
         return send(200, JSON.parse(result.out));
       }
       if (req.method === 'GET' && name === 'xfce') return send(200, await xfceStatus(await system.distro()));
-      if (req.method === 'GET' && name === 'update') return send(200, await checkUpdate(false));
+      if (req.method === 'GET' && name === 'update') return send(200, programUpdate.read());
       if (req.method === 'GET' && name === 'updates') return send(200, announcements.read());
       if (req.method === 'GET' && name === 'config') return send(200, config.publicView(config.paths(root).dir));
       if (req.method === 'GET' && name === 'active-route') return send(200, await subscription.activeRoute(config.paths(root).dir));

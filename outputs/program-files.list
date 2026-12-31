@@ -53,6 +53,10 @@ modules/open-files/linux/mpv.conf
 modules/open-files/linux/register-file-handlers
 modules/open-files/linux/workspace-filemanager.service
 modules/open-files/linux/xdg-open
+modules/program-update/panel/button.html
+modules/program-update/panel/update.cjs
+modules/program-update/panel/view.html
+modules/program-update/panel/view.js
 modules/projects/linux/export.py
 modules/projects/linux/imports.py
 modules/projects/linux/list.py
