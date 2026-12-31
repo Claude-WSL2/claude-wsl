@@ -97,7 +97,7 @@ function install() {
       completed.push(url);
       return response;
     }
-    if (!/^\/api\/(config|environment|status|update|updates|updates-read|launch)$/.test(url)) {
+    if (!/^\/api\/(config|environment|status|update|updates|updates-read|launch|shortcuts)$/.test(url)) {
       failures.push('Unexpected request');
       throw new Error('Unexpected request');
     }

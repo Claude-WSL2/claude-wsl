@@ -190,6 +190,11 @@ workspace init >/dev/null
 log=/run/claude-egress-guard/monitor.log
 before=$(wc -l <"$log")
 written() { tail -n "+$((before + 1))" "$log"; }
+verified_at() { $guard status | python3 -c 'import json,sys; print(json.load(sys.stdin)["verified_at"])'; }
+# Switch between two checks: sites that disagree within one check are a failure of their own.
+last=$(verified_at)
+for _ in {1..50}; do [[ "$(verified_at)" == "$last" ]] || break; sleep 0.2; done
+[[ "$(verified_at)" != "$last" ]] || { echo 'FAIL the monitor made no check'; exit 1; }
 reply busy; sleep 30
 [[ "$(written | wc -l)" == 1 ]] || { echo 'FAIL the same failure is written again'; written; exit 1; }
 echo 'ok   the same failure is written once'

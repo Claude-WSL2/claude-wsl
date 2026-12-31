@@ -13,6 +13,11 @@ const fragments = [
   ['projects-render-transfers.js', 'modules/projects/panel/render-transfers.js'],
   ['projects-transfers.html', 'modules/projects/panel/transfers.html'],
   ['projects-transfers.js', 'modules/projects/panel/transfers.js'],
+  ['shortcuts-button.html', 'modules/shortcuts/panel/shortcuts-button.html'],
+  ['shortcuts-events.js', 'modules/shortcuts/panel/shortcuts-events.js'],
+  ['shortcuts.css', 'modules/shortcuts/panel/shortcuts.css'],
+  ['shortcuts.html', 'modules/shortcuts/panel/shortcuts.html'],
+  ['shortcuts.js', 'modules/shortcuts/panel/shortcuts.js'],
 ];
 
 function validate() {

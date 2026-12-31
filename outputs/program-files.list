@@ -25,6 +25,14 @@ modules/projects/windows/Manage-Projects.ps1
 modules/projects/linux/mounts.py
 modules/projects/windows/Mount-Project.ps1
 modules/projects/windows/ProjectDirectory.cs
+modules/shortcuts/panel/shortcuts-button.html
+modules/shortcuts/panel/shortcuts-events.js
+modules/shortcuts/panel/shortcuts.cjs
+modules/shortcuts/panel/shortcuts.css
+modules/shortcuts/panel/shortcuts.html
+modules/shortcuts/panel/shortcuts.js
+modules/shortcuts/windows/Shortcuts.ps1
+modules/shortcuts/windows/Start-App.ps1
 outputs/Assist.ps1
 outputs/bootstrap.json
 outputs/Check-WSLg-Display.ps1

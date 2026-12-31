@@ -29,6 +29,9 @@ def exercise(folder, seat):
     shutil.copyfile(ROOT / 'panel/launch.cjs', folder / 'panel/launch.cjs')
     for name in ('Launch.ps1', 'Native-Process.ps1', 'Start-App.ps1', 'Clipboard-Files.ps1', 'Clipboard-Files.cs', 'Native-Dialogs.cs'):
         shutil.copyfile(ROOT / 'outputs' / name, out / name)
+    dispatcher = Path('modules/shortcuts/windows/Start-App.ps1')
+    (folder / dispatcher.parent).mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT / dispatcher, folder / dispatcher)
     # Inspect the production bridge arguments before any real wsl.exe call.
     native = out / 'Native-Dialogs.cs'
     source = native.read_text(encoding='utf-8')
