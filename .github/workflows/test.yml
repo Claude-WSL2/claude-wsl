@@ -136,6 +136,8 @@ jobs:
       - name: WSLg pointer scaling
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-WslgPointer.ps1
+      - name: Offline launch handoff through Git Bash
+        run: node --test modules/launch/tests/test-handoff.cjs
       - name: Xfce clipboard protocol and reconnect
         shell: cmd
         run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File work\tests\Test-ClipboardBridge.ps1

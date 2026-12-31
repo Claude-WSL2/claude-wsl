@@ -18,6 +18,12 @@ modules/input-method/linux/claude-native-input.py
 modules/input-method/linux/claude-xfce-input.sh
 modules/input-method/linux/fcitx5-config
 modules/input-method/linux/fcitx5-profile
+modules/launch/linux/wslg-pointer
+modules/launch/panel/launch-button.html
+modules/launch/panel/launch.cjs
+modules/launch/panel/launch.html
+modules/launch/panel/launch.js
+modules/launch/windows/Wslg-Pointer.ps1
 modules/projects/linux/mounts.py
 modules/projects/windows/Mount-Project.ps1
 modules/projects/windows/ProjectDirectory.cs

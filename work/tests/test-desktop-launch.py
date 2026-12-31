@@ -27,7 +27,11 @@ def exercise(folder, seat):
     out.mkdir()
     (folder / 'panel').mkdir()
     shutil.copyfile(ROOT / 'panel/launch.cjs', folder / 'panel/launch.cjs')
-    for name in ('Launch.ps1', 'Native-Process.ps1', 'Start-App.ps1', 'Clipboard-Files.ps1',
+    for name in ('panel/launch.cjs', 'windows/Wslg-Pointer.ps1'):
+        target = folder / 'modules/launch' / name
+        target.parent.mkdir(parents=True)
+        shutil.copyfile(ROOT / 'modules/launch' / name, target)
+    for name in ('Launch.ps1', 'Wslg-Pointer.ps1', 'Native-Process.ps1', 'Start-App.ps1', 'Clipboard-Files.ps1',
                  'Clipboard-Files.cs', 'Native-Dialogs.cs', 'Preview-Shell.cs'):
         shutil.copyfile(ROOT / 'outputs' / name, out / name)
     dispatcher = Path('modules/shortcuts/windows/Start-App.ps1')
@@ -55,7 +59,7 @@ def exercise(folder, seat):
     drop = drop.replace('static IntPtr FindApp()', '[DllImport("user32.dll", EntryPoint="GetWindowLongW")] '
                         'static extern int Style(IntPtr w, int i); static IntPtr FindApp()')
     (out / 'Desktop-Drop.cs').write_text(drop, encoding='utf-8')
-    (out / 'Wslg-Pointer.ps1').write_text('function Get-LaunchPointerSize { 24 }')
+    (out / 'Disk-Space.ps1').write_text('function Get-SpaceProblem { return $null }')
     original = (ROOT / 'outputs/Start-Claude-WSL.ps1').read_text(encoding='utf-8-sig')
     start = original[:original.index('$taskLock = Open-ProxyLock')] + r"""
 $taskGateway = '127.0.0.1'
@@ -74,7 +78,7 @@ function Invoke-FakeGuest {
 }
 """ + original[original.index(". (Join-Path $PSScriptRoot 'Launch.ps1')"):]
     (out / 'Start-Claude-WSL.ps1').write_text(start.replace('& wsl.exe', '& Invoke-FakeGuest'), encoding='utf-8-sig')
-    env = dict(os.environ, CLAUDE_NO_NATIVE_DIALOGS='1', CLAUDE_NO_FILE_PASTE='1',
+    env = dict(os.environ, XCURSOR_SIZE='24', CLAUDE_NO_NATIVE_DIALOGS='1', CLAUDE_NO_FILE_PASTE='1',
                CLAUDE_NO_DESKTOP_TRAY='1', CLAUDE_DESKTOP_XIM='0',
                CLAUDE_NO_DESKTOP_WAKE='0', CW_CAPTURE=str(out / 'capture'))
     node = shutil.which('node.exe')
