@@ -145,15 +145,19 @@ def claude_storage(root):
     # an app, changing the input method or requiring a live network namespace.
     # Keep the real command builder and shell dispatch. Substitute only the
     # namespace file and final external processes in the temporary helper.
+    deploy = module('../rebuild/guest/deploy.py')
+    rows = json.loads((WORK / 'rebuild/guest/files.json').read_text())
+    sources = deploy.source_names(rows)
+    installed = {row['path']: WORK.parent / sources[row['source']] for row in rows}
     helper = root / 'claude_launch.py'
-    code = (LINUX / helper.name).read_text().replace('/run/claude-workspace/netns-id', str(root / 'netns-id'))
+    code = installed['/usr/local/libexec/claude_launch.py'].read_text().replace('/run/claude-workspace/netns-id', str(root / 'netns-id'))
     code = code.replace('/usr/local/bin/claude-input-method', '/bin/true')
     helper.write_text(code.replace('os.execv(command[0], command)', 'print(json.dumps(command))').replace(
         'import sys', 'import sys, json'))
-    for name, args in [('claude-desktop-isolated', ['claude://test', '/tmp/中文 文件']),
+    for name, args in [('claude-desktop', ['claude://test', '/tmp/中文 文件']),
                        ('claude-trial-app', ['claude']), ('codex-desktop-isolated', ['codex://test']),
                        ('claude-chrome', ['about:blank'])]:
-        script = (LINUX / name).read_text().replace('/run/claude-workspace/netns-id', str(root / 'netns-id'))
+        script = installed['/usr/local/bin/' + name].read_text().replace('/run/claude-workspace/netns-id', str(root / 'netns-id'))
         script = script.replace('source /etc/claude-workspace/profile.sh', ':')
         script = script.replace('/usr/local/libexec/claude_launch.py', str(helper))
         def run_shell(*values, **env):
@@ -162,15 +166,15 @@ def claude_storage(root):
         result = run_shell(*args)
         assert result.returncode == 0, result.stderr
         argv = json.loads(result.stdout)
-        assert argv.count('--password-store=basic') == int(name in ('claude-desktop-isolated', 'claude-trial-app'))
+        assert argv.count('--password-store=basic') == int(name in ('claude-desktop', 'claude-trial-app'))
         assert argv.count('--proxy-server=http://127.0.0.1:3128') == 1
         assert argv.count('--proxy-bypass-list=localhost;127.0.0.1;[::1]') == 1
         assert argv.count('--ozone-platform=x11') == 1
         if name != 'claude-trial-app':
             assert argv[-len(args):] == args
-        if name in ('claude-desktop-isolated', 'codex-desktop-isolated'):
+        if name in ('claude-desktop', 'codex-desktop-isolated'):
             assert run_shell('--no-proxy-server').returncode != 0
-        if name == 'claude-desktop-isolated':
+        if name == 'claude-desktop':
             native = json.loads(run_shell(*args, CLAUDE_NATIVE_DIALOGS='1').stdout)
             assert native[:5] == ['/usr/bin/dbus-run-session', '--', '/usr/bin/python3', '-I',
                                   '/usr/local/libexec/claude-native-dialogs']
