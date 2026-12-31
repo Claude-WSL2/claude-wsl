@@ -24,7 +24,7 @@ run_mysqld() {
   elif ! grep -Eq '^ *secure[-_]file[-_]priv' "$CONFIG"; then
     options+=(--secure-file-priv=NULL)   # Ubuntu's default is a system directory that only root can create.
   fi
-  exec nohup "$server" --defaults-file="$CONFIG" "${options[@]}" "$@" >/dev/null 2>&1 </dev/null
+  exec nohup "$server" --defaults-file="$CONFIG" "${options[@]}" "$@" </dev/null
 }
 
 # Both as in 80046 for 8.0.46. InnoDB keeps the version that last upgraded the data in the first page.
@@ -62,7 +62,7 @@ start_mysql() {
   elif [ "$current" != 0 ]; then
     echo "mysql keeps its earlier program, Ubuntu's version $current cannot open data from ${written:-an unknown version}"
   fi
-  ( run_mysqld "$server" ) &
+  ( run_mysqld "$server" ) >/dev/null 2>&1 &
   echo "mysql starting"
 }
 

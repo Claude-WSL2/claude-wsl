@@ -306,7 +306,7 @@ echo '== development databases'
 databases() { workspace run /home/claude/.local/bin/devservices "$@"; }
 if databases start >"$work/databases.log"; then echo 'FAIL MySQL started without data'; exit 1; fi
 grep -q 'run: devservices init' "$work/databases.log"
-databases init
+databases init || { cat /home/claude/.local/var/mysql/log/error.log; dmesg | grep -i 'apparmor.*mysqld' | tail -5; exit 1; }
 databases start
 for _ in {1..60}; do databases status >"$work/databases.log"; grep -q down "$work/databases.log" || break; sleep 1; done
 if grep down "$work/databases.log"; then tail -5 /home/claude/.local/var/mysql/log/error.log; exit 1; fi
