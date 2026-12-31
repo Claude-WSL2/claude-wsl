@@ -83,17 +83,7 @@ module.exports = {
     path.join(root, 'outputs', 'Start-Claude-WSL.ps1'), '-Mode', 'InstallApps'], { timeout: 3600 * 1000, onText }),
   updateApps: (root, onText) => run(POWERSHELL, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
     path.join(root, 'outputs', 'Start-WSL-Maintenance.ps1'), '-Mode', 'UpdateApps'], { timeout: 3600 * 1000, onText }),
-  async openFolder(folder, launch = spawn, inspect = fs.promises.lstat) {
-    const home = `\\\\wsl.localhost\\${DISTRO}\\home\\claude`;
-    const target = folder === 'home' ? home : path.win32.join(home, folder);
-    // Explorer may fall back to an unrelated folder if the target is missing.
-    if (!(await inspect(target)).isDirectory()) throw new Error('Linux directory unavailable');
-    await new Promise((resolve, reject) => {
-      const child = launch(path.join(windows, 'explorer.exe'), [target], { stdio: 'ignore' });
-      child.once('error', reject);
-      child.once('spawn', () => { child.unref(); resolve(); });
-    });
-  },
+  openFolder: require('../modules/projects/panel/projects.cjs').createOpenFolder(windows, DISTRO),
   open(root, name, hold = false, point = null, launch = spawn) {
     // "start cmd.exe" creates a second, visible console even with windowsHide.
     if (name === 'preview-imports') {
