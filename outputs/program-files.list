@@ -17,6 +17,11 @@ modules/announcements/panel/icons.html
 modules/announcements/panel/view.css
 modules/announcements/panel/view.html
 modules/announcements/panel/view.js
+modules/dev-data/linux/devservices
+modules/dev-data/linux/devservices-my.cnf
+modules/dev-data/linux/mc
+modules/dev-data/linux/mysql
+modules/dev-data/linux/redis-cli
 modules/diagnostics/windows/Diagnose.ps1
 modules/download/windows/Download-Proxy.cjs
 modules/download/windows/Download.ps1
@@ -193,8 +198,6 @@ work/linux/cursor-wslg-url.desktop
 work/linux/cursor-wslg.desktop
 work/linux/cursor.sources
 work/linux/devin-desktop.desktop
-work/linux/devservices
-work/linux/devservices-my.cnf
 work/linux/dnscrypt-proxy.toml
 work/linux/google-chrome.gpg
 work/linux/google-chrome.sources
@@ -210,14 +213,11 @@ work/linux/install-claude.sh
 work/linux/install-tools.sh
 work/linux/jdtls
 work/linux/maven-settings.xml
-work/linux/mc
-work/linux/mysql
 work/linux/network.nft
 work/linux/nsswitch.conf
 work/linux/policy-rc.d
 work/linux/portals.conf
 work/linux/profile.sh
-work/linux/redis-cli
 work/linux/resolv.conf
 work/linux/retry-curl
 work/linux/settings.json

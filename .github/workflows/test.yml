@@ -69,6 +69,7 @@ jobs:
       - run: python3 -B modules/input-method/tests/offline.py
       - run: python3 -B modules/open-files/tests/test_open_files.py
       - run: bash modules/open-files/tests/launch.sh
+      - run: python3 -B modules/dev-data/tests/test_dev_data.py
       - run: bash work/tests/test-apt.sh
       - run: bash work/tests/test-disk-check.sh
       - run: python3 -B work/rebuild/guest/deploy.py check-sources
