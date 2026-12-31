@@ -16,4 +16,4 @@ powershell.exe -NoProfile -STA -File modules/file-paste/tests/Test-ClipboardShel
 
 Linux 运行 `python3 -B modules/file-paste/tests/test-terminal.py` 和 `python3 -B work/tests/test-clipboard-files.py`。[图形测试](tests/test-xfce-file-paste.py)需要一次性 Linux 图形环境。`Test-ClipboardFiles.ps1` 同时覆盖拖放、对话框和共享传输，`test-clipboard-files.py` 还覆盖后台测试工具，都留在公共测试目录。离线测试不能证明真实窗口收到文件。
 
-**扩大排查。** 文件内容或发布出错看共享文件传输。文本和图片同步看[剪贴板](../../docs/modules/clipboard.md)。
+**扩大排查。** 文件内容或发布出错看共享文件传输。文本和图片同步看[剪贴板](../clipboard/README.md)。

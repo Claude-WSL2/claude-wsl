@@ -1,6 +1,6 @@
 # 程序更新
 
-检查主线、按提交取 ZIP、预检并复制程序文件，成功后重启面板。`Claude-WSL.cmd update` 更新的是 Linux 应用，归[应用维护](../../docs/modules/app-maintenance.md)。
+检查主线、按提交取 ZIP、预检并复制程序文件，成功后重启面板。`Claude-WSL.cmd update` 更新的是 Linux 应用，归[应用维护](../app-maintenance/README.md)。
 
 - **保留原路径。** [更新脚本](../../outputs/Update-Project.ps1)、[程序清单](../../outputs/program-files.list)和 `version.txt` 被历史更新器直接读取，不能搬走，也不要改成转发，所以本目录没有 Windows 实现。
 - **面板接口。** [update.cjs](panel/update.cjs) 的 `createProgramUpdate` 提供 `version`、`read`、`check` 和 `apply`，对应 GET `/api/update`、POST `/api/update-check` 和 `/api/update-project`。打开面板只读本地版本，点“检查更新”才联网，结果只留在内存，一小时后失效。[页面脚本](panel/view.js)、[提示卡片](panel/view.html)和[检查按钮](panel/button.html)由[面板资源](../../FEATURES.md#面板资源)组装。命令和参数由 [system.cjs](../../panel/system.cjs) 限定。

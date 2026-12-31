@@ -20,4 +20,4 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File work/tests/Test-XfceUpda
 
 `Test-XfceLaunch.ps1` 也能用 Linux 的 `pwsh` 运行。`Test-XfceUpdate.ps1` 同时检查更新器，留在公共测试目录。Linux 运行 `python3 -B modules/xfce/tests/test-session.py`，验证锁、退出码和会话交接。[尺寸测试](tests/test-geometry.py)和 `work/tests/test-xfce-desktop.py` 使用私有显示，由 `guest-e2e.sh` 在一次性环境运行。这些测试不能证明真实 WSLg 窗口可见。
 
-**扩大排查。** 重连后内容不对看剪贴板，更新提示不对看面板的 `guestDigest`。
+**扩大排查。** 重连后内容不对看[剪贴板](../clipboard/README.md)，更新提示不对看面板的 `guestDigest`。
