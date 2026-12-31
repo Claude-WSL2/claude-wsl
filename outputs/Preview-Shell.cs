@@ -23,7 +23,7 @@ namespace ClaudeFilePaste {
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
         IntPtr selected;
         IntPtr Find() {
-            var windows = DesktopDrop.AppWindows();
+            var windows = DesktopWindow.AppWindows();
             return windows.Contains(selected) ? selected : windows.FirstOrDefault();
         }
 
@@ -48,7 +48,7 @@ namespace ClaudeFilePaste {
 
         // Persist only stable single-window geometry. Do not collect conversation titles.
         void TrackWindows() {
-            var windows = DesktopDrop.AppWindows();
+            var windows = DesktopWindow.AppWindows();
             var front = GetForegroundWindow();
             if (windows.Contains(front)) selected = front;
             if (windows.Length == 0 || placement != null || GetAsyncKeyState(1) < 0) return;
@@ -122,7 +122,7 @@ namespace ClaudeFilePaste {
             placement=new System.Windows.Forms.Timer { Interval=160 };
             placement.Tick+=delegate {
                 Bounds b;
-                if(!DesktopDrop.AppWindows().Contains(h) || GetAsyncKeyState(1)<0 || !GetWindowRect(h,out b)) { StopPlacement(); return; }
+                if(!DesktopWindow.AppWindows().Contains(h) || GetAsyncKeyState(1)<0 || !GetWindowRect(h,out b)) { StopPlacement(); return; }
                 if(++ticks>16) {
                     StopPlacement();
                     Alert("窗口没有保持目标位置。请检查屏幕缩放和应用最小宽度。");
@@ -271,7 +271,7 @@ namespace ClaudeFilePaste {
             if(stopping || !alerts || !ready.WaitOne(0) || dispatch==null) return;
             try { dispatch.BeginInvoke((Action)delegate {
                 var h=Find();
-                if(DesktopDrop.AppWindows().Contains(GetForegroundWindow())) {
+                if(DesktopWindow.AppWindows().Contains(GetForegroundWindow())) {
                     Result("已收到，Claude 在前台");
                     return;
                 }
@@ -287,7 +287,7 @@ namespace ClaudeFilePaste {
             tray.Text="Claude Desktop · Claude-WSL";
             var h=Find();
             if(h==IntPtr.Zero) Alert("未找到 Claude 窗口，请从面板或快捷方式重新打开。");
-            else DesktopDrop.Restore(h);
+            else DesktopWindow.Restore(h);
         }
         void Loop() {
             try {
@@ -313,7 +313,7 @@ namespace ClaudeFilePaste {
                             list.DropDownItems.RemoveAt(0);
                             item.Dispose();
                         }
-                        var windows = DesktopDrop.AppWindows();
+                        var windows = DesktopWindow.AppWindows();
                         list.Visible = windows.Length > 1;
                         int i = 0;
                         foreach (var window in windows) {
@@ -321,7 +321,7 @@ namespace ClaudeFilePaste {
                             var label = "窗口 " + (++i) + " · " + Screen.FromHandle(window).DeviceName +
                                 (IsIconic(window) ? "（已最小化）" : "");
                             list.DropDownItems.Add(label,null,delegate {
-                                if (!DesktopDrop.AppWindows().Contains(handleToOpen)) return;
+                                if (!DesktopWindow.AppWindows().Contains(handleToOpen)) return;
                                 selected = handleToOpen;
                                 Activate();
                             });
@@ -357,7 +357,7 @@ namespace ClaudeFilePaste {
                     menu.Items.Add("关闭 Claude 窗口",null,delegate {
                         if(background.Checked) { Layout(6); return; }
                         var h=Find();
-                        if(DesktopDrop.AppWindows().Length > 1) {
+                        if(DesktopWindow.AppWindows().Length > 1) {
                             Alert("请在要关闭的 Claude 窗口中点 ×。");
                             return;
                         }

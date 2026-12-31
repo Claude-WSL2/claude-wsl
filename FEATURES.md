@@ -21,6 +21,10 @@
 - Windows 运行 `powershell.exe -NoProfile -File work/tests/Test-WslgPointer.ps1`
 - Bash 运行 `bash work/tests/test-pointer-launch.sh`，仅验证筛选逻辑
 
+## 独立 Claude 窗口
+
+[面板](panel/system.cjs) → [Start-App](outputs/Start-App.ps1) → [启动器](outputs/Start-Claude-WSL.ps1)。固定出口通过后，按[启动](#启动)计划的 `RestoreWindow` 调用 [DesktopDrop.BeginLaunch](outputs/Desktop-Drop.cs)，由 [DesktopWindow](modules/desktop/windows/DesktopWindow.cs) 识别 WSLg 客户端、抑制重复启动或恢复窗口。[托盘](outputs/Preview-Shell.cs) 用同一模块列出和恢复窗口。[模块说明与离线测试](modules/desktop/README.md)。
+
 ## 拖放
 
 先看[启动](#启动)的偏好读写。页面关闭 `filePaste` 时仅禁用拖放控件，保留 `saved.dragDrop`。[read](modules/launch/panel/launch.cjs) 最后执行 `effective.dragDrop &&= effective.filePaste`，所以重新开启粘贴能恢复原选择。启动计划还限定 Claude Desktop，[启动器](outputs/Start-Claude-WSL.ps1) 检查 Linux 接收脚本可读才给 [Start-FilePasteHost](outputs/Clipboard-Files.ps1) 开启拖放。

@@ -123,9 +123,8 @@ public static class PrivateDesktop {
 }
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).ProviderPath
-$source = Get-Content -LiteralPath (Join-Path $root 'outputs/Clipboard-Files.cs') -Encoding UTF8 -Raw
-$source += Get-Content -LiteralPath (Join-Path $root 'outputs/Desktop-Drop.cs') -Encoding UTF8 -Raw
-$source += Get-Content -LiteralPath (Join-Path $root 'outputs/Native-Dialogs.cs') -Encoding UTF8 -Raw
+. (Join-Path $root 'outputs/Clipboard-Files.ps1')
+$source = Get-FileHostSource -DesktopDrop -NativeDialogs
 $source += @"
 namespace ClaudeFilePaste {
     using System;
@@ -246,6 +245,9 @@ namespace ClaudeFilePaste {
                 !DesktopDrop.AppWindow("wslg","RAIL_WINDOW","Conversation - Claude [Claude-WSL]") ||
                 DesktopDrop.AppWindow("mstsc","RAIL_WINDOW","Claude - Mozilla Firefox (Claude-WSL)") ||
                 DesktopDrop.AppWindow("msrdc","RAIL_WINDOW","Claude (Ubuntu)") ||
+                DesktopDrop.AppWindow("msedgewebview2","Chrome_WidgetWin_1","Claude (Claude-WSL)") ||
+                DesktopDrop.AppWindow("powershell","WindowsForms10.Window","Claude (Claude-WSL)") ||
+                DesktopDrop.AppWindow("msrdc","Chrome_WidgetWin_1","Claude (Claude-WSL)") ||
                 DesktopDrop.AppWindow("notepad","RAIL_WINDOW","Claude (Claude-WSL)"))
                 throw new Exception("Wrong app window");
         }

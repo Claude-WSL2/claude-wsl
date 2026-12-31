@@ -371,93 +371,20 @@ namespace ClaudeFilePaste
         [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point pt);
         [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
         [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
-        delegate bool WindowCallback(IntPtr hwnd, IntPtr param);
-        [DllImport("user32.dll")] static extern bool EnumWindows(WindowCallback callback, IntPtr param);
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
-        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
-        [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr hwnd, int command);
-        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
-        [DllImport("user32.dll")] static extern bool FlashWindow(IntPtr hwnd, bool invert);
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
         [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        static extern int GetClassName(IntPtr hwnd, StringBuilder text, int size);
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int size);
-
-        static string TextOf(IntPtr w, bool kind)
-        {
-            var b = new StringBuilder(1024);
-            if (kind) GetClassName(w, b, b.Capacity);
-            else GetWindowText(w, b, b.Capacity);
-            return b.ToString();
-        }
-
         public static bool Matches(string process, string kind, string title)
         {
-            return kind == "RAIL_WINDOW" && Host.Matches("gui", "none", process, title) &&
-                (title.StartsWith("Claude ", StringComparison.Ordinal) ||
-                 title.Contains(" - Claude ") || title.Contains(" — Claude "));
+            return DesktopWindow.Matches(process, kind, title);
         }
 
-        // A browser tab starting with "Claude " is not the desktop application.
         internal static bool AppWindow(string process, string kind, string title)
         {
-            if (!Matches(process, kind, title)) return false;
-            string name = title.Substring(0, title.Length - " (Claude-WSL)".Length);
-            return name == "Claude" || name.EndsWith(" - Claude", StringComparison.Ordinal) ||
-                name.EndsWith(" — Claude", StringComparison.Ordinal);
+            return DesktopWindow.AppWindow(process, kind, title);
         }
 
-        static IntPtr FindApp() { return AppWindows().FirstOrDefault(); }
-
-        internal static IntPtr[] AppWindows()
-        {
-            var found = new System.Collections.Generic.List<IntPtr>();
-            // EnumWindows visits the most recently foregrounded window first.
-            EnumWindows(delegate(IntPtr w, IntPtr unused) {
-                if (!IsWindowVisible(w) || TextOf(w, true) != "RAIL_WINDOW") return true;
-                try {
-                    if (!AppWindow(Shell.Owner(w), "RAIL_WINDOW", TextOf(w, false))) return true;
-                    found.Add(w);
-                    return true;
-                }
-                catch (ArgumentException) { return true; }
-                catch (InvalidOperationException) { return true; }
-                catch (System.ComponentModel.Win32Exception) { return true; }
-            }, IntPtr.Zero);
-            return found.ToArray();
-        }
-
-        internal static void Restore(IntPtr window)
-        {
-            if (IsIconic(window)) ShowWindowAsync(window, 9); // SW_RESTORE
-            for (int i = 0; i < 20 && IsIconic(window); ++i) Thread.Sleep(25);
-            if (!SetForegroundWindow(window)) FlashWindow(window, true);
-        }
-
-        // Called only after the normal egress check. A second click during cold start
-        // must not create a second set of clipboard, portal and drop hosts.
-        public static bool BeginLaunch()
-        {
-            bool first;
-            var pending = new Mutex(false, @"Local\ClaudeWSL-Desktop-Starting", out first);
-            IntPtr window = FindApp();
-            if (window != IntPtr.Zero || !first)
-            {
-                pending.Dispose();
-                if (window != IntPtr.Zero) Restore(window);
-                return false;
-            }
-            // Only keep the named handle until the first window appears. After a close
-            // to background, Electron's normal second-instance handler can reopen it.
-            ThreadPool.QueueUserWorkItem(delegate {
-                using (pending)
-                    for (int i = 0; i < 180 && FindApp() == IntPtr.Zero; ++i) Thread.Sleep(250);
-            });
-            return true;
-        }
+        public static bool BeginLaunch() { return DesktopWindow.BeginLaunch(); }
 
         public static string Position(Rectangle frame, Point cursor)
         {
@@ -611,7 +538,7 @@ namespace ClaudeFilePaste
             static Rectangle BoundsOf(IntPtr window)
             {
                 Rect r;
-                return IsWindowVisible(window) && !IsIconic(window) && GetWindowRect(window, out r)
+                return DesktopWindow.IsWindowVisible(window) && !DesktopWindow.IsIconic(window) && GetWindowRect(window, out r)
                     ? Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) : Rectangle.Empty;
             }
 
@@ -619,8 +546,8 @@ namespace ClaudeFilePaste
             {
                 // With duplicate titles, only an exact one-to-one frame mapping is safe.
                 var frames = new System.Collections.Generic.List<Rectangle> { BoundsOf(window) };
-                if (!EnumWindows(delegate(IntPtr w, IntPtr unused) {
-                    if (w != window && TextOf(w, true) == "RAIL_WINDOW" && TextOf(w, false) == title &&
+                if (!DesktopWindow.EnumWindows(delegate(IntPtr w, IntPtr unused) {
+                    if (w != window && DesktopWindow.TextOf(w, true) == "RAIL_WINDOW" && DesktopWindow.TextOf(w, false) == title &&
                         Matches(Shell.Owner(w), "RAIL_WINDOW", title))
                     {
                         var rect = BoundsOf(w);
@@ -677,8 +604,8 @@ namespace ClaudeFilePaste
                         hideNotice = DateTime.UtcNow.AddSeconds(2);
                     }
                     if (DateTime.UtcNow - lastProgress > TimeSpan.FromSeconds(90) ||
-                        !IsWindowVisible(t.Window) || IsIconic(t.Window) ||
-                        (!t.Batch.DeliveringAttachment && TextOf(t.Window, false) != t.Title))
+                        !DesktopWindow.IsWindowVisible(t.Window) || DesktopWindow.IsIconic(t.Window) ||
+                        (!t.Batch.DeliveringAttachment && DesktopWindow.TextOf(t.Window, false) != t.Title))
                         t.Batch.Cancel = true;
                     return;
                 }
@@ -728,8 +655,8 @@ namespace ClaudeFilePaste
                 var hit = At(cursor);
                 if (!Visible)
                 {
-                    if (transfer != null || hit == origin || hit == IntPtr.Zero || TextOf(hit, true) != "RAIL_WINDOW") return;
-                    caption = TextOf(hit, false);
+                    if (transfer != null || hit == origin || hit == IntPtr.Zero || DesktopWindow.TextOf(hit, true) != "RAIL_WINDOW") return;
+                    caption = DesktopWindow.TextOf(hit, false);
                     if (!Matches(Shell.Owner(hit), "RAIL_WINDOW", caption)) return;
                     target = hit;
                     frame = BoundsOf(target);
@@ -737,7 +664,7 @@ namespace ClaudeFilePaste
                     Bounds = frame;
                     Show();
                 }
-                else if ((hit != Handle && hit != target) || TextOf(target, false) != caption) { Cancel(); return; }
+                else if ((hit != Handle && hit != target) || DesktopWindow.TextOf(target, false) != caption) { Cancel(); return; }
 
                 var current = BoundsOf(target);
                 if (!current.Contains(cursor)) { Cancel(); return; }
@@ -834,13 +761,13 @@ namespace ClaudeFilePaste
                     string pos;
                     try { pos = Position(BoundsOf(target), ScreenPoint(point)); }
                     finally { SetThreadDpiAwarenessContext(previous); }
-                    if (!copy || pos == null || owner.closing || TextOf(target, false) != caption) return 0;
+                    if (!copy || pos == null || owner.closing || DesktopWindow.TextOf(target, false) != caption) return 0;
                     if (pending)
                     {
                         payload = new DropData();
                         payload.Extract(data, preview == "link" && (keys & 8) != 0);
-                        if (!pending || owner.closing || TextOf(target, false) != caption ||
-                            !IsWindowVisible(target) || IsIconic(target)) return 0;
+                        if (!pending || owner.closing || DesktopWindow.TextOf(target, false) != caption ||
+                            !DesktopWindow.IsWindowVisible(target) || DesktopWindow.IsIconic(target)) return 0;
                         Start(payload.Files, pos, payload);
                         payload = null; // Transfer worker owns the temporary files.
                     }
