@@ -1,9 +1,6 @@
-# Downloads of setup through a proxy, with a poor line, and without a proxy. Needs Node.js, no WSL.
+# Fixed-exit downloads of setup, with wrong exits, a poor line and stale parts. Needs Node.js, no WSL.
 # Windows PowerShell 5.1, or PowerShell 7 on Linux with the stand-ins below.
-param([string]$Mihomo,             # Also test the short-lived download proxy
-    [switch]$ImageOnly,
-    [switch]$PinnedOnly,
-    [switch]$ChangeSystemProxy)    # On a DISPOSABLE Windows: check the real proxy setting
+param([string]$Mihomo)             # Also test the short-lived download proxy
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $project = (Resolve-Path (Join-Path $PSScriptRoot '../..')).ProviderPath
@@ -45,7 +42,6 @@ $bytes = New-Object byte[] 2000000
 $sha256 = (Get-FileHash -LiteralPath $source).Hash.ToLowerInvariant()
 $server = [Diagnostics.Process]::Start((New-Object Diagnostics.ProcessStartInfo -Property @{FileName='node'; UseShellExecute=$false
     Arguments=('"{0}" "{1}" "{2}"' -f (Join-Path $PSScriptRoot 'download-server.cjs'), $source, $log)}))
-$settings = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
 try {
     for ($i = 0; $i -lt 50 -and !(Test-Path -LiteralPath "$log.ports"); $i++) { Start-Sleep -Milliseconds 200 }
     Start-Sleep -Milliseconds 200
@@ -53,18 +49,13 @@ try {
     $null = New-Item -ItemType File -Force -Path $log
     $direct = "http://127.0.0.1:$sitePort"
 
-    if ($ChangeSystemProxy) {
-        $powershell = (Get-Process -Id $PID).Path
-        $ask = ". '$(Join-Path $scratch 'outputs/Download.ps1')'; Get-SystemProxy 'https://releases.ubuntu.com/'"
-        Confirm-That (!(& $powershell -NoProfile -ExecutionPolicy Bypass -Command $ask)) 'Windows without a proxy'
-        Set-ItemProperty -Path $settings -Name ProxyServer -Value "127.0.0.1:$proxyPort"
-        Set-ItemProperty -Path $settings -Name ProxyEnable -Value 1
-        Confirm-That ((& $powershell -NoProfile -ExecutionPolicy Bypass -Command $ask) -eq "http://127.0.0.1:$proxyPort") 'the proxy in the Windows settings is found'
-        Set-ItemProperty -Path $settings -Name ProxyEnable -Value 0
+    # The legacy bootstrap could look up the system proxy and go direct.
+    foreach ($name in 'Get-SystemProxy', 'Get-DownloadRoutes', 'Get-WebText', 'Save-Download') {
+        Confirm-That (!(Get-Command $name -ErrorAction SilentlyContinue)) "$name is gone"
     }
+    $code = [IO.File]::ReadAllText((Join-Path $scratch 'outputs/Download.ps1'))
+    Confirm-That ($code -notmatch 'GetSystemWebProxy|WebClient|WebRequest|env:\w*_PROXY') 'no system or environment proxy route'
 
-    $systemProxy = ''
-    function Get-SystemProxy { $systemProxy }
     # Image requests exercise the real curl flags against two loopback listeners.
     # Only translate the production endpoints and TLS for this local HTTP fixture.
     & {
@@ -135,17 +126,26 @@ try {
             Save-ImageDownload "$direct/image-cut" $image $sha256 $expected
             Check-Route 'site GET /image-cut 600000'
             Confirm-That ((Get-FileHash $image).Hash -eq $sha256) 'resumed image matches'
+            # Stopped between the last byte and the check, then a part of another release.
+            foreach ($leftover in $bytes, (New-Object byte[] 5000)) {
+                Remove-Item $image
+                [IO.File]::WriteAllBytes("$image.part", $leftover)
+                Save-ImageDownload "$direct/file" $image $sha256 $expected
+                Check-Route 'site GET /file'
+                Confirm-That ((Get-FileHash $image).Hash -eq $sha256 -and !(Test-Path "$image.part")) "leftover of $($leftover.Length) bytes does not block or damage the image"
+            }
+            Remove-Item $image
+            Expect-Stop { Save-ImageDownload "$direct/missing" $image $sha256 $expected } 'missing image'
+            Check-Route 'site GET /missing'
         } finally {
             $script:downloadProcess = $null
             $script:downloadProxy = ''
             $env:NO_PROXY = $null
         }
     }
-    if ($ImageOnly) { return }
     # Exercise a cold package listener failure without changing any host settings.
     & {
         [IO.File]::WriteAllText((Join-Path $scratch 'runtime/proxy/mihomo.exe'), '')
-        function Get-SystemProxy { throw 'No system proxy lookup allowed' }
         function Get-NetTCPConnection { }
         function Start-Process { [pscustomobject]@{HasExited=$true} }
         $dir = Join-Path $scratch 'runtime/proxy'
@@ -168,50 +168,16 @@ try {
         }
         Confirm-That (!$downloadProcess -and !(Test-Path (Join-Path $dir 'download.yaml'))) 'failed package listener leaves no proxy configuration'
     }
-    if ($PinnedOnly) { return }
-    Save-Download "$direct/file" $target $sha256
-    Confirm-That ((Get-FileHash -LiteralPath $target).Hash -eq $sha256 -and (Read-Log) -notmatch 'proxy') 'without a proxy the download is direct'
-
-    $systemProxy = "http://127.0.0.1:$proxyPort"
-    Confirm-That ((Get-WebText 'http://files.test/text') -eq ('text ' + [char]0x4E2D + [char]0x6587)) 'a text comes through the system proxy'
-    Remove-Item -LiteralPath $target
-    Save-Download 'http://files.test/file' $target $sha256
-    Confirm-That ((Get-FileHash -LiteralPath $target).Hash -eq $sha256 -and (Read-Log) -match 'proxy http://files.test/file') 'a file comes through the system proxy'
-
-    Save-Download 'http://files.test/cut' $target $sha256
-    $starts = @([regex]::Matches((Read-Log), 'site GET /cut (\d+)') | ForEach-Object { [int]$_.Groups[1].Value })
-    Confirm-That ($starts.Count -eq 3 -and $starts[1] -gt 0 -and $starts[2] -gt $starts[1]) "a broken download continues: $($starts -join ', ')"
-
-    # Stopped between the last byte and the check.
-    [IO.File]::WriteAllBytes("$target.part", $bytes)
-    Save-Download "$direct/file" $target $sha256
-    Confirm-That (!(Test-Path -LiteralPath "$target.part")) 'a complete leftover does not block the download'
-    [IO.File]::WriteAllBytes("$target.part", (New-Object byte[] 5000))
-    Remove-Item -LiteralPath $target
-    Save-Download "$direct/file" $target $sha256
-    Confirm-That ((Get-FileHash -LiteralPath $target).Hash -eq $sha256) 'a damaged leftover is replaced'
-
-    Remove-Item -LiteralPath $target
-    $message = try { Save-Download "$direct/file" $target ('0' * 64); '' } catch { $_.Exception.Message }
-    Confirm-That ($message -and !(Test-Path -LiteralPath $target) -and !(Test-Path -LiteralPath "$target.part")) 'a file with another checksum is refused'
-    $message = try { Save-Download "$direct/missing" $target $sha256; '' } catch { $_.Exception.Message }
-    Confirm-That ($message -match 'curl') 'a missing file is an error'
-
-    $systemProxy = 'http://127.0.0.1:9'
-    $null = Read-Log
-    Save-Download "$direct/file" $target $sha256
-    Confirm-That ((Get-WebText "$direct/text") -match '^text') 'a dead system proxy does not stop the installation'
-
     if ($Mihomo) {
         Copy-Item -LiteralPath $Mihomo -Destination (Join-Path $scratch 'runtime/proxy/mihomo.exe')
-        $systemProxy = "http://127.0.0.1:$proxyPort"
+        # A working proxy in the environment must never replace the fixed exit.
+        $env:HTTP_PROXY = $env:HTTPS_PROXY = $env:ALL_PROXY = "http://127.0.0.1:$proxyPort"
         $failed = try { Start-DownloadProxy 127.0.0.1 17897 127.0.0.1; $false } catch { $true }
-        Confirm-That ($failed -and !$downloadProxy) 'system proxy alone is refused'
+        Confirm-That ($failed -and !$downloadProxy) 'an environment proxy alone is refused'
         $dir = Join-Path $scratch 'runtime/proxy'
         [IO.File]::WriteAllText((Join-Path $dir 'upstreams.json'), '[]')
         [IO.File]::WriteAllText((Join-Path $dir 'approved-exit.pin'), '127.0.0.1')
         [IO.File]::WriteAllText((Join-Path $dir 'exit.json'), ('{"type":"http","server":"127.0.0.1","port":' + $proxyPort + '}'))
-        $systemProxy = 'http://127.0.0.1:9'
         try {
             Start-DownloadProxy 127.0.0.1 17897 127.0.0.1
             Confirm-That $downloadProxy 'the pinned package listener runs'
@@ -222,18 +188,16 @@ try {
         } finally { Stop-DownloadProxy }
         Confirm-That ($process.HasExited -and !$downloadProxy -and !(Test-Path (Join-Path $dir 'download.yaml'))) 'it leaves nothing behind'
         [IO.File]::WriteAllText((Join-Path $dir 'exit.json'), '{"type":"http","server":"127.0.0.1","port":9}')
-        $systemProxy = "http://127.0.0.1:$proxyPort"
         try {
             Start-DownloadProxy 127.0.0.1 17897 127.0.0.1
             Confirm-That $downloadProxy 'a listener can exist with a dead exit'
             $null = Read-Log
             $null = & (Join-Path $env:SystemRoot 'System32/curl.exe') -q --silent --proxy $downloadProxy --max-time 8 --fail http://files.test/text
-            Confirm-That ($LASTEXITCODE -ne 0 -and !(Read-Log)) 'a dead exit cannot switch to the system proxy'
+            Confirm-That ($LASTEXITCODE -ne 0 -and !(Read-Log)) 'a dead exit cannot switch to the environment proxy'
         } finally { Stop-DownloadProxy }
     }
     Write-Host 'All download tests passed.'
 } finally {
-    if ($ChangeSystemProxy) { Set-ItemProperty -Path $settings -Name ProxyEnable -Value 0 }
     Stop-DownloadProxy
     $server.Kill()
     Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
