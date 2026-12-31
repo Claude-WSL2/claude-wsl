@@ -1,0 +1,17 @@
+{
+  "date": "2026-12-30",
+  "items": [
+    {
+      "icon": "desktop",
+      "title": "移除另一套本机 RDP 桌面",
+      "summary": "只影响手动运行过 Start-Local-Desktop.ps1 的用户。默认的 Xfce 桌面、Claude Desktop 和远程桌面照常使用，远程桌面的密码不变。",
+      "detail": "请改用 .\\Claude-WSL trial 打开 Xfce 桌面。随旧桌面移除的还有自动填写密码、2560×1440 选项，以及 mstsc 窗口里的双向剪贴板和文件粘贴。更新 Linux 环境前，请在旧桌面里保存工作并正常退出。旧桌面异常退出后留下的端口放行会在 Windows 重启、再次打开 Claude-WSL 时清除。更新不会删除程序文件夹里的旧脚本，请不要再运行它。"
+    },
+    {
+      "icon": "news",
+      "title": "移除没有入口的旧脚本",
+      "summary": "T3 Code 启动器、Codex 的两个 PowerShell 脚本和 ChatGPT 手动安装脚本不再附带。面板、快捷方式和已安装的应用不受影响。",
+      "detail": "连接 T3 Code 时，先在 .\\Claude-WSL shell 里运行 t3 serve --no-browser --host 127.0.0.1 --port 3773，再另开 PowerShell 运行 .\\Claude-WSL forward 3773。断线后需要重新运行 forward，配对链接需要自己打开。继续以前的会话用 .\\Claude-WSL code 项目名 --resume，打开 Codex 用 Xfce 桌面上的图标。安装 ChatGPT 桌面版时先装好“更多应用”组件，再在 .\\Claude-WSL maintenance 里运行 apt-get update 和 apt-get install chatgpt。"
+    }
+  ]
+}

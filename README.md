@@ -337,7 +337,7 @@ Windows 与 Xfce 可以双向复制文字和图片。单次复制失败时可重
 <details>
 <summary>文件粘贴的实机验证范围</summary>
 
-在 Windows 11 26300、WSL 3.0.5 上用临时样本验证过资源管理器到 Xephyr 桌面、独立 Thunar 4.18.8、Firefox 162 本地页面和 Windows Terminal 中 Bash 提示符的移动。已在私有 tmux 3.4 会话验证 Bash 和 Claude Code 2.1.352 的输入，在已登录的 Claude Desktop 输入区确认了测试附件，在本机 mstsc 会话确认了 Thunar 当前目录的文件移动。以上检查不覆盖第三方应用上传或自定义快捷键。
+在 Windows 11 26300、WSL 3.0.5 上用临时样本验证过资源管理器到 Xephyr 桌面、独立 Thunar 4.18.8、Firefox 162 本地页面和 Windows Terminal 中 Bash 提示符的移动。已在私有 tmux 3.4 会话验证 Bash 和 Claude Code 2.1.352 的输入，在已登录的 Claude Desktop 输入区确认了测试附件。以上检查不覆盖第三方应用上传或自定义快捷键。
 
 </details>
 

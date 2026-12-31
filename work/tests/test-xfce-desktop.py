@@ -156,8 +156,6 @@ def claude_storage(root):
         script = (LINUX / name).read_text().replace('/run/claude-workspace/netns-id', str(root / 'netns-id'))
         script = script.replace('source /etc/claude-workspace/profile.sh', ':')
         script = script.replace('/usr/local/libexec/claude_launch.py', str(helper))
-        script = script.replace('/usr/bin/python3 /usr/local/libexec/claude-local-desktop.py app-check',
-                                '(exit 20)')
         def run_shell(*values, **env):
             return subprocess.run(['bash', '-c', script, name, *values], text=True, capture_output=True,
                                   env=dict(HOME=str(root), PATH='/usr/bin:/bin', **env))
@@ -177,14 +175,6 @@ def claude_storage(root):
             assert native[:5] == ['/usr/bin/dbus-run-session', '--', '/usr/bin/python3', '-I',
                                   '/usr/local/libexec/claude-native-dialogs']
             assert native[5:] == argv
-
-    local = module('claude-local-desktop.py')
-    with patch.object(local, 'application_environment', return_value={}), patch.object(os, 'execve') as run:
-        for role in ('claude', 'codex'):
-            local.app_exec([role, role + '://test'])
-            argv = run.call_args.args[1]
-            assert ('--password-store=basic' in argv) == (role == 'claude')
-            assert argv[-1] == role + '://test'
 
 
 def routing(root):
