@@ -13,6 +13,7 @@ def load_dialogs(root, linux, module):
             shutil.copyfile(linux / name, Path(folder) / name)
         modules = Path(__file__).resolve().parents[2]
         for helper in (modules / 'input-method/linux/claude-native-input.py',
+                       modules / 'native-dialogs/linux/claude_dialog_transfer.py',
                        modules.parent / 'shared/file-transfer/linux/claude_file_transfer.py'):
             shutil.copyfile(helper, Path(folder) / helper.name)
         return module(str(Path(folder) / 'claude-native-dialogs'))

@@ -37,7 +37,8 @@ def exercise(folder, seat):
     dispatcher = Path('modules/shortcuts/windows/Start-App.ps1')
     (folder / dispatcher.parent).mkdir(parents=True, exist_ok=True)
     shutil.copyfile(ROOT / dispatcher, folder / dispatcher)
-    for source in (Path('modules/file-paste/windows/PasteHost.cs'), Path('shared/file-transfer/windows/Batch.cs')):
+    for source in (Path('modules/file-paste/windows/PasteHost.cs'), Path('shared/file-transfer/windows/Batch.cs'),
+                   Path('modules/native-dialogs/windows/FileDialogs.cs')):
         (folder / source.parent).mkdir(parents=True)
         shutil.copyfile(ROOT / source, folder / source)
     # Inspect the production bridge arguments before any real wsl.exe call.

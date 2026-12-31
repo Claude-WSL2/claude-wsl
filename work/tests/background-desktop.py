@@ -118,6 +118,7 @@ def ole():
 def bundle(sample):
     paths = ['work/' + name for name in GUEST] + ['modules/projects/linux/imports.py']
     paths.extend(['modules/input-method/linux/claude-native-input.py', 'modules/input-method/tests/native.py'])
+    paths.append('modules/native-dialogs/linux/claude_dialog_transfer.py')
     paths.append('modules/file-paste/tests/test-xfce-file-paste.py')
     paths.append('shared/file-transfer/linux/claude_file_transfer.py')
     payload = {name: base64.b64encode((ROOT / name).read_bytes()).decode() for name in paths}
