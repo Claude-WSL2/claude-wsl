@@ -20,4 +20,4 @@ bash work/tests/apt-fixture.sh guard   # 需要 Docker，在一次性特权容�
 
 第一条不需要 root，用模拟的防火墙运行真实守护，覆盖错误出口、站点失联、手动断网、监视进程停止、路由消失和更换出口。第三条使用真实的 nftables 和网络命名空间。
 
-**扩大排查。** 代理侧原因看[代理](../proxy/README.md)，命名空间看[隔离工作区](../../docs/modules/workspace.md)。
+**扩大排查。** 代理侧原因看[代理](../proxy/README.md)，命名空间看[隔离工作区](../workspace/README.md)。

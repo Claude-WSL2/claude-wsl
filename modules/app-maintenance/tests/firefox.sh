@@ -69,7 +69,7 @@ touch /etc/claude-workspace/profile.sh
 readlink /proc/self/ns/net >/run/claude-workspace/netns-id
 rm -f /etc/apt/sources.list.d/ubuntu.sources
 echo 'deb [trusted=yes] http://archive.ubuntu.com/ubuntu ./' >/etc/apt/sources.list.d/ubuntu.list
-install -m 0644 /src/work/linux/apt-proxy.conf /etc/apt/apt.conf.d/99claude-workspace-proxy
+install -m 0644 /src/modules/workspace/linux/apt-proxy.conf /etc/apt/apt.conf.d/99claude-workspace-proxy
 echo 'Acquire::Retries "0";' >/etc/apt/apt.conf.d/99test-retries
 # The imitation has its own key, and no certificate.
 grep -q 35BAA0B33E9EB396F59CA838C0BA5CE6DC6315A3 "$linux/install-tools.sh"

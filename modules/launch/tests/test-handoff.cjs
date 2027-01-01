@@ -51,7 +51,7 @@ $capture | ConvertTo-Json -Compress
   const filter = entry.slice(0, stop)
     .replace('source /usr/local/libexec/claude-wslg-pointer', 'source modules/launch/linux/wslg-pointer');
   assert.doesNotMatch(filter, /exec "\$@"|source \//);
-  const manager = fs.readFileSync(path.join(project, 'work/linux/workspace-manager'), 'utf8');
+  const manager = fs.readFileSync(path.join(project, 'modules/workspace/linux/workspace-manager'), 'utf8');
   assert.match(manager, /setpriv --reuid=claude --regid=claude --init-groups[^']+--no-new-privs --bounding-set=-all[^']+env -i [^']+workspace-launch "\$\{XCURSOR_SIZE:-\$\{CLAUDE_WSLG_POINTER:-\}\}" "\$@"/);
   for (const [size, option, expected] of [['', '', '31'], ['37', '', '37'], ['37', 'pointerSize=43', '43']]) {
     const env = { ...process.env, WSLENV: 'KEEP/u', CLAUDE_WSLG_POINTER: '17', XCURSOR_SIZE: size };

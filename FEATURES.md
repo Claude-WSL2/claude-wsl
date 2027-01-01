@@ -14,7 +14,7 @@
 
 [设置按钮](modules/launch/panel/launch-button.html) 打开[启动设置](modules/launch/panel/launch.html)。[交互脚本](modules/launch/panel/launch.js) 的 `fillLaunch` 和 `launchSave` 经[服务](panel/server.cjs) GET/POST `/api/launch` 读写。[兼容入口](panel/launch.cjs) 定位配置文件，[偏好模块](modules/launch/panel/launch.cjs) 的 `save` 只保存校验过的字段到本安装的 `runtime/launch.json`。`read` 从保存值（缺失或损坏用默认值）依次应用环境变量和临时选项，返回 `effective`。[Get-LaunchPlan](outputs/Launch.ps1) 按命令选择适用项。完全退出应用再启动验证。
 
-`pointerSize` 为 1–9999 或 auto。手动值可由 Windows 的 `XCURSOR_SIZE` 覆盖，自动值由 [Get-LaunchPointerSize](modules/launch/windows/Wslg-Pointer.ps1) 根据 Windows 和 WSLg 缩放换算。[启动器](outputs/Start-Claude-WSL.ps1) 通过 WSLENV 传递 `CLAUDE_WSLG_POINTER/u` 并恢复环境。[workspace-manager](work/linux/workspace-manager) 优先取已有 `XCURSOR_SIZE`，清空环境、降权后由 [workspace-launch](work/linux/workspace-launch) 调用 [uses_wslg_pointer](modules/launch/linux/wslg-pointer) 识别图形命令及原生对话框的 `/usr/bin/env CLAUDE_NATIVE_DIALOGS=1` 包装，再导出合法尺寸。普通 shell 和 Xfce 不沿用该设置。
+`pointerSize` 为 1–9999 或 auto。手动值可由 Windows 的 `XCURSOR_SIZE` 覆盖，自动值由 [Get-LaunchPointerSize](modules/launch/windows/Wslg-Pointer.ps1) 根据 Windows 和 WSLg 缩放换算。[启动器](outputs/Start-Claude-WSL.ps1) 通过 WSLENV 传递 `CLAUDE_WSLG_POINTER/u` 并恢复环境。[workspace-manager](modules/workspace/linux/workspace-manager) 优先取已有 `XCURSOR_SIZE`，清空环境、降权后由 [workspace-launch](work/linux/workspace-launch) 调用 [uses_wslg_pointer](modules/launch/linux/wslg-pointer) 识别图形命令及原生对话框的 `/usr/bin/env CLAUDE_NATIVE_DIALOGS=1` 包装，再导出合法尺寸。普通 shell 和 Xfce 不沿用该设置。
 
 - [模块说明和三端离线交接测试](modules/launch/README.md)
 - 旧入口 [Preview.cmd](outputs/Preview.cmd) 的参数由 [Start-Preview.ps1](outputs/Start-Preview.ps1) 换成临时选项，测试为 `modules/launch/tests/Test-PreviewEntry.ps1`
@@ -56,7 +56,7 @@
 | 本机开发端口转发 | [forward](modules/forward/README.md) · [Windows 入口](outputs/Forward-Port.cjs) → [转发器](modules/forward/windows/Forward-Port.cjs) → [Linux 桥接](modules/forward/linux/claude-port-bridge) |
 | 面板与代理 | [页面](panel/index.html) → [资源清单](panel/assets.cjs) → [本地 API](panel/server.cjs) → [代理模块](modules/proxy/README.md)（[配置](modules/proxy/panel/config.cjs)、[订阅](modules/subscriptions/README.md)、[代理准备](modules/proxy/windows/prepare-proxy.cjs)、[进程](modules/proxy/windows/Proxy.ps1)） |
 | 固定出口 | [模块与测试](modules/egress/README.md)、[守护](modules/egress/linux/claude-egress-guard)、[状态栏](modules/egress/linux/claude-egress-line) |
-| 隔离与部署 | [工作区](work/linux/workspace-manager)、[路径与权限](work/rebuild/guest/files.json)、[组件依赖](work/rebuild/guest/components.json)。运行 `python -B work/rebuild/guest/deploy.py check-sources` |
+| 隔离与部署 | [工作区](modules/workspace/README.md)、[管理器](modules/workspace/linux/workspace-manager)、[路径与权限](work/rebuild/guest/files.json)、[组件依赖](work/rebuild/guest/components.json)。运行 `python -B work/rebuild/guest/deploy.py check-sources` |
 | 项目与工具 | [项目与文件](modules/projects/README.md)（导入、粘贴、ZIP 导出、历史清理、资源管理器、实时挂载），[面板片段](modules/projects/panel/)，[挂载入口](modules/projects/windows/Mount-Project.ps1)，[管理入口](outputs/Manage-Projects.ps1)、[导入入口](outputs/Import-to-WSL.ps1) |
 | Android 接入 | [模块与测试](modules/access/android/README.md)、[桥接](modules/access/android/linux/claude-android-bridge)、[入口服务](modules/access/android/linux/android-bridge-server.py)、[可选 VPN](modules/access/android/linux/claude-android-vpn) |
 | 远程桌面 | [模块与测试](modules/access/remote-desktop/README.md)、[Linux 控制](modules/access/remote-desktop/linux/claude-remote-control)、[会话](modules/access/remote-desktop/linux/claude-remote-session)、[主机任务安装](work/rebuild/host/Install-DesktopTasks.ps1) |
@@ -68,7 +68,7 @@
 | 桌面集成 | [剪贴板](outputs/Clipboard-Bridge.ps1)（[模块与测试](modules/clipboard/README.md)）、[Xfce](outputs/Start-Trial-Desktop.ps1)（[模块与测试](modules/xfce/README.md)） |
 | 托盘、回复提醒、附件管理 | [托盘与提醒](modules/tray/README.md)、[附件管理](modules/projects/windows/Preview-Imports.ps1)（[兼容入口](outputs/Preview-Imports.ps1)） |
 | 浏览器与文件打开 | [模块说明](modules/open-files/README.md)、[链接与 MIME 分派](modules/open-files/linux/claude_open_files.py)、[离线测试](modules/open-files/tests/test_open_files.py) |
-| 磁盘空间提示 | [Windows 检查](outputs/Disk-Space.ps1)、[Linux 写入检查](work/linux/workspace-manager) 的 `check_disk`，失败码 80 |
+| 磁盘空间提示 | [Windows 检查](outputs/Disk-Space.ps1)、[Linux 写入检查](modules/workspace/linux/workspace-manager) 的 `check_disk`，失败码 80 |
 | 诊断与测试 | [只读诊断](modules/diagnostics/README.md)（[兼容入口](outputs/Diagnose.ps1)、[报告与脱敏](modules/diagnostics/windows/Diagnose.ps1)、[专项测试](modules/diagnostics/tests/Test-Diagnose.ps1)）、[测试指南](work/tests/README.md)、[按路径选择测试](work/tests/select-tests.py) |
 
 ### 面板资源

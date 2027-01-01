@@ -73,7 +73,7 @@ class TestCI(unittest.TestCase):
 
     def test_core(self):
         for path in ("outputs/Setup.ps1", "outputs/Update-Project.ps1", "modules/egress/linux/network.nft",
-                     "modules/forward/linux/claude-port-bridge", "modules/egress/linux/claude-egress-guard", "runtime/subscription.cjs",
+                     "modules/forward/linux/claude-port-bridge", "modules/egress/linux/claude-egress-guard", "modules/workspace/linux/workspace-manager", "runtime/subscription.cjs",
                      "modules/subscriptions/windows/clash-groups.cjs", "work/rebuild/guest/files.json",
                      ".github/workflows/test.yml", "work/tests/select-tests.py", "work/tests/Test-Windows.ps1"):
             self.assertEqual(select(["README.md", path]), full, path)

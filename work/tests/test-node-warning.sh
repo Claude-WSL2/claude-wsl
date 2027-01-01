@@ -10,7 +10,7 @@ fail() { echo "FAIL $*" >&2; exit 1; }
 # Private copies with their fixed paths moved into the temporary directory.
 mkdir -p "$tmp"/{opt/node/bin,shim,home/.local/bin}
 ln -s "$real" "$tmp/opt/node/bin/node"
-sed "s|/opt/node|$tmp/opt/node|g; s|/usr/local/libexec/claude-node|$tmp/shim|g" work/linux/profile.sh >"$tmp/profile"
+sed "s|/opt/node|$tmp/opt/node|g; s|/usr/local/libexec/claude-node|$tmp/shim|g" modules/workspace/linux/profile.sh >"$tmp/profile"
 sed "s|/opt/node|$tmp/opt/node|g" work/linux/claude-node >"$tmp/shim/node"
 chmod 755 "$tmp/shim/node"
 run() { env -i HOME="$tmp/home" "${extra[@]}" /bin/bash -c 'source "$0"; source "$0"; "$@"' "$tmp/profile" "$@"; }
