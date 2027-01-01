@@ -1,8 +1,11 @@
 # 安装、备份与卸载
 
-检查环境、安装和续装、增装组件、备份恢复、卸载，以及清理旧副本。清理旧副本、备份恢复和卸载已迁入本模块，其余代码还在原路径。搬动前先读[迁移规则](../../MODULES.md#迁移一个模块)。
+检查环境、安装和续装、增装组件、备份恢复、卸载，以及清理旧副本。安装、续装和首装脚本还在原路径，其余已迁入本模块。搬动前先读[迁移规则](../../MODULES.md#迁移一个模块)。
 
 - **范围。** [安装器](../../outputs/Setup.ps1)、[环境准备](../../outputs/Assist.ps1)、[首装脚本](../../work/linux/bootstrap.sh)、[服务策略](../../work/linux/policy-rc.d)和[软件源](../../work/linux/ubuntu.sources)。保留 `Setup.ps1` 的参数和 `Claude-WSL.cmd` 原命令。
+- **环境检查。** [Checks.ps1](windows/Checks.ps1) 只读，不启动发行版、代理或服务。`Later` 表示安装过程会处理，不阻止安装。`-CheckOnly -Json` 供面板读取。
+- **前置组件。** [Prerequisites.ps1](windows/Prerequisites.ps1) 由[环境准备](../../outputs/Assist.ps1)点源，用[依赖锁](../../outputs/bootstrap.json)里的本地介质安装 WebView2 和 WSL 2，先核对 SHA-256 和微软签名。缺介质时停止，不下载。改 NAT 前备份 `.wslconfig`。
+- **本地代理程序。** [LocalProxy.ps1](windows/LocalProxy.ps1) 只从本机文件安装 mihomo，并添加只允许本地子网访问的防火墙规则。
 - **首装联网。** 只走已核验的固定出口或经校验的离线介质，见[安装下载](../../modules/download/README.md)。首装脚本忽略已有的 apt 代理例外，不跟随跳转。
 - **传输。** 只发送清单批准的 Linux 来源、首装文件和部署工具，保持相对路径。不发送整个 `modules/`、`runtime/`、开发资料或凭据。`bootstrap.sh` 在部署前引用同级的 `policy-rc.d`，两者一起移动。
 - **续装。** 任何阶段中断都能继续，不丢失个人文件。增装只加所需依赖，不改用户的组件选择。

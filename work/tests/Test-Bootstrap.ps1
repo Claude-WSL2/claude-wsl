@@ -1,4 +1,4 @@
-﻿# Load just the installer functions. All system changes and signature checks are mocked.
+﻿# Loads just the installer functions. All system changes and signature checks are mocked.
 $ErrorActionPreference = 'Stop'
 $source = Join-Path $PSScriptRoot '../../outputs'
 $libraries = 'Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll' | ForEach-Object {
@@ -6,10 +6,7 @@ $libraries = 'Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.
 }
 foreach ($library in $libraries) { $null = [Reflection.Assembly]::LoadFrom($library) }
 Add-Type -Path (Join-Path $source 'Window.cs') -ReferencedAssemblies (@('System.Core','System.Drawing','System.Windows.Forms') + $libraries)
-$ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $source 'Assist.ps1'), [ref]$null, [ref]$null)
-foreach ($fn in $ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -like 'Install-*' }, $false)) {
-    . ([scriptblock]::Create($fn.Extent.Text.Replace('$PSScriptRoot', '$fixture')))
-}
+. (Join-Path $PSScriptRoot '../../modules/setup/windows/Prerequisites.ps1')
 function Get-AuthenticodeSignature($LiteralPath) {
     @{ Status=$status; SignerCertificate=@{Subject=$subject} }
 }
