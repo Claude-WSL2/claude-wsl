@@ -21,7 +21,7 @@ if ($resuming) {
         Assert-Owner $owner
         if ($owner.Account -ine $identity.Name -or $owner.Stage -notin 'Installing','Installed') { throw 'Invalid owner or installation stage.' }
         if ($rebind) {
-            Assert-RemotePinLayout $owner $Workspace
+            $null = Assert-RemotePinLayout $owner $Workspace
             $pins = @(Get-RemotePins $Workspace)
             if ((Get-RemotePinDigest $pins) -ine $RebindTrustedVersion) { throw 'Workspace does not match trusted release.' }
             $owner.PinnedFiles = $pins

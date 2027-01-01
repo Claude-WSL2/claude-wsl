@@ -129,6 +129,12 @@ modules/shortcuts/panel/shortcuts.html
 modules/shortcuts/panel/shortcuts.js
 modules/shortcuts/windows/Shortcuts.ps1
 modules/shortcuts/windows/Start-App.ps1
+modules/subscriptions/linux/read-subscription.py
+modules/subscriptions/linux/receive-subscription.py
+modules/subscriptions/windows/clash-groups.cjs
+modules/subscriptions/windows/subscription.cjs
+modules/subscriptions/windows/vendor/js-yaml.LICENSE
+modules/subscriptions/windows/vendor/js-yaml.min.js
 modules/tray/linux/preview-attention.py
 modules/tray/linux/preview-notify.py
 modules/tray/windows/PreviewShell.cs
@@ -158,8 +164,6 @@ outputs/Manage-Projects.ps1
 outputs/Native-Process.ps1
 outputs/Prepare-Isolated-SSH.ps1
 outputs/program-files.list
-outputs/read-subscription.py
-outputs/receive-subscription.py
 outputs/Setup.ps1
 outputs/Shortcuts.ps1
 outputs/Start-App.ps1
@@ -196,11 +200,8 @@ panel/webview2/Microsoft.Web.WebView2.Core.dll
 panel/webview2/Microsoft.Web.WebView2.WinForms.dll
 panel/webview2/WebView2Loader.dll
 README.md
-runtime/clash-groups.cjs
 runtime/prepare-proxy.cjs
 runtime/subscription.cjs
-runtime/vendor/js-yaml.LICENSE
-runtime/vendor/js-yaml.min.js
 version.txt
 shared/file-transfer/linux/claude_file_transfer.py
 shared/file-transfer/windows/Batch.cs

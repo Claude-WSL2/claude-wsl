@@ -219,8 +219,7 @@ try {
     # access to private state. Keep runtime limited to its shipped code.
     $listed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $note = '\Apanel/updates/\d{4}-\d\d-\d\d-(?:[01]\d|2[0-3])[0-5]\d[0-5]\d-[a-z0-9]+(?:-[a-z0-9]+)*\.json\z'
-    $runtimeFiles = 'runtime/clash-groups.cjs','runtime/prepare-proxy.cjs','runtime/subscription.cjs',
-        'runtime/vendor/js-yaml.LICENSE','runtime/vendor/js-yaml.min.js'
+    $runtimeFiles = 'runtime/prepare-proxy.cjs','runtime/subscription.cjs'
     $programPath = '\A(?:(?:outputs|panel|work/linux|work/rebuild)/.+|Claude-WSL\.cmd|LICENSE|README\.md|version\.txt|\.gitignore|\.gitattributes)\z'
     # apps and access are namespaces. A module itself can be named tests.
     $modulePrefix = '\A(?:modules/(?:(?:apps|access)/|(?!apps/|access/))|shared/)'

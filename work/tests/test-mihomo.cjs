@@ -88,8 +88,7 @@ async function socksNode(name, available = () => true, delay = 0) {
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mihomo-test-'));
 async function main() {
   const dir = path.join(root, 'runtime/proxy');
-  for (const name of ['prepare-proxy.cjs', 'subscription.cjs', 'clash-groups.cjs', 'vendor'])
-    fs.cpSync(path.join(project, 'runtime', name), path.join(root, 'runtime', name), { recursive: true });
+  require('./proxy-files.cjs')(root);
   fs.mkdirSync(dir, { recursive: true });
   const web = http.createServer((q, r) => { r.writeHead(204); r.end(); });
   const site = await new Promise(resolve => web.listen(0, '127.0.0.1', () => resolve(web.address().port)));
@@ -122,7 +121,7 @@ async function main() {
   const localDns = { enable: true, ipv6: false, 'use-system-hosts': false,
     nameserver: resolver, 'default-nameserver': resolver, 'proxy-server-nameserver': resolver };
   // Instrument only the temporary reader, including its short-lived controller.
-  const reader = path.join(root, 'runtime/subscription.cjs');
+  const reader = path.join(root, 'modules/subscriptions/windows/subscription.cjs');
   const localReader = fs.readFileSync(reader, 'utf8')
     .replace(/const PROBE = '[^']+';/, `const PROBE = '${url}';`)
     .replace('dns: { enable: false }', 'dns: ' + JSON.stringify(localDns))

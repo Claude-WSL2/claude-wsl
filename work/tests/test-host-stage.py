@@ -53,9 +53,11 @@ foreach ($pin in $pins) {
 }
 $owner = [pscustomobject]@{ Workspace = $workspace; PinnedFiles = $pins }
 Assert-RemoteBinding $owner $workspace
-if ($pins.Count -ne 10) { throw 'Incomplete staged remote dependencies' }
-foreach ($file in 'Launch.ps1','verified-egress.py','receive-subscription.py','read-subscription.py') {
-    $target = Join-Path $workspace "outputs\$file"
+if ($pins.Count -ne 11) { throw 'Incomplete staged remote dependencies' }
+foreach ($file in 'outputs\Launch.ps1','outputs\verified-egress.py','runtime\subscription.cjs',
+    'modules\subscriptions\windows\subscription.cjs','modules\subscriptions\linux\receive-subscription.py',
+    'modules\subscriptions\linux\read-subscription.py') {
+    $target = Join-Path $workspace $file
     $original = [IO.File]::ReadAllBytes($target)
     try {
         [IO.File]::AppendAllText($target, '# changed after verification')

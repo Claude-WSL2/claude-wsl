@@ -22,7 +22,7 @@
 
 - **旧版直升。** 每个合入版本都要能从五种历史更新器直接升级。[更新器](outputs/Update-Project.ps1)点名的程序入口、源码特征和 22 个 Linux 裸来源保留原名、原路径和真实实现，不能用注释、空文件或两份实现应付检查。
 - **三份清单各管一件事。** [程序清单](outputs/program-files.list)管在线归档，[files.json](work/rebuild/guest/files.json) 管 Linux 来源、目标和权限，[components.json](work/rebuild/guest/components.json) 管选装和软件包。[主机清单](work/rebuild/host/release-files.json)只管离线主机文件。搬动来源时保持安装目标、属主、权限和组件不变，写法见[部署说明](work/rebuild/guest/README.md#来源规则)。
-- **远程绑定。** 远程 SSH 记录了十个启动、代理和订阅文件的摘要。改动这些文件或让它们加载新文件前，先读[远程 SSH](docs/modules/access/remote-ssh.md)。
+- **远程绑定。** 远程 SSH 记录了启动、代理和订阅文件的摘要。改动这些文件或让它们加载新文件前，先读[远程 SSH](docs/modules/access/remote-ssh.md)。
 - **验证。** 运行模块专项测试、`python -B work/rebuild/guest/deploy.py check-sources`、`python -B work/tests/test-guest-sources.py`、`node --test work/tests/test-panel.cjs`。改动清单或旧入口时，在 Windows 另跑 `python -Bu work/tests/test-update-history.py` 和 `python -B work/tests/test-host-stage.py`。
 - **失败。** 停止这一项，保留旧入口。撤销代码时同步撤销来源变更，保留已发布的公告。不以删除发行版代替回退，不回退直连。没有介质、专用环境或守护时标为未验证，不用其他结果代替。
 
@@ -45,7 +45,8 @@
 | 5 | [OpenAI](modules/apps/openai/README.md)、[Cursor 与 Devin](modules/apps/cursor/README.md)、[Chrome](modules/apps/chrome/README.md)、[开发工具](modules/dev-tools/README.md)、[开发数据库](modules/dev-data/README.md) | 已迁移 |
 | 6 | [本机 SSH](modules/access/local-ssh/README.md)、[远程桌面](modules/access/remote-desktop/README.md)、[Android](modules/access/android/README.md) | 已迁移 |
 | 6 | [远程 SSH](docs/modules/access/remote-ssh.md) | 固定在主机恢复目录，不搬 |
-| 7 | [订阅](docs/modules/subscriptions.md)、[代理](docs/modules/proxy.md)、[固定出口](docs/modules/egress.md)、[隔离工作区](docs/modules/workspace.md)、[安装与卸载](docs/modules/setup.md) | 原路径，风险最高 |
+| 7 | [订阅](modules/subscriptions/README.md) | 已迁移 |
+| 7 | [代理](docs/modules/proxy.md)、[固定出口](docs/modules/egress.md)、[隔离工作区](docs/modules/workspace.md)、[安装与卸载](docs/modules/setup.md) | 原路径，风险最高 |
 | 8 | 整包验收见[测试指南](work/tests/README.md)和[升级基线](modules/program-update/tests/update-baseline.md) | 迁移完成后做 |
 
 本机 RDP 桌面和 T3 启动器已从仓库移除，不再列为模块。
