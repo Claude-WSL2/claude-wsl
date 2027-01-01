@@ -39,26 +39,46 @@ node)
     ;;
 firefox)
     if [[ -x /opt/firefox/firefox && "$update" != --update ]]; then exit 0; fi
-    url='https://download.mozilla.org/?product=firefox-latest-ssl&os=linux64&lang=en-US'
-    if [[ -x /opt/firefox/firefox ]]; then
-        latest=$(curl --silent --show-error --connect-timeout 15 --max-time 60 -o /dev/null -w '%{redirect_url}' "$url" |
-            sed -n 's#.*/releases/\([0-9.]*\)/.*#\1#p')
-        [[ -n "$latest" ]] || { printf 'Could not read the latest Firefox version.\n' >&2; exit 1; }
-        if [[ "$(/opt/firefox/firefox --version)" == "Mozilla Firefox $latest" ]]; then
-            printf 'Firefox is current: %s\n' "$latest"
-            exit 0
-        fi
-        if pgrep -f '^/opt/firefox/firefox' >/dev/null; then printf 'Close Firefox before updating it.\n' >&2; exit 1; fi
+    # https://support.mozilla.org/kb/manually-install-firefox-linux
+    key=/etc/apt/keyrings/packages.mozilla.org.asc  # Mozilla's own paths, so a source added by hand does not conflict.
+    source=mozilla.sources
+    fetch --retry 3 --retry-all-errors --max-time 60 https://packages.mozilla.org/apt/repo-signing-key.gpg -o "$download_dir/mozilla.asc"
+    # apt trusts every key in the file, so it must hold this one only.
+    if [[ "$(gpg --batch --with-colons --show-keys "$download_dir/mozilla.asc" | awk -F: '$1=="pub" {p=1} $1=="fpr" && p {print $10; p=0}')" != \
+          35BAA0B33E9EB396F59CA838C0BA5CE6DC6315A3 ]]; then
+        printf 'Mozilla 软件源的签名密钥不对，没有安装 Firefox。\n' >&2
+        exit 1
     fi
-    downloaded=false
-    for attempt in {1..4}; do
-        if fetch --continue-at - --max-time 900 "$url" -o "$download_dir/firefox.tar"; then downloaded=true; break; fi
-        printf 'Firefox transfer interrupted; retrying from the last received byte.\n' >&2
-        sleep 3
-    done
-    [[ "$downloaded" == true ]] || exit 1
-    tar -tf "$download_dir/firefox.tar" >/dev/null || { rm -f -- "$download_dir/firefox.tar"; exit 1; }
-    replace /opt/firefox "$download_dir/firefox.tar" firefox
+    install -D -m 0644 "$download_dir/mozilla.asc" "$key"
+    # Only Firefox comes from Mozilla, and never the Snap placeholder of Ubuntu.
+    printf 'Package: %s\nPin: %s\nPin-Priority: %s\n\n' '*' 'origin packages.mozilla.org' -1 \
+        'firefox*' 'origin packages.mozilla.org' 1000 'firefox*' 'release o=Ubuntu' -1 >/etc/apt/preferences.d/mozilla
+    printf 'Types: deb\nURIs: https://packages.mozilla.org/apt\nSuites: mozilla\nComponents: main\nArchitectures: amd64\nSigned-By: %s\n' \
+        "$key" >"$download_dir/$source"
+    # Refresh this source alone. Other tools only get to see it once it has worked.
+    export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
+    apt-get -o Dir::Etc::sourcelist="$download_dir/$source" -o Dir::Etc::sourceparts=- \
+        -o APT::Get::List-Cleanup=false -o APT::Update::Error-Mode=any update
+    install -m 0644 "$download_dir/$source" /etc/apt/sources.list.d/
+    installed=$(dpkg-query -W -f='${db:Status-Status} ${Version}' firefox 2>/dev/null || true)
+    candidate=$(apt-cache policy firefox | awk '/Candidate:/ {print $2}')
+    if [[ "$installed" != "installed $candidate" || "$(readlink /opt/firefox)" != /usr/lib/firefox ]]; then
+        # New files under a running Firefox break its open windows. Maintenance may only read command lines.
+        if pgrep -f '^(/opt|/usr/lib)/firefox/firefox' >/dev/null; then
+            printf 'Firefox 正在运行，这次没有更新它。请先保存工作并关闭 Firefox，再更新一次。\n' >&2
+            exit 1
+        fi
+        apt-get -y --no-install-recommends --allow-downgrades --allow-change-held-packages install firefox
+        /usr/lib/firefox/firefox --version
+        # Everything starts /opt/firefox. Earlier versions unpacked a download there; profiles are elsewhere.
+        rm -rf -- /opt/firefox.old
+        if [[ -e /opt/firefox && ! -L /opt/firefox ]]; then mv -T -- /opt/firefox /opt/firefox.old; fi
+        ln -sfnT /usr/lib/firefox /opt/firefox
+        rm -rf -- /opt/firefox.old
+    fi
+    # The package's own menu entry starts "firefox". Keep it on the same profile.
+    ln -sfn claude-browser /usr/local/bin/firefox
+    apt-mark hold firefox  # It only changes here.
     ;;
 *) printf 'Expected node or firefox.\n' >&2; exit 2 ;;
 esac

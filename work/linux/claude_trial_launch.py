@@ -44,7 +44,7 @@ def prepare():
 def conflict(app):
     # Only a main process in this user's isolated namespace and using the
     # requested profile can intercept a launch. Ignore helpers and test profiles.
-    binary = FIREFOX if app == BROWSER else CLAUDE
+    binary = os.path.realpath(FIREFOX) if app == BROWSER else CLAUDE  # A link to the package.
     namespace = os.readlink('/proc/self/ns/net')
     for proc in PROC.glob('[0-9]*'):
         try:

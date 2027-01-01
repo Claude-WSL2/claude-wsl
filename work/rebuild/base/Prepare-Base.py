@@ -20,7 +20,7 @@ LOCK = HERE / "base-lock.json"
 SEED = HERE.parents[1] / "ubuntu-24.04.wsl"
 SEED_SHA = "bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e"
 HOSTS = {"archive.ubuntu.com", "security.ubuntu.com", "dl.google.com",
-         "downloads.claude.ai", "downloads.cursor.com", "persistent.oaistatic.com"}
+         "downloads.claude.ai", "downloads.cursor.com", "packages.mozilla.org", "persistent.oaistatic.com"}
 os.environ["WSL_UTF8"] = "1"
 
 

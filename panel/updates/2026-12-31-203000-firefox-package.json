@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-31",
+  "items": [
+    {
+      "icon": "files",
+      "title": "Firefox 改从 Mozilla 官方软件源安装和更新",
+      "summary": "安装和更新 Firefox 时会核对 Mozilla 的签名，内容被改动过就不会装上。",
+      "detail": "先更新 Linux 环境，再在“维护”页更新应用和系统补丁，已安装的 Firefox 会自动换成官方软件包，需要重新下载一次。书签、登录和设置都保留。请先关闭 Firefox，否则这次会跳过它。连不上 Mozilla 时，原来的 Firefox 照常可用，其他应用也照常更新。"
+    }
+  ]
+}

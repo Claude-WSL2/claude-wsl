@@ -115,7 +115,12 @@ def conflicts(app, root):
     (proc / 'ns').mkdir(parents=True)
     (proc / 'ns/net').symlink_to(os.readlink('/proc/self/ns/net'))
     (proc / 'stat').write_text('123 (test)' + ' 0' * 20)
-    (proc / 'exe').symlink_to(app.FIREFOX)
+    # The usual path is a link to the package. The kernel reports the program behind it.
+    package = root / 'lib/firefox'
+    package.mkdir(parents=True)
+    (root / 'opt-firefox').symlink_to(package)
+    app.FIREFOX = str(root / 'opt-firefox/firefox')
+    (proc / 'exe').symlink_to(package.resolve() / 'firefox')
     (proc / 'environ').write_bytes(b'DISPLAY=:0\0')
     argv = proc / 'cmdline'
     firefox = b'firefox\0--profile\0' + os.fsencode(app.PROFILE)
