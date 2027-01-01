@@ -53,8 +53,9 @@ foreach ($pin in $pins) {
 }
 $owner = [pscustomobject]@{ Workspace = $workspace; PinnedFiles = $pins }
 Assert-RemoteBinding $owner $workspace
-if ($pins.Count -ne 11) { throw 'Incomplete staged remote dependencies' }
+if ($pins.Count -ne 13) { throw 'Incomplete staged remote dependencies' }
 foreach ($file in 'outputs\Launch.ps1','outputs\verified-egress.py','runtime\subscription.cjs',
+    'modules\proxy\windows\Proxy.ps1','modules\proxy\windows\prepare-proxy.cjs',
     'modules\subscriptions\windows\subscription.cjs','modules\subscriptions\linux\receive-subscription.py',
     'modules\subscriptions\linux\read-subscription.py') {
     $target = Join-Path $workspace $file

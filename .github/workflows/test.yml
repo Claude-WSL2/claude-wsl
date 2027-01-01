@@ -152,7 +152,7 @@ jobs:
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File modules\access\remote-desktop\tests\Test-DesktopTasks.ps1
       - name: Proxy lifecycle in Windows PowerShell 5.1
         shell: cmd
-        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-ProxyRestart.ps1
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File modules\proxy\tests\Test-ProxyRestart.ps1
       - name: Every script parses in Windows PowerShell 5.1
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-Syntax.ps1

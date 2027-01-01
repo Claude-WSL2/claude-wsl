@@ -13,4 +13,4 @@
 node --test work/tests/test-download-route.cjs
 ```
 
-`work/tests/` 下的同名测试转到本模块的 `tests/`。Windows 另跑 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File work/tests/Test-OfflineMihomo.ps1`。再跑 [Test-Download.ps1](tests/Test-Download.ps1)，它覆盖代理失联、错误出口、线路不佳、断点续传、校验错误和旧的续传文件，不需要 WSL，也可在 Linux 用 `pwsh` 运行。加 `-Mihomo <程序路径>` 可另测临时代理，CI 不跑这一项。**扩大排查：** 线路生成看[代理](../../docs/modules/proxy.md)，续装看[安装](../../docs/modules/setup.md)。
+`work/tests/` 下的同名测试转到本模块的 `tests/`。Windows 另跑 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File work/tests/Test-OfflineMihomo.ps1`。再跑 [Test-Download.ps1](tests/Test-Download.ps1)，它覆盖代理失联、错误出口、线路不佳、断点续传、校验错误和旧的续传文件，不需要 WSL，也可在 Linux 用 `pwsh` 运行。加 `-Mihomo <程序路径>` 可另测临时代理，CI 不跑这一项。**扩大排查：** 线路生成看[代理](../proxy/README.md)，续装看[安装](../../docs/modules/setup.md)。

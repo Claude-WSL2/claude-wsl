@@ -72,7 +72,7 @@ def exercise(folder, seat):
     (folder / window).write_text(code, encoding='utf-8')
     (out / 'Disk-Space.ps1').write_text('function Get-SpaceProblem { return $null }')
     original = (ROOT / 'outputs/Start-Claude-WSL.ps1').read_text(encoding='utf-8-sig')
-    start = original[:original.index('$taskLock = Open-ProxyLock')] + r"""
+    start = original[:original.index(". (Join-Path $taskRoot 'modules/proxy/windows/Proxy.ps1')")] + r"""
 $taskGateway = '127.0.0.1'
 function Invoke-FakeGuest {
     if ($args -contains 'ensure') {

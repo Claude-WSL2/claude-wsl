@@ -22,7 +22,9 @@ function Read-Owner {
 # Launch stays last for provisioning.
 $script:RemoteDependencies = @(
     'outputs\Start-Claude-WSL.ps1'
+    'modules\proxy\windows\Proxy.ps1'
     'runtime\prepare-proxy.cjs'
+    'modules\proxy\windows\prepare-proxy.cjs'
     'runtime\proxy\mihomo.exe'
     'runtime\subscription.cjs'
     'modules\subscriptions\windows\subscription.cjs'
@@ -46,12 +48,16 @@ $script:RemoteFormerDependencies = @(
     'outputs\read-subscription.py'
     'outputs\Launch.ps1'
 )
+# The release that moved only the subscription module.
+$script:RemoteSubscriptionDependencies = @($script:RemoteDependencies | Where-Object { $_ -notlike 'modules\proxy\*' })
 $script:RemoteFormerLayouts = @(
     ,$script:RemoteFormerDependencies[0..2]
     ,$script:RemoteFormerDependencies[0..5]
     ,($script:RemoteFormerDependencies[0..5] + $script:RemoteFormerDependencies[9])
     ,$script:RemoteFormerDependencies[0..8]
     ,$script:RemoteFormerDependencies
+    ,$script:RemoteSubscriptionDependencies[0..9]
+    ,$script:RemoteSubscriptionDependencies
 )
 
 function Resolve-RemoteWorkspace([string]$Workspace) {
