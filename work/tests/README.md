@@ -107,6 +107,7 @@ python3 -B modules/access/local-ssh/tests/test_local_ssh.py   # 需要 OpenSSH �
 pwsh -NoProfile -File modules/access/local-ssh/tests/Test-LocalSsh.ps1
 python3 -B modules/access/remote-desktop/tests/test_remote_desktop.py
 pwsh -NoProfile -File modules/access/remote-desktop/tests/Test-DesktopTasks.ps1
+pwsh -NoProfile -File work/tests/Test-RemoteClients.ps1
 pwsh -NoProfile -File work/tests/Test-Diagnose.ps1
 pwsh -NoProfile -File modules/xfce/tests/Test-XfceLaunch.ps1
 bash work/tests/apt-fixture.sh
