@@ -24,6 +24,12 @@
 2. 用 `seat_windows` 对照进程号和窗口，再用 `seat_observe` 或 `seat_screenshot` 检查控件和画面。按 Ctrl+U 后原生对话框可能在后台。结合 `dialogHost`、`#32770` 和标题定位，切换后重新确认焦点再输入。结果不确定时先观察，不重复按键。
 3. 结束或失败都在同一连接调用 `debug_stop`，按[故障检查](https://github.com/ya-hu666/anode-wslg-tests/blob/main/harness/README.md#失败时检查)核对账户、3389、RDP 和防火墙。空闲 180 秒或从启动起 660 秒后自动回收。禁止自动切到日常桌面或回退直连。
 
+多个任务共用隐藏桌面时按顺序排队，不抢占、不中断，也不替其他任务取消。以下工具和字段需要带队列的守护版本，连接里没有 `debug_queue` 时先重载 MCP。
+
+- `debug_status` 的 `active` 只表示本连接已启动，还要看 `desktopBusy`、`queueState` 和 `recoveryPending`。`debug_start` 返回 `queued` 表示仍在排队，此时不能操作桌面。
+- 等待时用 `debug_wait` 或间隔查询 `debug_queue`。状态变为 `ready` 后，重新核对被测检出和哈希，按原参数再次调用 `debug_start`，确认 `active=true` 再操作。不再需要时用 `debug_cancel` 退出排队。
+- 排队时断线，由原任务用首次返回的 `resumeToken` 调用 `debug_resume` 恢复。这个凭据不得写进聊天、日志或仓库。已启动的会话断线后必须清理，恢复结果未确认时停止，不要删除队列或锁。
+
 ### 专项回归：原生选图和 Explorer 拖入
 
 先关闭 MCP 调试会话并确认守护任务恢复。在**实际被测的可信 Claude-WSL 检出根目录**用普通 PowerShell 运行。工具读取当前工作区的桥接源码，包括未提交的修改。
@@ -46,7 +52,7 @@ Explorer 和 OLE 覆盖窗口使用同一 Windows 账户。原生文件选择器
 
 在 Windows 源码检出根目录运行，使用 Python 3.10+ 和 Windows PowerShell 5.1。用 `python -B work/tests/test-desktop-launch.py` 在非交互窗口站验证面板启动、连续点击、最小化恢复及退出，需安装 pywin32 和 Node.js。该测试使用模拟的 WSL 命令和窗口，不覆盖真实客户端焦点或退出快捷键。
 
-在 Windows PowerShell 5.1 中用 `powershell.exe -NoProfile -STA -File work/tests/Test-PreviewNotify.ps1` 检查提醒协议、出口状态和离屏坐标。已有 Claude-WSL 测试环境时，用 `python -B work/tests/preview-attention.py` 在断网的独立 Xtigervnc 和临时主目录中运行 Linux 文件选择服务、Fcitx 和模拟按钮测试，需安装 at-spi2-core。用 `python -B work/tests/preview-safety.py` 检查附件清理保护。上述测试不验证真实聊天回复、Windows 横幅可见性或物理显示器切换。
+在 Windows PowerShell 5.1 中用 `powershell.exe -NoProfile -STA -File modules/tray/tests/Test-PreviewNotify.ps1` 检查提醒协议、出口状态和离屏坐标。已有 Claude-WSL 测试环境时，用 `python -B modules/tray/tests/preview-attention.py` 在断网的独立 Xtigervnc 和临时主目录中运行 Linux 文件选择服务、Fcitx 和模拟按钮测试，需安装 at-spi2-core。用 `python -B work/tests/preview-safety.py` 检查附件清理保护和通知协议。上述测试不验证真实聊天回复、Windows 横幅可见性或物理显示器切换。
 
 下列后台测试无参数时默认断网，使用内存 OLE 对象和独立 Linux 桌面验证拖放、悬停取消、私有粘贴及文件选择协议。
 
