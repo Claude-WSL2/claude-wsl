@@ -4,7 +4,7 @@
 set -euo pipefail
 [[ "$EUID" == 0 && -e /.dockerenv ]] || { echo 'Use a disposable Ubuntu 24.04 container.' >&2; exit 1; }
 linux=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../linux" && pwd)
-shared=$linux/../../../work/linux
+shared=$linux/../../workspace/linux
 sources=/etc/apt/sources.list.d
 export LC_ALL=C.UTF-8
 mkdir -p /run/claude-workspace

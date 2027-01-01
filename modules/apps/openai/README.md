@@ -8,4 +8,4 @@ ChatGPT（含 Codex）的隔离入口和配套文件，属于 `apps` 组件。�
 - **Computer Use。** [启动脚本](linux/computer-use-linux-mcp)从指定 `DISPLAY` 的桌面进程读取当前 D-Bus 地址，找不到时沿用继承的环境并在 stderr 说明。
 - **个人配置。** `~/.codex/config.toml` 不由部署覆盖。
 
-运行 `python3 -B modules/apps/openai/tests/test_openai.py`（Linux，离线，不启动应用）。启动分派另由一次性环境的 `work/tests/test-xfce-desktop.py` 覆盖。**扩大排查：** 工作区里的挂载和守护套接字看[隔离工作区](../../../docs/modules/workspace.md)。
+运行 `python3 -B modules/apps/openai/tests/test_openai.py`（Linux，离线，不启动应用）。启动分派另由一次性环境的 `work/tests/test-xfce-desktop.py` 覆盖。**扩大排查：** 工作区里的挂载和守护套接字看[隔离工作区](../../workspace/README.md)。
