@@ -14,7 +14,5 @@ function Start-NativeProcess([string]$File, [string[]]$Arguments, [switch]$Redir
     }
     & $native $File -WorkingDirectory $WorkingDirectory $Arguments
 }
-$source = [IO.File]::ReadAllText((Join-Path $project 'outputs/Setup.ps1'))
-$start = $source.IndexOf('function Copy-GuestSources')
-. ([scriptblock]::Create($source.Substring($start, $source.IndexOf('function Test-Installed', $start) - $start)))
+. (Join-Path $project 'modules/setup/windows/Install.ps1')
 Copy-GuestSources

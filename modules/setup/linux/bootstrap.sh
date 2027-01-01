@@ -38,12 +38,13 @@ ipv4() {
 [[ $proxy_url =~ ^http://([0-9.]+):([1-9][0-9]{0,4})$ ]] || usage
 ((BASH_REMATCH[2] <= 65535)) && ipv4 "${BASH_REMATCH[1]}" && ipv4 "$expected_ip" || usage
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-deploy=$here/../rebuild/guest/deploy.py
+deploy=$here/../../../work/rebuild/guest/deploy.py
 [[ "$(. /etc/os-release; printf '%s' "$ID-$VERSION_ID")" == ubuntu-24.04 ]] ||
     { printf 'Ubuntu 24.04 is required.\n' >&2; exit 1; }
 
 # APT_CONFIG is read before apt.conf.d and apt.conf. Skip both: per-host DIRECT
 # and proxy auto-detection take precedence even over a generic -o Proxy.
+# Retries use the same proxy. The exit is verified again after every command.
 scratch=$(mktemp -d /tmp/claude-apt.XXXXXXXX)
 trap 'rm -rf -- "$scratch"' EXIT
 chmod 0755 "$scratch"
@@ -58,7 +59,7 @@ Dir::Etc::main "$scratch/empty/apt.conf";
 Dir::Etc::sourcelist "$scratch/ubuntu.sources";
 Dir::Etc::sourceparts "$scratch/empty";
 Acquire::Languages "none";
-Acquire::Retries "0";
+Acquire::Retries "2";
 APT::Update::Error-Mode "any";
 Acquire::http::Proxy "$proxy_url";
 Acquire::https::Proxy "$proxy_url";

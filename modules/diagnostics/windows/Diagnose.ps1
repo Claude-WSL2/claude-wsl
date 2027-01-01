@@ -449,7 +449,7 @@ $readProject = {
         $text = if ($file) { [IO.File]::ReadAllText($file.FullName).Trim() }
         if ($text -match '^([0-9a-f]{7})[0-9a-f]{33} (\d{4}-\d\d-\d\d)') { "$($Matches[2])，$($Matches[1])" } elseif ($text) { 'Git 克隆' } else { '没有版本记录' }
     }
-    $prints = foreach ($path in 'Claude-WSL.cmd', 'outputs/Setup.ps1', 'outputs/Start-Claude-WSL.ps1', 'outputs/Window.ps1', 'outputs/Window.cs', 'panel/server.cjs', 'panel/system.cjs', 'panel/config.cjs', 'runtime/prepare-proxy.cjs', 'runtime/subscription.cjs', 'modules/egress/linux/claude-egress-guard', 'work/linux/bootstrap.sh') {
+    $prints = foreach ($path in 'Claude-WSL.cmd', 'outputs/Setup.ps1', 'outputs/Start-Claude-WSL.ps1', 'outputs/Window.ps1', 'outputs/Window.cs', 'panel/server.cjs', 'panel/system.cjs', 'panel/config.cjs', 'runtime/prepare-proxy.cjs', 'runtime/subscription.cjs', 'modules/egress/linux/claude-egress-guard', 'modules/setup/linux/bootstrap.sh') {
         try {
             $digest = Get-Print $path
             "$path $($digest.Substring(0, [Math]::Min(8, $digest.Length)))"

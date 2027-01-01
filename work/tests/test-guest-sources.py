@@ -36,7 +36,7 @@ class ReleaseSources(unittest.TestCase):
     def test_release(self):
         root = BUILD.parent.parent
         expected = rebuild.guest_sources()
-        for name in ('work/linux/bootstrap.sh', 'work/linux/policy-rc.d'):
+        for name in ('modules/setup/linux/bootstrap.sh', 'modules/setup/linux/policy-rc.d'):
             expected[name] = root / name
         content = {name: path.read_bytes() for name, path in expected.items()}
         names = deploy.source_names(deploy.load_rows())

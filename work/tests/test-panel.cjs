@@ -28,7 +28,8 @@ async function fixture(t, overrides = {}, prepare = () => {}) {
   fs.mkdirSync(path.join(root, 'work/rebuild/guest'), { recursive: true });
   fs.copyFileSync(path.join(project, 'work/rebuild/guest/components.json'), path.join(root, 'work/rebuild/guest/components.json'));
   fs.mkdirSync(path.join(root, 'work/linux'));
-  for (const file of ['work/linux/x', 'work/linux/bootstrap.sh', 'work/linux/policy-rc.d', 'work/rebuild/guest/deploy.py'])
+  fs.mkdirSync(path.join(root, 'modules/setup/linux'), { recursive: true });
+  for (const file of ['work/linux/x', 'modules/setup/linux/bootstrap.sh', 'modules/setup/linux/policy-rc.d', 'work/rebuild/guest/deploy.py'])
     fs.writeFileSync(path.join(root, file), 'fixture');
   fs.writeFileSync(path.join(root, 'work/rebuild/guest/files.json'), JSON.stringify([{ component: 'core', source: 'x', path: '/x' }]));
   if (overrides.version) fs.writeFileSync(path.join(root, 'version.txt'), overrides.version);
@@ -1065,7 +1066,7 @@ test('guest transfer validates before staging and sends only the declared binary
   const mod = 'modules/demo/linux/x';
   const grouped = ['modules/apps/demo/linux/x', 'modules/access/demo/linux/x', 'shared/demo/linux/x'];
   const expected = [manifest, 'work/rebuild/guest/components.json', 'work/rebuild/guest/deploy.py',
-    'work/linux/bootstrap.sh', 'work/linux/policy-rc.d', 'work/linux/x', mod, ...grouped];
+    'modules/setup/linux/bootstrap.sh', 'modules/setup/linux/policy-rc.d', 'work/linux/x', mod, ...grouped];
   for (const name of [...expected, 'runtime/proxy/private', 'modules/demo/README.md', mod + '.test',
     'modules/apps/demo/tests/unit.py', 'modules/access/demo/README.md', 'shared/demo/linux/unlisted',
     'work/linux/private', 'work/rebuild/guest/debug.py']) {
@@ -1123,7 +1124,7 @@ test('guest transfer validates before staging and sends only the declared binary
   assert.throws(() => guestSources(root));
   fs.unlinkSync(file('shared/demo'));
   fs.renameSync(file('real'), file('shared/demo'));
-  fs.unlinkSync(file('work/linux/policy-rc.d'));
+  fs.unlinkSync(file('modules/setup/linux/policy-rc.d'));
   assert.throws(() => guestSources(root));
 });
 

@@ -24,17 +24,17 @@ if [[ "$part" != inside ]]; then
     unset no_proxy NO_PROXY
     apt_fixture=(-o "Acquire::https::Proxy=$APT_FIXTURE" -o Acquire::https::CaInfo=/tmp/host-ca.crt
         -o Acquire::https::AllowRedirect=false -o Dir::Etc::sourceparts=-
-        -o "Dir::Etc::sourcelist=$src/work/linux/ubuntu.sources" -o APT::Update::Error-Mode=any)
+        -o "Dir::Etc::sourcelist=$src/modules/setup/linux/ubuntu.sources" -o APT::Update::Error-Mode=any)
     apt-get "${apt_fixture[@]}" update >/dev/null
     apt-get "${apt_fixture[@]}" install -y --no-install-recommends curl ca-certificates >/dev/null
     update-ca-certificates >/dev/null 2>&1
     echo '== install core only'
-    if bash "$src/work/linux/bootstrap.sh" --ip 8.8.8.8 --try-proxy http://127.0.0.1:9 --with core >"$work/apt.log" 2>&1; then
+    if bash "$src/modules/setup/linux/bootstrap.sh" --ip 8.8.8.8 --try-proxy http://127.0.0.1:9 --with core >"$work/apt.log" 2>&1; then
         echo 'FAIL installed with a dead proxy'; exit 1
     fi
     grep -q 'Fixed exit verification failed' "$work/apt.log"
     echo 'Acquire::https::Proxy::archive.ubuntu.com "http://127.0.0.1:9";' >/etc/apt/apt.conf.d/99old-proxy
-    NO_PROXY='*' no_proxy='*' bash "$src/work/linux/bootstrap.sh" --ip 8.8.8.8 --proxy "$APT_FIXTURE" --with core >"$work/apt.log" 2>&1 || { tail -40 "$work/apt.log"; exit 1; }
+    NO_PROXY='*' no_proxy='*' bash "$src/modules/setup/linux/bootstrap.sh" --ip 8.8.8.8 --proxy "$APT_FIXTURE" --with core >"$work/apt.log" 2>&1 || { tail -40 "$work/apt.log"; exit 1; }
     rm /etc/apt/apt.conf.d/99old-proxy
     tail -2 "$work/apt.log"
     grep -q claude-workspace /home/claude/.bashrc
@@ -251,7 +251,7 @@ settings.write_text(json.dumps({**data, 'model': 'opus'}, indent=2))
 written.write_text(json.dumps({**json.loads(written.read_text()), str(settings): 'older release'}))
 PY
 cp "$settings" "$work/settings.json"
-workspace admin /bin/bash "$src/work/linux/bootstrap.sh" --packages-only --with desktop,ssh,devtools,devdata >"$work/apt.log" 2>&1 || { tail -40 "$work/apt.log"; exit 1; }
+workspace admin /bin/bash "$src/modules/setup/linux/bootstrap.sh" --packages-only --with desktop,ssh,devtools,devdata >"$work/apt.log" 2>&1 || { tail -40 "$work/apt.log"; exit 1; }
 python3 "$src/work/rebuild/guest/deploy.py" install --with desktop,ssh,devtools,devdata 2>/dev/null
 grep -q '^# mine' /home/claude/.bashrc
 [[ "$(diff "$work/settings.json" "$settings" | grep -c '^>')" == 2 && "$(stat -c '%U %a' "$settings")" == 'claude 600' ]]
