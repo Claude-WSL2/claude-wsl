@@ -277,6 +277,7 @@ assert drop["fetch"].__code__.co_filename == "/usr/local/libexec/claude_drop_con
 bridge = runpy.run_path("/usr/local/libexec/claude-clipboard-bridge")
 assert bridge["content"]["relative_files"].__code__.co_filename == "/usr/local/libexec/claude_clipboard_content.py"
 '
+runuser -u claude -- python3 -B "$src/modules/tray/tests/test-notify.py"
 for pass in 1 2; do
     sleep 1  # The installer names backup archives with second resolution.
     python3 "$src/work/rebuild/guest/deploy.py" install
