@@ -20,7 +20,7 @@ LAUNCH = (r"^modules/launch/((panel/)?launch\.cjs"
           r"|((work/)?linux/)?claude_(trial_)?launch\.py)\Z")
 CORE = r"^\.github/|^work/tests/(select-tests\.py|test-ci\.py|Test-Windows\.ps1|panel-live\.cjs)$"
 GUEST = r"^work/linux/|^work/rebuild/guest/|^work/tests/(guest-e2e\.sh|fake-proxy\.py|xfce-input\.sh|test-xfce-.*\.py)$"
-RESUME = r"^outputs/Setup\.ps1$|^work/linux/bootstrap\.sh$|^work/rebuild/guest/|^work/tests/(setup-resume\.sh|fake-wsl\.sh|Run-Setup\.ps1)$"
+RESUME = r"^outputs/Setup\.ps1$|^modules/setup/|^work/rebuild/guest/|^work/tests/(setup-resume\.sh|fake-wsl\.sh|Run-Setup\.ps1)$"
 # Not part of the installed product, or covered by the linux and windows jobs.
 NO_WSL = r"^outputs/(Diagnose|Update-Project|Window)\.(ps1|cs)$|^panel/(webview2/|logo\.)|^work/rebuild/(?!guest/)|^work/tests/(?!Test-Windows\.ps1$|panel-live\.cjs$)"
 

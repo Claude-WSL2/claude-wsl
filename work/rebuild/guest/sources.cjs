@@ -6,7 +6,7 @@ const { execFileSync } = require('node:child_process');
 const manifest = 'work/rebuild/guest/files.json';
 const components = 'work/rebuild/guest/components.json';
 const required = [manifest, components, 'work/rebuild/guest/deploy.py',
-  'work/linux/bootstrap.sh', 'work/linux/policy-rc.d'];
+  'modules/setup/linux/bootstrap.sh', 'modules/setup/linux/policy-rc.d'];
 
 function validPart(name) {
   return /^[A-Za-z0-9_.+-]+$/.test(name) && !name.endsWith('.') &&

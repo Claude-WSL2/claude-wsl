@@ -28,6 +28,7 @@ apt-get() {
         grep -Fxq "Acquire::$scheme::Proxy \"$route\";" "$APT_CONFIG" || exit 13
         grep -Fxq "Acquire::$scheme::AllowRedirect \"false\";" "$APT_CONFIG" || exit 14
     done
+    grep -Fxq 'Acquire::Retries "2";' "$APT_CONFIG" || exit 18
     grep -q 'Dir::Etc::parts ".*/empty";' "$APT_CONFIG" || exit 15
     grep -q 'Dir::Etc::main ".*/empty/apt.conf";' "$APT_CONFIG" || exit 16
     grep -q 'Dir::Etc::sourceparts ".*/empty";' "$APT_CONFIG" || exit 17

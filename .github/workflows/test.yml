@@ -89,7 +89,7 @@ jobs:
       - run: python3 -B modules/workspace/tests/test_workspace.py
       - run: python3 -B modules/setup/tests/retired_files.py
       - run: pwsh -NoProfile -File modules/setup/tests/Test-Backup.ps1
-      - run: bash work/tests/test-apt.sh
+      - run: bash modules/setup/tests/test-apt.sh
       - run: python3 -B work/tests/test-fake-proxy.py
       - run: bash work/tests/test-disk-check.sh
       - run: python3 -B work/rebuild/guest/deploy.py check-sources

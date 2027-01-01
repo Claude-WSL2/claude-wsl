@@ -128,8 +128,12 @@ modules/projects/windows/ProjectDirectory.cs
 modules/proxy/panel/config.cjs
 modules/proxy/windows/prepare-proxy.cjs
 modules/proxy/windows/Proxy.ps1
+modules/setup/linux/bootstrap.sh
+modules/setup/linux/policy-rc.d
+modules/setup/linux/ubuntu.sources
 modules/setup/windows/Backup.ps1
 modules/setup/windows/Checks.ps1
+modules/setup/windows/Install.ps1
 modules/setup/windows/LocalProxy.ps1
 modules/setup/windows/OldVersions.ps1
 modules/setup/windows/Prerequisites.ps1
@@ -231,7 +235,6 @@ runtime/subscription.cjs
 version.txt
 shared/file-transfer/linux/claude_file_transfer.py
 shared/file-transfer/windows/Batch.cs
-work/linux/bootstrap.sh
 work/linux/claude-browser
 work/linux/claude-clipboard-bridge
 work/linux/claude-clipboard-files
@@ -256,8 +259,6 @@ work/linux/icon-trial-claude.desktop
 work/linux/icon-trial-files.desktop
 work/linux/icon-trial-firefox.desktop
 work/linux/icon-trial-terminal.desktop
-work/linux/policy-rc.d
-work/linux/ubuntu.sources
 work/linux/verify-desktop-isolation.py
 work/linux/workspace-launch
 work/rebuild/base/base-lock.json

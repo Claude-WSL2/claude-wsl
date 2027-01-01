@@ -47,7 +47,7 @@
 | 6 | [本机 SSH](modules/access/local-ssh/README.md)、[远程桌面](modules/access/remote-desktop/README.md)、[Android](modules/access/android/README.md) | 已迁移 |
 | 6 | [远程 SSH](docs/modules/access/remote-ssh.md) | 固定在主机恢复目录，不搬 |
 | 7 | [订阅](modules/subscriptions/README.md)、[代理](modules/proxy/README.md)、[固定出口](modules/egress/README.md)、[隔离工作区](modules/workspace/README.md) | 已迁移 |
-| 7 | [安装与卸载](modules/setup/README.md) | 迁移中，只剩安装、续装和首装脚本在原路径，风险最高 |
+| 7 | [安装与卸载](modules/setup/README.md) | 已迁移，入口留在原路径 |
 | 8 | 整包验收见[测试指南](work/tests/README.md)和[升级基线](modules/program-update/tests/update-baseline.md) | 迁移完成后做 |
 
 本机 RDP 桌面和 T3 启动器已从仓库移除，不再列为模块。
