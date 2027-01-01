@@ -7,6 +7,8 @@
 - **顺序。** 先由[固定出口守护](../egress/README.md)放行，再初始化命名空间，最后启动程序。复用已有窗口也要先核验。守护拒绝时不创建命名空间、不启动转发，也不启动程序。
 - **隔离。** `claude-work` 里只有回环接口，没有路由，禁用 IPv6。只经 `127.0.0.1:3128` 和本地 DNS 出网。初始化到一半失败时删除命名空间，不留给下次复用。发现多余的接口、路由或缺少防火墙时拒绝启动。
 - **降权。** 应用以 `claude` 运行，清空环境和能力，禁止提权，并遮住 WSL 共享挂载。新增环境变量要逐项放行。
+- **磁盘空间。** `outputs/Disk-Space.ps1` 在启动前检查 Windows 剩余空间，管理器的 `check_disk` 检查 Linux 能否写入，写不进返回 80。
+- **自检和 Node。** `work/linux/verify-desktop-isolation.py` 安装为 `claude-verify-desktop`，核对图形应用也在隔离环境里。`work/linux/claude-node` 由 `profile.sh` 放进 PATH，只隐藏 Node 的代理警告。
 - **离线和停止。** `offline` 只附着已有的工作区，不做检查，不启动转发，也不打开网络。读取状态不启动已停止的发行版。
 
 ```sh

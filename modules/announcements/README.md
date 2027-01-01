@@ -1,6 +1,6 @@
 # 更新公告
 
-[announcements.cjs](announcements.cjs) 负责本地公告快照、排序和已读回执。新增一期遵循[公告规范](../../FEATURES.md#公告)，无需修改模块。程序版本检查和程序更新仍由面板服务处理。
+[announcements.cjs](announcements.cjs) 负责本地公告快照、排序和已读回执。新增一期遵循[公告规范](../../FEATURES.md#公告)，无需修改模块。程序版本检查和程序更新归[程序更新](../program-update/README.md)。
 
 ## 调用与状态
 
