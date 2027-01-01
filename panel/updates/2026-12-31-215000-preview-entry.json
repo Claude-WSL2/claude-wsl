@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-31",
+  "items": [
+    {
+      "icon": "desktop",
+      "title": "Preview.cmd 归入启动设置模块",
+      "summary": "明确了旧入口由启动设置维护，并补上参数测试，用法不变。",
+      "detail": "outputs\\Preview.cmd 仍在原位置。-NoTray、-NoPaste 等参数只影响本次启动，不改动保存的设置，也不跳过固定出口检查。"
+    }
+  ]
+}

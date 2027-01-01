@@ -48,7 +48,3 @@
 | 8 | 整包验收见[测试指南](work/tests/README.md)和[升级基线](modules/program-update/tests/update-baseline.md) | 迁移完成后做 |
 
 本机 RDP 桌面和 T3 启动器已从仓库移除，不再列为模块。
-
-其余 `Preview*` 文件的归属已定，代码还在原路径：
-
-- `outputs/Preview.cmd`、`outputs/Start-Preview.ps1` 归[启动设置](modules/launch/README.md)。它们只把旧参数换成临时启动选项，保留原路径。

@@ -164,6 +164,9 @@ jobs:
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-WslgPointer.ps1
       - name: Offline launch handoff through Git Bash
         run: node --test modules/launch/tests/test-handoff.cjs
+      - name: Old preview options without an app
+        shell: cmd
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File modules\launch\tests\Test-PreviewEntry.ps1
       - name: Xfce clipboard protocol and reconnect
         shell: cmd
         run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File modules\clipboard\tests\Test-ClipboardBridge.ps1
