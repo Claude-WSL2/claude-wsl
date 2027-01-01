@@ -25,6 +25,8 @@ $env:WSL_UTF8 = '1'
 . (Join-Path $PSScriptRoot 'Download.ps1')
 . (Join-Path $PSScriptRoot 'Disk-Space.ps1')
 . (Join-Path $PSScriptRoot '../modules/setup/windows/OldVersions.ps1')
+. (Join-Path $PSScriptRoot '../modules/setup/windows/Backup.ps1')
+. (Join-Path $PSScriptRoot '../modules/setup/windows/Uninstall.ps1')
 $name = 'Claude-WSL'
 $firewallRule = 'Claude-WSL-Proxy'
 $root = Split-Path -Parent $PSScriptRoot
@@ -193,142 +195,10 @@ function Test-Installed {
     if ($state -notin 'complete', 'unfinished') { throw 'WSL 无法启动 Claude-WSL，所以没有改动它。请重启电脑再试。如果仍然这样，而且确定里面没有需要的文件，请在界面点“卸载”，取消备份，再重新安装。' }
     $state -eq 'complete'
 }
-# Only for an unfinished installation, and only when Linux positively says so. The account
-# and its home directory are among the last things an installation creates.
-function Test-NoPersonalFiles {
-    $probe = 'if test -e /home/claude; then cd /home/claude && ls -A && echo end-of-list; else echo no-home; fi'
-    $names = @(& $wsl -d $name -u root --exec /bin/bash -c $probe | ForEach-Object { $_.Trim() })
-    if (!$names.Count) { return $false }
-    $names[-1] -eq 'no-home' -or ($names[-1] -eq 'end-of-list' -and !($names | Where-Object { $_ -in $personal }))
-}
-# Personal files of the old installation. The archive holds the Claude sign-in, so it stays
-# in the user's own profile.
-function Backup-Personal {
-    Write-Phase '备份个人文件'
-    $null = New-Item -ItemType Directory -Force -Path $backups
-    $archive = Join-Path $backups ('personal-' + [DateTime]::Now.ToString('yyyyMMdd-HHmmss') + '.tar.gz')
-    & $wsl --terminate $name | Out-Null
-    # The distribution has stopped. Exclude dangling project links as well as their external data.
-    $list = 'cd /home/claude || exit 1; skip=(); for f in projects/*; do ' +
-        'if [[ -L $f && $(readlink -- "$f") == /run/claude-projects/* ]]; then skip+=("--exclude=$f"); fi; done; ' +
-        'exec tar -czf - --no-wildcards "${skip[@]}" $(ls -d ' + ($personal -join ' ') + ' 2>/dev/null)'
-    $process = Start-NativeProcess $wsl @('-d', $name, '-u', 'claude', '--exec', '/bin/bash', '-c', $list)
-    $errors = $process.StandardError.ReadToEndAsync()
-    $file = [IO.File]::Create($archive)
-    try { $process.StandardOutput.BaseStream.CopyTo($file) } finally { $file.Dispose() }
-    $process.WaitForExit()
-    if ($process.ExitCode -ne 0) { throw "备份失败，旧版没有改动：$($errors.Result)" }
-    # Read it back completely before anything is deleted.
-    $file = [IO.File]::OpenRead($archive)
-    try {
-        $gzip = New-Object IO.Compression.GZipStream($file, [IO.Compression.CompressionMode]::Decompress)
-        $buffer = New-Object byte[] 1048576
-        $size = 0
-        while (($count = $gzip.Read($buffer, 0, $buffer.Length)) -gt 0) { $size += $count }
-    } finally { $file.Dispose() }
-    if ($size -lt 1024) { throw '备份是空的，旧版没有改动。' }
-    Write-Host ('已备份项目、ClipboardFiles、Claude 登录状态和 Git 设置（{0:N1} MB）：{1}' -f ($size / 1MB), $archive)
-    $archive
-}
-function Restore-Personal([string]$Archive) {
-    Write-Phase '恢复个人文件'
-    $process = Start-NativeProcess $wsl -RedirectInput @('-d', $name, '-u', 'claude', '--exec', '/usr/bin/tar', '-xzf', '-', '-C', '/home/claude')
-    $errors = $process.StandardError.ReadToEndAsync()
-    $file = [IO.File]::OpenRead($Archive)
-    try { $file.CopyTo($process.StandardInput.BaseStream) }
-    finally { $process.StandardInput.BaseStream.Dispose(); $file.Dispose() }
-    $process.WaitForExit()
-    if ($process.ExitCode -ne 0) { throw "恢复失败，备份仍在 ${Archive}：$($errors.Result)" }
-    Write-Host '已恢复项目、ClipboardFiles、Claude 登录状态和 Git 设置。'
-}
-# A backup that a stopped reinstallation still has to restore.
-function Get-PendingBackup {
-    if (!(Test-Path -LiteralPath $pending)) { return }
-    $saved = try { Get-Content -LiteralPath $pending -Raw | ConvertFrom-Json } catch { $null }
-    if ($saved.archive -and (Test-Path -LiteralPath $saved.archive)) { return $saved }
-    Write-Host "上次重新安装留下的备份找不到了，这次不恢复。其他备份在 $backups。" -ForegroundColor Yellow
-    Move-Item -LiteralPath $pending -Destination "$pending.old" -Force
-}
 function Read-ExpectedIp {
     if (!$ExpectedIp -and $Yes) { throw '缺少固定 IP（网站看到的地址）。请填写后再试。' }
     if (!$ExpectedIp) { $script:ExpectedIp = (Read-Host '网站应看到的公网出口 IPv4（由代理供应商提供）').Trim() }
     if (!(Test-ExitAddress $ExpectedIp)) { throw '公网出口 IP 须为 IPv4 地址。' }
-}
-# Everything that can fail or needs an answer happens before the old distribution is deleted.
-function Remove-Distribution([bool]$Complete, $Resume) {
-    if (!$ExpectedIp) {
-        # Keep the configured address. The first releases stored it inside the guard.
-        $find = 'cat /etc/claude-workspace/expected-egress-ip 2>/dev/null || grep -m1 ^EXPECTED /usr/local/sbin/claude-egress-guard | tr -dc 0-9.'
-        $address = "$(& $wsl -d $name -u root --exec /bin/bash -c $find | Select-Object -Last 1)".Trim()
-        if (Test-ExitAddress $address) { $script:ExpectedIp = $address; Write-Host "沿用原来的出口 IP。" }
-    }
-    Read-ExpectedIp
-    if (!$Image) { $script:Image = Get-UbuntuImage }
-    $archive = if (!$Complete -and (Test-NoPersonalFiles)) { Write-Host '上次安装没有完成，里面还没有个人文件，不需要备份。' } else { Backup-Personal }
-    Write-Host "`n接下来会永久删除旧的 $name，其中没有备份的文件（例如下载目录和数据库）会丢失。" -ForegroundColor Yellow
-    Write-Host '还会运行 wsl --shutdown，关闭包括 Docker Desktop 在内的所有 WSL 环境。请先保存工作。' -ForegroundColor Yellow
-    if (!$Yes -and (Read-Host '输入 DELETE 确认') -cne 'DELETE') { throw '已取消，旧版没有删除。' }
-    Write-Phase '删除旧版'
-    & (Join-Path $PSScriptRoot 'Start-Claude-WSL.ps1') -Mode Stop
-    # An earlier backup that was never restored holds the real files, so it stays the pending one.
-    $new = $archive -and !$Resume
-    if ($new) { @{archive=$archive; ip=$ExpectedIp} | ConvertTo-Json | Set-Content -LiteralPath $pending -Encoding UTF8 }
-    & $wsl --unregister $name
-    if ($LASTEXITCODE -ne 0) { if ($new) { Remove-Item -LiteralPath $pending }; throw '无法删除旧版。' }
-    # Older versions leave their firewall rules in the shared WSL network.
-    & $wsl --shutdown
-}
-# Leaves nothing behind except this folder, the backups and what the user made elsewhere.
-function Uninstall-Everything([switch]$KeepSettings) {
-    $exists = (Get-Distributions) -contains $name
-    $archive = $null
-    # A backup that was never restored holds the real files, so it stays the pending one.
-    $saved = Get-PendingBackup
-    if ($exists -and !$NoBackup) {
-        $archive = if (!(Test-Installed) -and (Test-NoPersonalFiles)) { Write-Host '里面还没有个人文件，不需要备份。' } else { Backup-Personal }
-    }
-    if (!$Yes) {
-        Write-Host "`n接下来会永久删除 $name、代理设置和防火墙规则。没有备份的文件会丢失。" -ForegroundColor Yellow
-        if ((Read-Host '输入 DELETE 确认') -cne 'DELETE') { throw '已取消，没有卸载。' }
-    }
-    if ($exists) {
-        Write-Phase '删除 Linux 环境'
-        $null = New-Item -ItemType Directory -Force -Path $proxyDirectory  # The launcher keeps its lock there.
-        # A broken distribution must not prevent its removal.
-        try { & (Join-Path $PSScriptRoot 'Start-Claude-WSL.ps1') -Mode Stop } catch { Write-Host $_.Exception.Message -ForegroundColor Yellow }
-        $new = $archive -and !$saved
-        if ($new) { @{archive=$archive; ip=''} | ConvertTo-Json | Set-Content -LiteralPath $pending -Encoding UTF8 }
-        & $wsl --unregister $name
-        if ($LASTEXITCODE -ne 0) { if ($new) { Remove-Item -LiteralPath $pending }; throw '无法删除 Linux 环境。请重启电脑再试。' }
-        # WSL can leave the empty folder behind.
-        if ((Test-Path -LiteralPath $InstallDirectory) -and !(Get-ChildItem -LiteralPath $InstallDirectory -Force)) { Remove-Item -LiteralPath $InstallDirectory }
-    }
-    if ($RemoveOld) {
-        # What the panel knows about the distribution. A new installation uses the settings again.
-        foreach ($item in $record, (Join-Path $root 'runtime/guest-version')) { if (Test-Path -LiteralPath $item) { Remove-Item -LiteralPath $item -Force } }
-        if ($KeepSettings) {
-            if ($archive) { Write-Host "个人文件的备份：$archive" }
-            return
-        }
-    } else {
-        Write-Phase '删除代理程序和设置'
-        foreach ($process in @(Get-Process -Name mihomo -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq [IO.Path]::GetFullPath($proxyExe) })) {
-            Stop-Process -InputObject $process -Force
-            $null = $process.WaitForExit(5000)
-        }
-        foreach ($item in $proxyDirectory, $record, (Join-Path $root 'runtime/guest-version'), $downloads) {
-            if (Test-Path -LiteralPath $item) { Remove-Item -LiteralPath $item -Recurse -Force }
-        }
-        if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
-            & (Join-Path $PSScriptRoot 'Shortcuts.ps1') remove
-        }
-    }
-    if (Get-NetFirewallRule -Name $firewallRule -ErrorAction SilentlyContinue) {
-        Write-Phase '删除防火墙规则'
-        Write-Host '请在弹出的窗口中允许管理员权限。'
-        if (!(Invoke-Elevated "Remove-NetFirewallRule -Name '$firewallRule' -ErrorAction Stop")) { throw '其他内容都已删除，只剩防火墙规则，因为没有获得管理员权限。请再点一次“卸载”。' }
-    }
-    if ($archive) { Write-Host "个人文件的备份：$archive" }
 }
 function Test-GateOpen {
     $status = & $wsl -d $name -u root --exec /usr/local/sbin/claude-egress-guard status
