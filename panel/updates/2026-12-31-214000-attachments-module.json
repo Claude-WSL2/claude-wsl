@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-31",
+  "items": [
+    {
+      "icon": "files",
+      "title": "附件管理并入项目与文件模块",
+      "summary": "整理了查看和清理导入附件的代码，原有操作不变。",
+      "detail": "仍可从托盘、面板的“管理导入附件”或 outputs\\Attachments.cmd 打开。只删除勾选的 Linux 副本，Claude 运行时不能清理，Windows 原件不受影响。"
+    }
+  ]
+}

@@ -61,7 +61,7 @@
 | 快捷方式与图标 | [模块与专项测试](modules/shortcuts/README.md) → [快捷方式对话框](modules/shortcuts/panel/shortcuts.js)、[面板校验与参数](modules/shortcuts/panel/shortcuts.cjs)、[Windows 链接](modules/shortcuts/windows/Shortcuts.ps1)、[图形应用启动](modules/shortcuts/windows/Start-App.ps1) |
 | 应用安装与更新 | [模块与测试](modules/app-maintenance/README.md)、[首次安装](modules/app-maintenance/linux/install-apps)、[更新](modules/app-maintenance/linux/update-apps)、[维护窗口](modules/app-maintenance/windows/Start-WSL-Maintenance.ps1)（[兼容入口](outputs/Start-WSL-Maintenance.ps1)） |
 | 桌面集成 | [剪贴板](outputs/Clipboard-Bridge.ps1)（[模块与测试](modules/clipboard/README.md)）、[Xfce](outputs/Start-Trial-Desktop.ps1)（[模块与测试](modules/xfce/README.md)） |
-| 托盘、回复提醒、附件管理 | [托盘与提醒](modules/tray/README.md)、[附件管理](outputs/Preview-Imports.ps1) |
+| 托盘、回复提醒、附件管理 | [托盘与提醒](modules/tray/README.md)、[附件管理](modules/projects/windows/Preview-Imports.ps1)（[兼容入口](outputs/Preview-Imports.ps1)） |
 | 浏览器与文件打开 | [模块说明](modules/open-files/README.md)、[链接与 MIME 分派](modules/open-files/linux/claude_open_files.py)、[离线测试](modules/open-files/tests/test_open_files.py) |
 | 磁盘空间提示 | [Windows 检查](outputs/Disk-Space.ps1)、[Linux 写入检查](work/linux/workspace-manager) 的 `check_disk`，失败码 80 |
 | 诊断与测试 | [只读诊断](modules/diagnostics/README.md)（[兼容入口](outputs/Diagnose.ps1)、[报告与脱敏](modules/diagnostics/windows/Diagnose.ps1)、[专项测试](modules/diagnostics/tests/Test-Diagnose.ps1)）、[测试指南](work/tests/README.md)、[按路径选择测试](work/tests/select-tests.py) |

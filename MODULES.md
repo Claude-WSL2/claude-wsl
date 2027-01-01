@@ -51,5 +51,4 @@
 
 其余 `Preview*` 文件的归属已定，代码还在原路径：
 
-- `outputs/Preview-Imports.ps1`、`outputs/Attachments.cmd`、`work/linux/preview-imports.py` 归[项目与文件](modules/projects/README.md)。它们清理的是该模块导入的副本。
 - `outputs/Preview.cmd`、`outputs/Start-Preview.ps1` 归[启动设置](modules/launch/README.md)。它们只把旧参数换成临时启动选项，保留原路径。

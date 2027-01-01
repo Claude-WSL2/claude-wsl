@@ -57,6 +57,7 @@ jobs:
       - run: node --test work/tests/test-subscription.cjs
       - run: python3 work/tests/test-import.py
       - run: python3 -B modules/projects/tests/test_mounts.py
+      - run: python3 -B modules/projects/tests/test-preview-imports.py
       - run: docker run --rm --network none -v "$PWD:/src:ro" ubuntu:24.04 bash /src/work/tests/test-update-apps.sh
       - run: docker run --rm --network none -v "$PWD:/src:ro" ubuntu:24.04 bash /src/modules/app-maintenance/tests/install-apps.sh
       - run: python3 -B shared/file-transfer/tests/test-transfer.py
@@ -147,6 +148,9 @@ jobs:
         run: python -B modules/projects/tests/windows.py
       - name: Project mount checks without WSL
         run: python -B modules/projects/tests/windows_mounts.py
+      - name: Attachment manager without WSL
+        shell: cmd
+        run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File modules\projects\tests\Test-PreviewImports.ps1
       - name: Offline Windows bundle and remote launch dependencies
         run: python -B work/tests/test-host-stage.py
       - name: Remote binding and trusted upgrades without system changes
