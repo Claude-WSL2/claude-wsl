@@ -45,8 +45,8 @@
 | 5 | [OpenAI](modules/apps/openai/README.md)、[Cursor 与 Devin](modules/apps/cursor/README.md)、[Chrome](modules/apps/chrome/README.md)、[开发工具](modules/dev-tools/README.md)、[开发数据库](modules/dev-data/README.md) | 已迁移 |
 | 6 | [本机 SSH](modules/access/local-ssh/README.md)、[远程桌面](modules/access/remote-desktop/README.md)、[Android](modules/access/android/README.md) | 已迁移 |
 | 6 | [远程 SSH](docs/modules/access/remote-ssh.md) | 固定在主机恢复目录，不搬 |
-| 7 | [订阅](modules/subscriptions/README.md)、[代理](modules/proxy/README.md) | 已迁移 |
-| 7 | [固定出口](docs/modules/egress.md)、[隔离工作区](docs/modules/workspace.md)、[安装与卸载](docs/modules/setup.md) | 原路径，风险最高 |
+| 7 | [订阅](modules/subscriptions/README.md)、[代理](modules/proxy/README.md)、[固定出口](modules/egress/README.md) | 已迁移 |
+| 7 | [隔离工作区](docs/modules/workspace.md)、[安装与卸载](docs/modules/setup.md) | 原路径，风险最高 |
 | 8 | 整包验收见[测试指南](work/tests/README.md)和[升级基线](modules/program-update/tests/update-baseline.md) | 迁移完成后做 |
 
 本机 RDP 桌面和 T3 启动器已从仓库移除，不再列为模块。

@@ -5,7 +5,7 @@
 - **Windows。** [读取、测速和刷新](windows/subscription.cjs)、[策略组解析](windows/clash-groups.cjs)、[随附的 YAML 解析器](windows/vendor/js-yaml.min.js)。[旧入口](../../runtime/subscription.cjs)只转发，启动器每天经它刷新一次，私有文件仍在 `runtime/proxy/`。
 - **工作区。** [接收脚本](linux/receive-subscription.py)和[下载脚本](linux/read-subscription.py)不安装到 Linux，每次由 Windows 端经标准输入送入，排在 [verified-egress.py](../../outputs/verified-egress.py) 之后执行。
 - **接口。** 面板用 `download`、`readFile`、`readContent`、`measureDelays`、`activeRoute` 和 `refresh`，代理准备用 `parse`、`rebuild`、`pinMember`、`latencyTarget` 和 `controllerSettings`。失败时抛出不含私有内容的中文说明。
-- **只输出经验证的策略。** 代理进程和配置写入归[代理](../proxy/README.md)，出口判断归[固定出口](../../docs/modules/egress.md)。保持订阅的顺序、组策略和用户选择，`DIRECT` 等直连成员不进入线路。
+- **只输出经验证的策略。** 代理进程和配置写入归[代理](../proxy/README.md)，出口判断归[固定出口](../egress/README.md)。保持订阅的顺序、组策略和用户选择，`DIRECT` 等直连成员不进入线路。
 - **下载。** 只收 HTTPS 公网地址，在工作区内由普通用户经固定出口读取，前后各核验一次出口，变化即作废。不从 Windows 直连。
 - **隐私。** 链接、节点、密码和解析器错误片段不进日志或页面。页面只知道是否已保存。
 - **刷新失败**时沿用上次内容，一小时后再试。没有保存的选择时按订阅原顺序取默认值。

@@ -20,4 +20,4 @@ bash modules/app-maintenance/tests/firefox.sh
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File modules/app-maintenance/tests/Test-Maintenance.ps1
 ```
 
-真实安装由 CI 的 `Test-Windows.ps1` 在一次性机器覆盖。**扩大排查：** 组件缺失看[组件清单](../../work/rebuild/guest/components.json)，出口核验失败看[固定出口](../../docs/modules/egress.md)。
+真实安装由 CI 的 `Test-Windows.ps1` 在一次性机器覆盖。**扩大排查：** 组件缺失看[组件清单](../../work/rebuild/guest/components.json)，出口核验失败看[固定出口](../egress/README.md)。

@@ -187,7 +187,7 @@ esac
         own = [line for name in ('claude-android-bridge', 'claude-android-vpn')
                for line in rules((LINUX / name).read_text(encoding='utf-8'))]
         self.assertEqual(len(own), 10)
-        self.assertEqual(sorted(own), rules((ROOT / 'work/linux/claude-egress-guard').read_text(encoding='utf-8')))
+        self.assertEqual(sorted(own), rules((ROOT / 'modules/egress/linux/claude-egress-guard').read_text(encoding='utf-8')))
 
 
 if __name__ == '__main__':

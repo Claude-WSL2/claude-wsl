@@ -4,7 +4,7 @@
 
 - **范围。** [桥接](linux/claude-android-bridge)启动 DNS 中继和入口服务，[入口服务](linux/android-bridge-server.py)接收 TCP 代理（17900）和 DNS（53），[可选 VPN](linux/claude-android-vpn)接收 WireGuard 设备，都属于 `android` 组件。
 - **不自动启用。** 只有站点目录提供 `android-server.conf` 或 `android-bridge.enabled` 时才恢复，见[部署说明](../../../work/rebuild/guest/README.md#按使用场景恢复)。
-- **出口失效。** 出口失配、放行过期或守护停止时，TCP 和 DNS 都必须停止，不能只断其中一个。入口服务对每个新连接和每次 DNS 查询都重新检查守护状态，状态超过 12 秒没有更新也算失效。已经建立的 TCP 连接由[固定出口守护](../../../work/linux/claude-egress-guard)关闭上游来断开。启动失败时提示保持模拟器离线。
+- **出口失效。** 出口失配、放行过期或守护停止时，TCP 和 DNS 都必须停止，不能只断其中一个。入口服务对每个新连接和每次 DNS 查询都重新检查守护状态，状态超过 12 秒没有更新也算失效。已经建立的 TCP 连接由[固定出口守护](../../egress/README.md)关闭上游来断开。启动失败时提示保持模拟器离线。
 - **私有参数。** 密钥、设备配置和真实地址不进仓库、日志或夹具。
 - **两份规则。** 防火墙规则在桥接和 VPN 脚本里各有一份，守护重建策略时按启用标记加载另一份。改端口或标记时两处一起改，专项测试会核对。
 

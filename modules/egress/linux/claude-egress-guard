@@ -245,6 +245,14 @@ FAILURES = FailureLog() if sys.argv[1:2] == ['monitor'] else None
 WORKERS = {}
 worker_context = None
 
+def stop_workers():
+    for worker in WORKERS.values():
+        worker.kill()
+        worker.wait()
+        worker.stdin.close()
+        worker.stdout.close()
+    WORKERS.clear()
+
 def probe(gateway):
     global worker_context
     if sys.argv[1:2] == ['monitor']:
@@ -255,12 +263,7 @@ def probe(gateway):
         context = (gateway, generation)
         if context != worker_context:
             # Called under the control lock, before either probe thread starts.
-            for worker in WORKERS.values():
-                worker.kill()
-                worker.wait()
-                worker.stdin.close()
-                worker.stdout.close()
-            WORKERS.clear()
+            stop_workers()
             worker_context = context
     def one(url, patience=4):
         if len(sys.argv) > 1 and sys.argv[1] == 'monitor':
@@ -314,7 +317,7 @@ def wrong_address(results):
 def verdict(results):
     """Two different sites confirm the address and none of them saw another one."""
     good = {p.get('endpoint') for p in results if p.get('ok') and p.get('ip') == EXPECTED}
-    return len(good & set(ENDPOINTS)) >= REQUIRED and not wrong_address(results)
+    return is_address(EXPECTED) and len(good & set(ENDPOINTS)) >= REQUIRED and not wrong_address(results)
 
 def monitor_alive():
     try:
@@ -510,8 +513,11 @@ elif action == 'monitor':
         started = time.monotonic()
         try:
             with Lock():
-                if read_pin() != EXPECTED:
-                    os.execv(SELF, [SELF, 'monitor'])
+                # Not by starting itself again: for a moment such a process has no command line,
+                # so others would take the monitor for dead and report a closed network.
+                if (pin := read_pin()) != EXPECTED:
+                    EXPECTED = pin
+                    stop_workers()  # Each one still compares with the previous address.
                 ensure_policy(current_gateway())
                 evaluate()
         except Exception as error:
@@ -565,7 +571,7 @@ elif action == 'set-exit':
         raise SystemExit(0)
     with Lock():
         # Closed until the launcher verifies the new address. The monitor notices the
-        # new file before its next check and restarts itself.
+        # new file before its next check.
         ensure_policy(current_gateway())
         EXPECTED = str(address)
         temp = PIN.with_name(PIN.name + '.new')
