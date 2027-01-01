@@ -40,15 +40,21 @@ def tunnel(connection, host):
             if not request(upstream).startswith(b'HTTP/1.1 200 '):
                 return
         connection.sendall(b'HTTP/1.1 200 OK\r\n\r\n')
-        while True:
-            ready, _, _ = select.select([connection, upstream], [], [], 30)
+        # The archive ends a connection after a number of files, while apt has already asked for more.
+        # Closing with these requests unread would reset the connection and lose the file on its way.
+        reading = [connection, upstream]
+        while reading:
+            ready, _, _ = select.select(reading, [], [], 30)
             if not ready:
                 return
             for src in ready:
+                other = upstream if src is connection else connection
                 data = src.recv(65536)
                 if not data:
-                    return
-                (upstream if src is connection else connection).sendall(data)
+                    reading.remove(src)
+                    other.shutdown(socket.SHUT_WR)
+                elif src is upstream or upstream in reading:
+                    other.sendall(data)
 
 
 def serve(connection):

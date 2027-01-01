@@ -29,7 +29,8 @@ try {
     foreach ($file in 'Prepare-Bridge.ps1','Initialize-Workspace.ps1','Manage-Remote.ps1') {
         Write-Utf8 (Join-Path $base $file) 'throw "never execute"'
     }
-    $expected = @('outputs\Start-Claude-WSL.ps1','runtime\prepare-proxy.cjs','runtime\proxy\mihomo.exe',
+    $expected = @('outputs\Start-Claude-WSL.ps1','modules\proxy\windows\Proxy.ps1','runtime\prepare-proxy.cjs',
+        'modules\proxy\windows\prepare-proxy.cjs','runtime\proxy\mihomo.exe',
         'runtime\subscription.cjs','modules\subscriptions\windows\subscription.cjs','modules\subscriptions\windows\clash-groups.cjs',
         'modules\subscriptions\windows\vendor\js-yaml.min.js','outputs\verified-egress.py',
         'modules\subscriptions\linux\receive-subscription.py','modules\subscriptions\linux\read-subscription.py','outputs\Launch.ps1')
@@ -51,6 +52,12 @@ try {
             if ($loaded -notin $expected) { throw "Unbound dependency of ${name}: $loaded" }
         }
     }
+    # The launcher dot-sources the rest after the exit was verified, and only for other commands.
+    $code = [IO.File]::ReadAllText((Join-Path $repository 'outputs\Start-Claude-WSL.ps1'))
+    foreach ($match in [regex]::Matches($code, "(?m)^\s*\. \(Join-Path \`$taskRoot '([^']+)'\)")) {
+        if ($match.Groups[1].Value.Replace('/','\') -notin $expected) { throw "Unbound launcher module: $match" }
+    }
+    Check ([IO.File]::ReadAllText((Join-Path $repository 'modules\proxy\windows\Proxy.ps1')) -notmatch '(?m)^\s*\. ')
     $version = Get-RemoteVersionHash $reference
     Check ($version -match '^[0-9A-F]{64}$')
     Reject { & $installer $workspace -RebindTrustedVersion $version } 'without an existing owner'
@@ -105,6 +112,14 @@ try {
         }
         [pscustomobject]@{Path=$file; Sha256=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash}
     })
+    # The release that moved only the subscription module, without and with Launch.ps1.
+    $moved = @($pins | Where-Object { $_.Path -notlike '*\modules\proxy\*' })
+    Check ($moved.Count -eq 11)
+    foreach ($record in $moved[0..9],$moved) {
+        $owner.PinnedFiles = $record
+        Reject { Assert-RemoteBinding $owner $workspace } 'Incomplete'
+        Reject { Assert-RemoteBinding $owner $workspace -Provision } 'Incomplete'
+    }
     foreach ($count in 3,6,7,9,10) {
         $owner.PinnedFiles = if ($count -eq 7) { $former[0..5] + $former[-1] } else { $former[0..($count - 1)] }
         Save-Sample
@@ -117,7 +132,7 @@ try {
     $owner.PinnedFiles = $former[0..4]
     Save-Sample
     Reject { & $installer $workspace -RebindTrustedVersion $version } 'Invalid remote dependency'
-    $owner.PinnedFiles = $pins[0..2]
+    $owner.PinnedFiles = $former[0..2]
     Save-Sample
     $original = [IO.File]::ReadAllText($script:OwnerFile)
     Reject { & $installer $workspace } 'Incomplete'
@@ -139,13 +154,13 @@ try {
     Write-Utf8 $pins[4].Path 'changed'
     Reject { & $installer $workspace -RebindTrustedVersion $version } 'does not match'
     Check ([IO.File]::ReadAllText($script:OwnerFile) -ceq $original)
-    $owner.PinnedFiles[1] = [pscustomobject]@{Path=(Join-Path $base 'outside');Sha256=$pins[1].Sha256}
+    $owner.PinnedFiles[1] = [pscustomobject]@{Path=(Join-Path $base 'outside');Sha256=$former[1].Sha256}
     Save-Sample
     Reject { & $installer $workspace -RebindTrustedVersion $version } 'Invalid remote dependency'
     $owner.PinnedFiles[1] = $pins[0]
     Save-Sample
     Reject { & $installer $workspace -RebindTrustedVersion $version } 'Invalid remote dependency'
-    $owner.PinnedFiles = $pins[0..2]
+    $owner.PinnedFiles = $former[0..2]
     $owner.Sid = 'wrong'
     Save-Sample
     Reject { & $installer $workspace -RebindTrustedVersion $version } 'Windows account'
@@ -167,7 +182,7 @@ try {
     Assert-RemoteBinding (Read-Owner) $workspace
     # Update each proxy dependency independently. Use the real release bytes
     # only as data, never launch a proxy or read an installed owner.
-    foreach ($relative in 'runtime\prepare-proxy.cjs','modules\subscriptions\windows\clash-groups.cjs') {
+    foreach ($relative in 'modules\proxy\windows\Proxy.ps1','modules\proxy\windows\prepare-proxy.cjs','modules\subscriptions\windows\clash-groups.cjs') {
         $oldVersion = Get-RemoteVersionHash $reference
         $before = [IO.File]::ReadAllText($script:OwnerFile)
         $release = Join-Path $PSScriptRoot "..\..\$relative"

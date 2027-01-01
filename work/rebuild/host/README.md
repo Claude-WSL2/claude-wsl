@@ -70,7 +70,7 @@ profile/.wslconfig.example 与 profile/.wslgconfig.example 是可选的用户全
 
 ## 远程 SSH 的版本绑定与恢复
 
-首次安装前先核验发布包，在本地固定磁盘使用独立的工作区和全新的远程配置目录。安装时会记录启动器、Launch.ps1、prepare-proxy.cjs、verified-egress.py、mihomo.exe，以及订阅入口 runtime/subscription.cjs 和它加载的 modules/subscriptions/ 程序文件的 SHA-256，完整清单见 Common.ps1 的 RemoteDependencies。主机提供 PATH 中的 Windows Node.js。登录初始化和桥接都先检查绑定，旧版本的绑定记录、缺件、路径重定向或摘要不符会阻止远程启动和新桥接，不会中断已有会话。
+首次安装前先核验发布包，在本地固定磁盘使用独立的工作区和全新的远程配置目录。安装时会记录启动器、Launch.ps1、verified-egress.py、mihomo.exe，以及 runtime/ 下的两个入口和它们用到的 modules/proxy/、modules/subscriptions/ 程序文件的 SHA-256，完整清单见 Common.ps1 的 RemoteDependencies。主机提供 PATH 中的 Windows Node.js。登录初始化和桥接都先检查绑定，旧版本的绑定记录、缺件、路径重定向或摘要不符会阻止远程启动和新桥接，不会中断已有会话。
 
 当前离线主机清单缺少 outputs/Launch.ps1。缺少这一项仍可完成安装，但会收到警告，远程入口不可用。请从已独立核验的同版本项目补齐该文件，并按下文重新绑定。不要用空文件代替。
 

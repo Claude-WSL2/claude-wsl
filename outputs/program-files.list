@@ -121,6 +121,9 @@ modules/projects/linux/mounts.py
 modules/projects/windows/Mount-Project.ps1
 modules/projects/windows/Preview-Imports.ps1
 modules/projects/windows/ProjectDirectory.cs
+modules/proxy/panel/config.cjs
+modules/proxy/windows/prepare-proxy.cjs
+modules/proxy/windows/Proxy.ps1
 modules/shortcuts/panel/shortcuts-button.html
 modules/shortcuts/panel/shortcuts-events.js
 modules/shortcuts/panel/shortcuts.cjs

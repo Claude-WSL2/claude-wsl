@@ -14,4 +14,4 @@ python3 -B work/tests/test-status-line.py
 bash work/tests/apt-fixture.sh guard   # 需要 Docker，在一次性特权容器里运行
 ```
 
-守护用例要包含错误出口、站点失联、手动断网、监视进程停止和路由变化。**扩大排查：** 代理侧原因看[代理](proxy.md)，命名空间看[隔离工作区](workspace.md)。
+守护用例要包含错误出口、站点失联、手动断网、监视进程停止和路由变化。**扩大排查：** 代理侧原因看[代理](../../modules/proxy/README.md)，命名空间看[隔离工作区](workspace.md)。
