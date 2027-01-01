@@ -16,6 +16,8 @@ try {
     foreach ($name in 'Setup.ps1','Native-Process.ps1','Disk-Space.ps1') {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot "../../outputs/$name") -Destination $folder
     }
+    $null = New-Item -ItemType Directory -Path (Join-Path $root 'modules/setup')
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../../modules/setup/windows') -Destination (Join-Path $root 'modules/setup') -Recurse
     Set-Content -LiteralPath (Join-Path $folder 'Download.ps1') -Value @'
 function Start-DownloadProxy { throw 'Unexpected download proxy' }
 function Get-ImageManifest { throw 'Unexpected network request' }

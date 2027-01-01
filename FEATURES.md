@@ -51,7 +51,7 @@
 | 功能 | 入口及依赖 |
 | --- | --- |
 | Windows x64 完整包 | [离线制包与验证](work/tests/bootstrap.md)、[依赖锁](outputs/bootstrap.json)、[本地安装](outputs/Assist.ps1) |
-| 命令、安装、程序更新 | [命令分派](Claude-WSL.cmd) → [安装](outputs/Setup.ps1)、[更新](outputs/Update-Project.ps1) 和 [程序清单](outputs/program-files.list)。[更新模块](modules/program-update/README.md)含面板接口、页面和升级测试 |
+| 命令、安装、程序更新 | [命令分派](Claude-WSL.cmd) → [安装](outputs/Setup.ps1)、[更新](outputs/Update-Project.ps1) 和 [程序清单](outputs/program-files.list)。[更新模块](modules/program-update/README.md)含面板接口、页面和升级测试。[安装模块](modules/setup/README.md)含旧副本的[查找和清理](modules/setup/windows/OldVersions.ps1) |
 | 安装下载 | [模块与测试](modules/download/README.md)：[兼容入口](outputs/Download.ps1) → [镜像下载与临时代理](modules/download/windows/Download.ps1) → [线路生成](modules/download/windows/Download-Proxy.cjs) |
 | 本机开发端口转发 | [forward](modules/forward/README.md) · [Windows 入口](outputs/Forward-Port.cjs) → [转发器](modules/forward/windows/Forward-Port.cjs) → [Linux 桥接](modules/forward/linux/claude-port-bridge) |
 | 面板与代理 | [页面](panel/index.html) → [资源清单](panel/assets.cjs) → [本地 API](panel/server.cjs) → [代理模块](modules/proxy/README.md)（[配置](modules/proxy/panel/config.cjs)、[订阅](modules/subscriptions/README.md)、[代理准备](modules/proxy/windows/prepare-proxy.cjs)、[进程](modules/proxy/windows/Proxy.ps1)） |
