@@ -86,6 +86,7 @@ jobs:
       - run: python3 -B modules/access/local-ssh/tests/test_local_ssh.py
       - run: python3 -B modules/access/remote-desktop/tests/test_remote_desktop.py
       - run: bash work/tests/test-apt.sh
+      - run: python3 -B work/tests/test-fake-proxy.py
       - run: bash work/tests/test-disk-check.sh
       - run: python3 -B work/rebuild/guest/deploy.py check-sources
   integration:
