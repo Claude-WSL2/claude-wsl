@@ -24,6 +24,8 @@ $env:WSL_UTF8 = '1'
 . (Join-Path $PSScriptRoot 'Native-Process.ps1')
 . (Join-Path $PSScriptRoot 'Download.ps1')
 . (Join-Path $PSScriptRoot 'Disk-Space.ps1')
+. (Join-Path $PSScriptRoot '../modules/setup/windows/Checks.ps1')
+. (Join-Path $PSScriptRoot '../modules/setup/windows/LocalProxy.ps1')
 . (Join-Path $PSScriptRoot '../modules/setup/windows/OldVersions.ps1')
 . (Join-Path $PSScriptRoot '../modules/setup/windows/Backup.ps1')
 . (Join-Path $PSScriptRoot '../modules/setup/windows/Uninstall.ps1')
@@ -54,41 +56,6 @@ function Invoke-Guest([string[]]$Arguments, [string]$Failure) {
     & $wsl -d $name -u root --exec @Arguments
     if ($LASTEXITCODE -ne 0) { throw $Failure }
 }
-# Read-only: starts no distribution, proxy or service.
-function Get-Checks {
-    $ErrorActionPreference = 'Continue'
-    function New-Check($Name, $Ok, $Detail, [switch]$Later) {
-        [pscustomobject]@{Name=$Name; Ok=[bool]$Ok; Detail=$Detail; Later=[bool]$Later}
-    }
-    New-Check '处理器' ($env:PROCESSOR_ARCHITECTURE -eq 'AMD64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'AMD64') '需要 x64 Windows'
-    $wslVersion = if (Test-Path -LiteralPath $wsl) { (& $wsl --version 2>$null | Select-Object -First 1) -replace '[^0-9.]', '' }
-    New-Check 'WSL 2' $wslVersion $(if ($wslVersion) { $wslVersion } else { '还没有安装 Windows 的 Linux 支持' })
-    $space = Get-SpaceProblem $tightSpace
-    if ($space) { New-Check '磁盘空间' $false "$space。请先清理，至少留出 5 GB。如果窗口打不开，清理后再点「全部停止」，然后重新打开" }
-    $config = Join-Path $env:USERPROFILE '.wslconfig'
-    $mode = if (Test-Path -LiteralPath $config) {
-        [regex]::Match((Get-Content -LiteralPath $config -Raw), '(?im)^\s*networkingMode\s*=\s*"?(\w+)').Groups[1].Value
-    }
-    New-Check 'WSL 网络模式' (!$mode -or $mode -eq 'nat') $(if ($mode) { "当前为 $mode，需要 NAT" } else { 'NAT' })
-    $node = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    $nodeVersion = if ($node) { (& $node.Source --version) -replace '^v', '' }
-    New-Check 'Node.js' ($nodeVersion -and [version]$nodeVersion -ge [version]'18.16') $(if ($nodeVersion) { "$nodeVersion（需要 18.16 以上）" } else { '安装 Node.js 18.16 以上版本并加入 PATH' })
-    $hasMihomo = Test-Path -LiteralPath $proxyExe -PathType Leaf
-    New-Check 'mihomo' $hasMihomo $(if ($hasMihomo) { 'runtime/proxy/mihomo.exe' } else { '请从完整安装包补齐 runtime/proxy/mihomo.exe，或用 -Mihomo 指定可信本机文件' }) -Later
-    New-Check '防火墙规则' (Test-FirewallRule) '允许 WSL 访问专用代理' -Later
-    New-Check '发行版' ((Get-Distributions) -contains $name) $name -Later
-    New-Check '代理配置' (Test-Path -LiteralPath (Join-Path $proxyDirectory 'exit.json')) '在界面里填写' -Later
-    $old = Find-OldCopy
-    if ($old) { New-Check '旧版设置' $false $old -Later }  # The panel offers to take them over.
-    foreach ($folder in Find-OldFolders) { New-Check '旧版文件夹' $false $folder -Later }  # And to remove these.
-}
-function Write-Checks($Checks) {
-    foreach ($check in $Checks) {
-        $state = if ($check.Ok) { '[正常]' } elseif ($check.Later) { '[待办]' } else { '[缺少]' }
-        $color = if ($check.Ok) { 'Green' } elseif ($check.Later) { 'Yellow' } else { 'Red' }
-        Write-Host "$state $($check.Name)：$($check.Detail)" -ForegroundColor $color
-    }
-}
 function Get-UbuntuImage {
     Write-Phase '下载 Ubuntu'
     try {
@@ -105,23 +72,6 @@ function Save-UbuntuImage {
         Save-ImageDownload ($base + $entry.Groups[2].Value) $target $entry.Groups[1].Value $ExpectedIp
     }
     $target
-}
-function Test-Mihomo([string]$Path) {
-    if (!$Path -or $Path -match '^[\\/]{2}|^[a-z]+://') { return $false }
-    $process = $null
-    try {
-        $file = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
-        if ($env:OS -eq 'Windows_NT') {
-            if ($file -notmatch '^[A-Za-z]:\\.*\.exe$' -or [IO.DriveInfo]::new($file.Substring(0, 3)).DriveType -eq 'Network') { return $false }
-        }
-        if (!(Test-Path -LiteralPath $file -PathType Leaf)) { return $false }
-        $process = Start-NativeProcess $file @('-v')
-        $output = $process.StandardOutput.ReadToEndAsync()
-        $null = $process.StandardError.ReadToEndAsync()
-        if (!$process.WaitForExit(5000)) { $process.Kill(); return $false }
-        return $process.ExitCode -eq 0 -and $output.Wait(1000) -and $output.Result -match '^Mihomo\s'
-    } catch { return $false }
-    finally { if ($process) { $process.Dispose() } }
 }
 function Test-ExitAddress([string]$Value) {
     $address = $null
@@ -145,48 +95,6 @@ function Copy-GuestSources {
     $receiver.WaitForExit()
     if ($sender.ExitCode -ne 0) { throw "读取安装文件失败：$($senderError.Result)" }
     if ($receiver.ExitCode -ne 0) { throw "复制安装文件失败：$($receiverError.Result)" }
-}
-function Install-Proxy([string]$Source = $Mihomo) {
-    if (Test-Mihomo $proxyExe) { return }
-    $hint = '请从可信的完整安装包复制 runtime\proxy\mihomo.exe 到本目录下的相同位置，或在项目根目录用 .\outputs\Setup.ps1 -ProxyOnly -Mihomo "本机可信文件路径\mihomo.exe" 补齐后重试。'
-    if (!(Test-Mihomo $Source)) { throw "缺少 mihomo 或版本检查失败，已停止。$hint" }
-    try {
-        $null = New-Item -ItemType Directory -Force -Path $proxyDirectory
-        if (Test-Path -LiteralPath $proxyExe -PathType Container) { throw '目标是目录。' }
-        Copy-Item -LiteralPath $Source -Destination $proxyExe -Force
-    } catch { throw "无法写入 mihomo，请检查文件占用和目录权限。$hint" }
-    Write-Host '已从本机安装 mihomo。'
-}
-# The rule names the program, so it must be replaced when the project moves.
-function Test-FirewallRule {
-    $rule = Get-NetFirewallRule -Name $firewallRule -ErrorAction SilentlyContinue
-    [bool]($rule -and ($rule | Get-NetFirewallApplicationFilter).Program -eq [IO.Path]::GetFullPath($proxyExe))
-}
-# WSL reaches the proxy through Windows Firewall. mihomo listens only on the WSL gateway address.
-function Install-FirewallRule {
-    if (Test-FirewallRule) { return }
-    Write-Phase '添加防火墙规则'
-    $program = (Get-Item -LiteralPath $proxyExe).FullName.Replace("'", "''")
-    # Dismissing the Windows prompt leaves a block rule, which wins over an allow rule.
-    $command = @"
-`$ErrorActionPreference = 'Stop'
-Get-NetFirewallApplicationFilter -Program '$program' -ErrorAction SilentlyContinue | Get-NetFirewallRule |
-    Where-Object { `$_.Action -eq 'Block' -and `$_.Direction -eq 'Inbound' } | Remove-NetFirewallRule
-Remove-NetFirewallRule -Name '$firewallRule' -ErrorAction SilentlyContinue
-`$null = New-NetFirewallRule -Name '$firewallRule' -DisplayName 'Claude-WSL proxy (WSL only)' -Direction Inbound -Action Allow ``
-    -Program '$program' -Protocol TCP -LocalPort 17897 -RemoteAddress LocalSubnet -Profile Any
-"@
-    Write-Host '正在添加防火墙规则，请在弹出的窗口中允许管理员权限。'
-    if (!(Invoke-Elevated $command)) { Write-Host '没有添加防火墙规则。如果出口检测无响应，请在界面点“更新”，它会再添加一次。' -ForegroundColor Yellow }
-}
-function Invoke-Elevated([string]$Command) {
-    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Command))
-    $arguments = @{FilePath=(Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'); Wait=$true; PassThru=$true; WindowStyle='Hidden'
-        ArgumentList=@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $encoded)}
-    $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-    if (!$admin) { $arguments.Verb = 'RunAs' }
-    try { $result = Start-Process @arguments } catch { $result = $null }
-    [bool]($result -and $result.ExitCode -eq 0)
 }
 # False for an installation that stopped half-way: deploy.py writes wsl.conf last.
 function Test-Installed {
