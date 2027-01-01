@@ -11,6 +11,7 @@ const project = path.join(__dirname, '../..');
 const { listen, noteFile } = require('../../panel/server.cjs');
 
 const { startPanel, ok } = require('./panel-api.cjs');
+const copyProxy = require('./proxy-files.cjs');
 const input = () => ({
   nodes: [
     { name: 'A', type: 'hysteria2', server: '198.51.100.1', port: '443', password: 'node-secret', extra: { sni: 'example.com', 'obfs-password': 'obfs-secret' } },
@@ -23,7 +24,7 @@ async function fixture(t, overrides = {}, prepare = () => {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'panel-'));
   const dir = path.join(root, 'runtime/proxy');
   fs.mkdirSync(dir, { recursive: true });
-  for (const name of ['prepare-proxy.cjs', 'subscription.cjs', 'clash-groups.cjs', 'vendor']) fs.cpSync(path.join(project, 'runtime', name), path.join(root, 'runtime', name), { recursive: true });
+  copyProxy(root);
   fs.mkdirSync(path.join(root, 'work/rebuild/guest'), { recursive: true });
   fs.copyFileSync(path.join(project, 'work/rebuild/guest/components.json'), path.join(root, 'work/rebuild/guest/components.json'));
   fs.mkdirSync(path.join(root, 'work/linux'));
@@ -592,7 +593,7 @@ test('a saved subscription feeds the fixed exit and hides its token', async t =>
 test('policy groups keep their order and chains and never leave directly', async t => {
   const f = await fixture(t);
   const config = require('../../panel/config.cjs');
-  const groups = require('../../runtime/clash-groups.cjs');
+  const groups = require('../../modules/subscriptions/windows/clash-groups.cjs');
   const content = Buffer.from(`
 proxies:
   - {name: JP, type: ss}
@@ -678,7 +679,7 @@ proxy-groups:
   - {name: Preferred, type: fallback, proxies: [VPS]}
   - {name: OtherGroup, type: select, use: [Unused]}
 `);
-  const parsed = require('../../runtime/clash-groups.cjs').parse(content);
+  const parsed = require('../../modules/subscriptions/windows/clash-groups.cjs').parse(content);
   assert.deepEqual([...parsed.nodes.keys()], ['VPS']);
   assert.deepEqual([...parsed.groups.keys()], ['Entry', 'Preferred', 'OtherGroup']);
   const pending = { name: 'chain.yaml', content, nodes: [{ name: 'VPS' }], groups: [] };
@@ -870,7 +871,7 @@ proxy-groups:
 });
 
 test('automatic groups can pin inline members without affecting other groups', () => {
-  const clash = require('../../runtime/clash-groups.cjs');
+  const clash = require('../../modules/subscriptions/windows/clash-groups.cjs');
   const parsed = clash.parse(`
 proxy-providers:
   pool: {type: inline, payload: [{name: A, type: ss}, {name: B, type: ss}]}

@@ -26,8 +26,7 @@ function fixture(t) {
   const runtime = path.join(root, 'runtime');
   const dir = path.join(runtime, 'proxy');
   fs.mkdirSync(dir, { recursive: true });
-  for (const name of ['prepare-proxy.cjs', 'clash-groups.cjs', 'vendor'])
-    fs.cpSync(path.join(__dirname, '../../../runtime', name), path.join(runtime, name), { recursive: true });
+  require('../../../work/tests/proxy-files.cjs')(root);
   const write = (name, value) => fs.writeFileSync(path.join(dir, name), JSON.stringify(value));
   write('exit.json', node('exit', 3004));
   fs.writeFileSync(path.join(dir, 'approved-exit.pin'), '127.0.0.1');

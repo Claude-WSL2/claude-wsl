@@ -9,7 +9,9 @@ $null = New-Item -ItemType Directory -Path (Join-Path $scratch 'outputs'), (Join
 foreach ($folder in 'outputs', 'modules/download/windows') {
     foreach ($name in 'Download.ps1', 'Download-Proxy.cjs') { Copy-Item (Join-Path $project "$folder/$name") (Join-Path $scratch $folder) }
 }
-foreach ($name in 'prepare-proxy.cjs', 'clash-groups.cjs', 'subscription.cjs', 'vendor') { Copy-Item (Join-Path $project "runtime/$name") (Join-Path $scratch 'runtime') -Recurse }
+foreach ($name in 'prepare-proxy.cjs', 'subscription.cjs') { Copy-Item (Join-Path $project "runtime/$name") (Join-Path $scratch 'runtime') }
+$null = New-Item -ItemType Directory -Path (Join-Path $scratch 'modules/subscriptions')
+Copy-Item (Join-Path $project 'modules/subscriptions/windows') (Join-Path $scratch 'modules/subscriptions') -Recurse
 foreach ($name in 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy') { [Environment]::SetEnvironmentVariable($name, $null) }
 if ($env:OS -ne 'Windows_NT') {
     $bin = Join-Path $scratch 'System32'

@@ -19,8 +19,22 @@ function Read-Owner {
 }
 
 # Ordered for a stable, workspace-independent release fingerprint.
-# Legacy lists are accepted for explicit rebind only. Launch stays last for provisioning.
+# Launch stays last for provisioning.
 $script:RemoteDependencies = @(
+    'outputs\Start-Claude-WSL.ps1'
+    'runtime\prepare-proxy.cjs'
+    'runtime\proxy\mihomo.exe'
+    'runtime\subscription.cjs'
+    'modules\subscriptions\windows\subscription.cjs'
+    'modules\subscriptions\windows\clash-groups.cjs'
+    'modules\subscriptions\windows\vendor\js-yaml.min.js'
+    'outputs\verified-egress.py'
+    'modules\subscriptions\linux\receive-subscription.py'
+    'modules\subscriptions\linux\read-subscription.py'
+    'outputs\Launch.ps1'
+)
+# What earlier releases recorded. Accepted for explicit rebind only, never for startup.
+$script:RemoteFormerDependencies = @(
     'outputs\Start-Claude-WSL.ps1'
     'runtime\prepare-proxy.cjs'
     'runtime\proxy\mihomo.exe'
@@ -31,6 +45,13 @@ $script:RemoteDependencies = @(
     'outputs\receive-subscription.py'
     'outputs\read-subscription.py'
     'outputs\Launch.ps1'
+)
+$script:RemoteFormerLayouts = @(
+    ,$script:RemoteFormerDependencies[0..2]
+    ,$script:RemoteFormerDependencies[0..5]
+    ,($script:RemoteFormerDependencies[0..5] + $script:RemoteFormerDependencies[9])
+    ,$script:RemoteFormerDependencies[0..8]
+    ,$script:RemoteFormerDependencies
 )
 
 function Resolve-RemoteWorkspace([string]$Workspace) {
@@ -77,24 +98,38 @@ function Get-RemotePinDigest($Pins) {
     } finally { $sha.Dispose() }
 }
 
+function Test-RemotePaths($Pins, [string]$Root, [string[]]$Expected) {
+    if ($Pins.Count -ne $Expected.Count) { return $false }
+    for ($i=0; $i -lt $Expected.Count; $i++) {
+        if ($Pins[$i].Path -isnot [string] -or $Pins[$i].Path -ine (Join-Path $Root $Expected[$i])) { return $false }
+    }
+    $true
+}
+
+# Returns whether the record covers the current list, apart from a missing Launch.ps1 during provisioning.
 function Assert-RemotePinLayout($Owner, [string]$Workspace) {
     $root = Resolve-RemoteWorkspace $Workspace
     if ($Owner.Workspace -isnot [string] -or $Owner.Workspace.TrimEnd('\') -ine $root) { throw 'Different bound workspace.' }
     $pins = $Owner.PinnedFiles
-    if ($pins -isnot [array] -or $pins.Count -notin @(3,6,7,($script:RemoteDependencies.Count - 1),$script:RemoteDependencies.Count)) { throw 'Invalid remote binding.' }
-    for ($i=0; $i -lt $pins.Count; $i++) {
-        $pin = $pins[$i]
-        # The previous seven-file layout ended with Launch.ps1.
-        $relative = if ($pins.Count -eq 7 -and $i -eq 6) { $script:RemoteDependencies[-1] } else { $script:RemoteDependencies[$i] }
-        if ($pin.Path -isnot [string] -or $pin.Path -ine (Join-Path $root $relative) -or
-            $pin.Sha256 -isnot [string] -or $pin.Sha256 -notmatch '\A[0-9a-f]{64}\z') { throw 'Invalid remote dependency record.' }
+    if ($pins -isnot [array]) { throw 'Invalid remote binding.' }
+    foreach ($pin in $pins) {
+        if ($pin.Sha256 -isnot [string] -or $pin.Sha256 -notmatch '\A[0-9a-f]{64}\z') { throw 'Invalid remote dependency record.' }
     }
+    $provisioning = $script:RemoteDependencies[0..($script:RemoteDependencies.Count - 2)]
+    # Two layouts can have the same length, so the paths decide.
+    foreach ($layout in $script:RemoteDependencies,$provisioning) {
+        if (Test-RemotePaths $pins $root $layout) { return $true }
+    }
+    foreach ($layout in $script:RemoteFormerLayouts) {
+        if (Test-RemotePaths $pins $root $layout) { return $false }
+    }
+    throw 'Invalid remote dependency record.'
 }
 
 function Assert-RemoteBinding($Owner, [string]$Workspace, [switch]$Provision, $Handles) {
-    Assert-RemotePinLayout $Owner $Workspace
+    $current = Assert-RemotePinLayout $Owner $Workspace
     $pins = $Owner.PinnedFiles
-    if ($pins.Count -in @(3,6,7) -or (!$Provision -and $pins.Count -ne $script:RemoteDependencies.Count)) { throw 'Incomplete remote binding. Rebind a verified release.' }
+    if (!$current -or (!$Provision -and $pins.Count -ne $script:RemoteDependencies.Count)) { throw 'Incomplete remote binding. Rebind a verified release.' }
     $actual = @(Get-RemotePins $Workspace -AllowIncompleteBundle:$Provision -Handles $Handles)
     if ($pins.Count -ne $actual.Count) { throw 'Dependency list changed. Rebind a verified release.' }
     for ($i=0; $i -lt $pins.Count; $i++) {

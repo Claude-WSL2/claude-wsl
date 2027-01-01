@@ -91,7 +91,7 @@ async function main() {
   const names = proxies.map(p => p.name);
   if (new Set(names).size !== names.length) throw new Error('Duplicate upstream names.');
   // Named groups, single nodes and chained nodes of the subscription, rebuilt for mihomo.
-  const clash = subscription && require('./clash-groups.cjs');
+  const clash = subscription && require('../modules/subscriptions/windows/clash-groups.cjs');
   const download = physicalInterface === 'download' && print === '--print';
   const definitions = download && subscription ? new Map() : null;
   const parsed = subscription && clash.parse(fs.readFileSync(path.join(privateDir, subscription.file)), definitions);
@@ -172,7 +172,7 @@ async function main() {
   };
   // For Download-Proxy.cjs, which must not replace the files of a running proxy.
   if (print === '--print') return void process.stdout.write(JSON.stringify(config));
-  if (subscription) Object.assign(config, await require('./subscription.cjs').controllerSettings(privateDir, config));
+  if (subscription) Object.assign(config, await require('../modules/subscriptions/windows/subscription.cjs').controllerSettings(privateDir, config));
   publish('config.yaml', JSON.stringify(config, null, 2));
   publish('binding.json', JSON.stringify({gateway, sourceIp, physicalInterface}));
 }
