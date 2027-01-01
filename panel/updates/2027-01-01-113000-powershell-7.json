@@ -1,0 +1,11 @@
+{
+  "date": "2027-01-01",
+  "items": [
+    {
+      "icon": "network",
+      "title": "在 PowerShell 7 里运行命令不再断网",
+      "summary": "修好了从 PowerShell 7 运行 maintenance、shell、code、update 等命令时报错并断网的问题。",
+      "detail": "以前在 PowerShell 7 里运行 .\\Claude-WSL 命令，启动程序会找不到 Get-FileHash，检查中途失败就断网，还误报固定 IP 没有通过核验。现在可以直接使用，不用换成 Windows PowerShell。代理启动或固定 IP 核验失败时，仍会断网并停下。maintenance 和 update 不再把所有失败都说成固定 IP 的问题，会提示你看上面的具体原因。如果面板是从 PowerShell 7 打开的，更新后请关掉面板再打开一次。"
+    }
+  ]
+}
