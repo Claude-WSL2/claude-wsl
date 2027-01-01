@@ -18,4 +18,4 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File modules/access/local-ssh
 
 前者在 Linux 用普通用户启动临时 sshd，验证未授权拒绝、出口失效时不建立连接。后者用模拟的 WSL 验证准备过程，也能用 Linux 的 `pwsh` 运行。代理重启和 sshd 启动顺序由 `work/tests/Test-ProxyRestart.ps1` 覆盖。这些测试不能证明真实 Cursor 能连上。
 
-**扩大排查。** 摘要不符看[远程 SSH](../../../docs/modules/access/remote-ssh.md)，守护状态不对看[固定出口](../../../docs/modules/egress.md)。
+**扩大排查。** 摘要不符看[远程 SSH](../../../docs/modules/access/remote-ssh.md)，守护状态不对看[固定出口](../../egress/README.md)。

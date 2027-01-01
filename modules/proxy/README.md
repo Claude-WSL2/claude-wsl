@@ -18,4 +18,4 @@ node work/tests/test-mihomo.cjs C:\path\to\mihomo.exe
 
 前者用替身程序验证并发冷启动、复用、切换和各种失败后的断网。面板保存和校验运行 `node --test work/tests/test-panel.cjs`。
 
-**扩大排查。** 线路选择看[订阅](../subscriptions/README.md)，出口不放行看[固定出口](../../docs/modules/egress.md)。
+**扩大排查。** 线路选择看[订阅](../subscriptions/README.md)，出口不放行看[固定出口](../egress/README.md)。

@@ -69,6 +69,10 @@ modules/download/windows/Download-Proxy.cjs
 modules/download/windows/Download.ps1
 modules/drag-drop/linux/claude_drop_content.py
 modules/drag-drop/windows/DropData.cs
+modules/egress/linux/claude-egress-guard
+modules/egress/linux/claude-egress-line
+modules/egress/linux/network.nft
+modules/egress/linux/verify-network.py
 modules/file-paste/linux/claude_terminal_paste.py
 modules/file-paste/windows/PasteHost.cs
 modules/forward/linux/claude-port-bridge
@@ -222,8 +226,6 @@ work/linux/claude-native-dialogs
 work/linux/claude-node
 work/linux/claude-desktop-isolated
 work/linux/claude-desktop.desktop
-work/linux/claude-egress-guard
-work/linux/claude-egress-line
 work/linux/claude-files
 work/linux/claude-local-viewer.desktop
 work/linux/claude-open-file
@@ -239,7 +241,6 @@ work/linux/icon-trial-claude.desktop
 work/linux/icon-trial-files.desktop
 work/linux/icon-trial-firefox.desktop
 work/linux/icon-trial-terminal.desktop
-work/linux/network.nft
 work/linux/nsswitch.conf
 work/linux/policy-rc.d
 work/linux/profile.sh
@@ -248,7 +249,6 @@ work/linux/ssh-proxy.conf
 work/linux/timezone
 work/linux/ubuntu.sources
 work/linux/verify-desktop-isolation.py
-work/linux/verify-network.py
 work/linux/workspace-launch
 work/linux/workspace-login
 work/linux/workspace-manager

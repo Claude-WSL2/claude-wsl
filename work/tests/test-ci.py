@@ -72,8 +72,8 @@ class TestCI(unittest.TestCase):
         self.assertIn("uninstall", select(["outputs/Start-Claude-WSL.ps1"])["wsl"])
 
     def test_core(self):
-        for path in ("outputs/Setup.ps1", "outputs/Update-Project.ps1", "work/linux/network.nft",
-                     "modules/forward/linux/claude-port-bridge", "work/linux/claude-egress-guard", "runtime/subscription.cjs",
+        for path in ("outputs/Setup.ps1", "outputs/Update-Project.ps1", "modules/egress/linux/network.nft",
+                     "modules/forward/linux/claude-port-bridge", "modules/egress/linux/claude-egress-guard", "runtime/subscription.cjs",
                      "modules/subscriptions/windows/clash-groups.cjs", "work/rebuild/guest/files.json",
                      ".github/workflows/test.yml", "work/tests/select-tests.py", "work/tests/Test-Windows.ps1"):
             self.assertEqual(select(["README.md", path]), full, path)
