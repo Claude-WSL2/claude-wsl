@@ -157,8 +157,9 @@ async function main() {
     assert.equal(config['bind-address'], '127.0.0.1');
     assert.match(config['external-controller'], /^127\.0\.0\.1:\d+$/);
     const controller = Number(config['external-controller'].split(':')[1]);
-    config.port = await freePort();
-    assert.ok(!production.has(controller) && controller !== config.port);
+    assert.ok(!production.has(controller));
+    // Both ports are free and random, so the system can offer the controller's port again.
+    do config.port = await freePort(); while (config.port === controller);
     config.dns = localDns;
     for (const provider of Object.values(config['proxy-providers'])) {
       const check = provider['health-check'] ??= { enable: false, interval: 0 };
