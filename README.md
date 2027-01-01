@@ -173,7 +173,7 @@ Claude Desktop 运行在独立的 WSL 2 发行版中。你指定固定出口，C
 | `devtools` | C/C++ 编译器、make 和 pip。部分 npm、Python 包安装时需要 |
 | `apps` | Cursor、Codex、ChatGPT、Devin、Chrome 的隔离启动器，应用本身需另装 |
 | `android` | 把安卓模拟器或设备接入同一出口 |
-| `devdata` | MySQL、Redis、MinIO 的启动脚本。程序文件只在离线发布包中 |
+| `devdata` | MySQL 8.0 和 Redis，来自 Ubuntu 软件源，[手动启动](modules/dev-data/README.md) |
 
 ## 桌面与输入
 

@@ -16,12 +16,9 @@ roots = [
     local / "lib/node_modules/@earendil-works/pi-coding-agent",
     local / "bin/agy", local / "share/edge-tts-venv",
     local / "share/gnome-screenshot-noflash",
-    local / "opt/devin-desktop/3.12.32/usr", local / "opt/minio/minio",
-    local / "opt/minio/mc", local / "opt/pkgroot/usr",
+    local / "opt/devin-desktop/3.12.32/usr",
     home / "Documents/Codex/tools/computer-use-linux/0.7.35/computer-use-linux",
 ]
-roots += [local / "opt/mysql" / s for s in ("bin", "lib", "share", "support-files",
-                                           "README", "LICENSE", "include", "docs", "man")]
 roots += [local / "bin" / s for s in ("claude", "codex", "pi", "edge-tts", "gnome-screenshot")]
 # This npmrc is part of Node's npm distribution. Even this path must not contain auth.
 npmrc = Path("/opt/node/lib/node_modules/npm/.npmrc")

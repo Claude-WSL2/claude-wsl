@@ -91,8 +91,6 @@ def program_hashes():
              "/home/claude/.local/lib/node_modules/@openai/codex/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex",
              "/home/claude/.local/bin/pi", "/home/claude/.local/bin/agy",
              "/home/claude/.local/opt/devin-desktop/3.12.32/usr/share/devin-desktop/devin-desktop",
-             "/home/claude/.local/opt/minio/minio", "/home/claude/.local/opt/minio/mc",
-             "/home/claude/.local/opt/mysql/bin/mysqld", "/home/claude/.local/opt/pkgroot/usr/bin/redis-server",
              "/home/claude/Documents/Codex/tools/computer-use-linux/0.7.35/computer-use-linux"]
     rows = live("sha256sum", *paths, stdout=subprocess.PIPE).stdout.decode().splitlines()
     return {path: row.split()[0] for path, row in zip(paths, rows, strict=True)}
