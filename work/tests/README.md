@@ -52,7 +52,7 @@ Explorer 和 OLE 覆盖窗口使用同一 Windows 账户。原生文件选择器
 
 在 Windows 源码检出根目录运行，使用 Python 3.10+ 和 Windows PowerShell 5.1。用 `python -B work/tests/test-desktop-launch.py` 在非交互窗口站验证面板启动、连续点击、最小化恢复及退出，需安装 pywin32 和 Node.js。该测试使用模拟的 WSL 命令和窗口，不覆盖真实客户端焦点或退出快捷键。
 
-在 Windows PowerShell 5.1 中用 `powershell.exe -NoProfile -STA -File modules/tray/tests/Test-PreviewNotify.ps1` 检查提醒协议、出口状态和离屏坐标。已有 Claude-WSL 测试环境时，用 `python -B modules/tray/tests/preview-attention.py` 在断网的独立 Xtigervnc 和临时主目录中运行 Linux 文件选择服务、Fcitx 和模拟按钮测试，需安装 at-spi2-core。用 `python -B work/tests/preview-safety.py` 检查附件清理保护和通知协议。上述测试不验证真实聊天回复、Windows 横幅可见性或物理显示器切换。
+在 Windows PowerShell 5.1 中用 `powershell.exe -NoProfile -STA -File modules/tray/tests/Test-PreviewNotify.ps1` 检查提醒协议、出口状态和离屏坐标。已有 Claude-WSL 测试环境时，用 `python -B modules/tray/tests/preview-attention.py` 在断网的独立 Xtigervnc 和临时主目录中运行 Linux 文件选择服务、Fcitx 和模拟按钮测试，需安装 at-spi2-core。用 `python -B work/tests/preview-safety.py` 检查附件清理保护和通知协议，用 `python -B work/tests/preview-ime.py` 对照两种输入法接入方式。上述测试不验证真实聊天回复、Windows 横幅可见性或物理显示器切换。
 
 下列后台测试无参数时默认断网，使用内存 OLE 对象和独立 Linux 桌面验证拖放、悬停取消、私有粘贴及文件选择协议。
 
@@ -79,7 +79,7 @@ python -B work/tests/background-desktop.py --chat --target linux
 1. 在 Windows Claude 选择[第三方 Gateway](https://claude.com/docs/third-party/claude-desktop/gateway)。工具读取 `%LOCALAPPDATA%\Claude-3p\configLibrary` 中已应用的地址和认证方式，无须打开日常窗口。支持公网 HTTPS 域名、443 端口、Bearer 或 x-api-key 认证。网关需支持 `GET /v1/models`，聊天测试还需要支持图像的 Claude 模型和 `POST /v1/messages`。
 2. 在本机交互式 PowerShell 运行 `python -B work/tests/background-desktop.py --configure-gateway`。核对域名后输入专用 Key，勿通过聊天或命令行参数传入。工具用当前 Windows 用户的 DPAPI 加密，保存在 `%LOCALAPPDATA%\Claude-WSL-TestGateway`，绑定所选配置、地址和认证方式。切换配置或轮换密钥后重新运行。测试窗口只持有临时本地凭据，真实 Key 不写入 Linux 配置。
 3. 使用 `--live` 检查启动，再按需要选用 `--send` 或 `--chat`。本地测试服务只允许本轮标记和逐字节匹配的 64×64 PNG 出现在同一条用户消息时提交聊天。向网关只发送这两项及必要的模型参数，最多输出 32 个 token，不转发历史、工具定义或其他文件。图片随消息内嵌上传。工具核对真实 OK 回复并转换为客户端事件流，Windows 端还核对聊天页上的标记与回复，Linux 自动判定止于回复已交给客户端。
-4. 添加 `--json` 可输出结构化报告。退出码 `0` 表示所选检查通过，`1` 表示检查失败，`2` 表示环境不可用、结果无法确认或参数错误。`manual` 列出 `background-desktop.py` 未覆盖的项目。完整 Explorer 跨窗口拖放按上方的 [WSLg 专项](#真实-wslg-窗口和资源管理器拖放)验证。多屏命中、宿主剪贴板互通、其他文件类型和独立文件上传 API 需另行验证。
+4. 添加 `--json` 可输出结构化报告。退出码 `0` 表示所选检查通过，`1` 表示检查失败，`2` 表示环境不可用、结果无法确认或参数错误。`manual` 列出 `background-desktop.py` 未覆盖的项目。完整 Explorer 跨窗口拖放按上方的 [WSLg 专项](#专项回归原生选图和-explorer-拖入)验证。多屏命中、宿主剪贴板互通、其他文件类型和独立文件上传 API 需另行验证。
 
 ## 面板离线回归
 

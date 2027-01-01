@@ -37,7 +37,7 @@ python -B work/rebuild/rebuild.py verify --production --name Claude-WSL
 
 ## 维护安装源
 
-作者工作区中的 Linux 受管内容位于 `work/linux`，安装路径和权限位于 `work/rebuild/guest/files.json`。运行 `python -B work/rebuild/guest/Verify-Live.py --distro Claude-WSL` 可只读核对当前实例受管文件。基础软件锁位于 `work/rebuild/base/base-lock.json`，含种子哈希、包版本、架构、独立介质哈希和独立程序的关键文件哈希。
+作者工作区中的 Linux 受管内容位于 `work/linux`，以及各模块和 `shared/` 的 `linux` 目录。来源、安装路径和权限见 `work/rebuild/guest/files.json`。运行 `python -B work/rebuild/guest/Verify-Live.py --distro Claude-WSL` 可只读核对当前实例受管文件。基础软件锁位于 `work/rebuild/base/base-lock.json`，含种子哈希、包版本、架构、独立介质哈希和独立程序的关键文件哈希。
 
 Windows 工作区按 `outputs/program-files.list` 选取入口、许可、版本、启动脚本、面板、运行库和模块，另按面板文件名规则收录 `panel/updates/` 下的公告。保留清单内的 `work/linux` 和 `work/rebuild/guest`，供面板计算版本及安装器后续部署组件。主机模板由 `work/rebuild/host/release-files.json` 单独列出，不在工作区重复收录。请在干净源码中按该文件的路径和 SHA-256 准备图标和 mihomo，勿复制本机代理目录。
 

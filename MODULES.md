@@ -48,6 +48,21 @@
 | 6 | [远程 SSH](docs/modules/access/remote-ssh.md) | 固定在主机恢复目录，不搬 |
 | 7 | [订阅](modules/subscriptions/README.md)、[代理](modules/proxy/README.md)、[固定出口](modules/egress/README.md)、[隔离工作区](modules/workspace/README.md) | 已迁移 |
 | 7 | [安装与卸载](modules/setup/README.md) | 已迁移，入口留在原路径 |
-| 8 | 整包验收见[测试指南](work/tests/README.md)和[升级基线](modules/program-update/tests/update-baseline.md) | 迁移完成后做 |
+| 8 | 整包验收见[测试指南](work/tests/README.md)和[升级基线](modules/program-update/tests/update-baseline.md) | 每次发布前按需复测 |
 
 本机 RDP 桌面和 T3 启动器已从仓库移除，不再列为模块。
+
+## 公共文件
+
+模块目录里的文件归该模块。`outputs/`、`work/linux/`、`runtime/` 中留在原路径的文件各归一个模块，写在它的说明里。其余文件按下表维护。
+
+| 文件 | 说明 |
+| --- | --- |
+| `panel/*`、`panel/webview2/*`、`outputs/Window.*` | 面板外壳和窗口，见[面板资源](FEATURES.md#面板资源) |
+| `panel/icons/*` | [快捷方式](modules/shortcuts/README.md) |
+| `panel/updates/*` | [更新公告](modules/announcements/README.md) |
+| `work/rebuild/*` | [离线重建](work/rebuild/README.md)、[基础镜像](work/rebuild/base/README.md)、[主机恢复](work/rebuild/host/README.md)、[Linux 部署](work/rebuild/guest/README.md) |
+| `work/tests/*`、`.github/*` | [测试指南](work/tests/README.md)，只转发的旧测试入口归对应模块 |
+| 根目录 | [AGENTS.md](AGENTS.md)，`Claude-WSL.cmd` 归[安装](modules/setup/README.md)，`version.txt` 归[程序更新](modules/program-update/README.md) |
+
+`python3 -B work/tests/test-modules.py` 检查归属、说明里的链接和路径，CI 也会运行。

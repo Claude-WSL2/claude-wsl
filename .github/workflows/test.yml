@@ -48,6 +48,7 @@ jobs:
           fetch-depth: 0  # Announcement history may predate the merge commit parent.
       - run: python3 -m py_compile .github/ci-health.py .github/actions/test-assets/assets.py
       - run: python3 work/tests/test-ci.py
+      - run: python3 -B work/tests/test-modules.py
       - run: node --test work/tests/test-download-route.cjs
       - run: node --test modules/forward/tests/forward.cjs
       - run: python3 -B work/tests/test-guest-sources.py
