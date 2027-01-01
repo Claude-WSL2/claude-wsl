@@ -20,6 +20,9 @@ modules/access/local-ssh/linux/cursor-isolated-sshd
 modules/access/local-ssh/linux/cursor-sshd_config
 modules/access/local-ssh/windows/Prepare-Isolated-SSH.ps1
 modules/access/local-ssh/windows/Start-Cursor-Claude-WSL.ps1
+modules/access/remote-desktop/linux/claude-remote-control
+modules/access/remote-desktop/linux/claude-remote-session
+modules/access/remote-desktop/linux/xrdp.ini.template
 modules/app-maintenance/linux/claude-desktop-archive-keyring.asc
 modules/app-maintenance/linux/claude-desktop.list
 modules/app-maintenance/linux/install-apps
@@ -220,8 +223,6 @@ work/linux/claude-egress-line
 work/linux/claude-files
 work/linux/claude-local-viewer.desktop
 work/linux/claude-open-file
-work/linux/claude-remote-control
-work/linux/claude-remote-session
 work/linux/claude-restore-icons
 work/linux/claude-restore-icons.desktop
 work/linux/claude-trial-app
@@ -248,7 +249,6 @@ work/linux/workspace-launch
 work/linux/workspace-login
 work/linux/workspace-manager
 work/linux/wsl.conf
-work/linux/xrdp.ini.template
 work/rebuild/base/base-lock.json
 work/rebuild/base/Install-Base.ps1
 work/rebuild/base/install-base.py
