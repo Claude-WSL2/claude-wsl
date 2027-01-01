@@ -128,7 +128,9 @@ modules/projects/windows/ProjectDirectory.cs
 modules/proxy/panel/config.cjs
 modules/proxy/windows/prepare-proxy.cjs
 modules/proxy/windows/Proxy.ps1
+modules/setup/windows/Backup.ps1
 modules/setup/windows/OldVersions.ps1
+modules/setup/windows/Uninstall.ps1
 modules/setup/windows/retired-files.list
 modules/shortcuts/panel/shortcuts-button.html
 modules/shortcuts/panel/shortcuts-events.js
