@@ -4,11 +4,8 @@ Claude-WSL.cmd
 outputs/Preview.cmd
 outputs/Attachments.cmd
 outputs/Preview-Imports.ps1
-outputs/Preview-Shell.cs
 outputs/Start-Preview.ps1
 work/linux/preview-imports.py
-work/linux/preview-notify.py
-work/linux/preview-attention.py
 LICENSE
 modules/clipboard/linux/claude_clipboard_content.py
 modules/clipboard/windows/ClipboardContent.cs
@@ -121,6 +118,9 @@ modules/shortcuts/panel/shortcuts.html
 modules/shortcuts/panel/shortcuts.js
 modules/shortcuts/windows/Shortcuts.ps1
 modules/shortcuts/windows/Start-App.ps1
+modules/tray/linux/preview-attention.py
+modules/tray/linux/preview-notify.py
+modules/tray/windows/PreviewShell.cs
 modules/xfce/linux/claude-trial-bashrc
 modules/xfce/linux/claude-trial-geometry-sync
 modules/xfce/linux/claude-trial-shell

@@ -52,7 +52,7 @@ Explorer 和 OLE 覆盖窗口使用同一 Windows 账户。原生文件选择器
 
 在 Windows 源码检出根目录运行，使用 Python 3.10+ 和 Windows PowerShell 5.1。用 `python -B work/tests/test-desktop-launch.py` 在非交互窗口站验证面板启动、连续点击、最小化恢复及退出，需安装 pywin32 和 Node.js。该测试使用模拟的 WSL 命令和窗口，不覆盖真实客户端焦点或退出快捷键。
 
-在 Windows PowerShell 5.1 中用 `powershell.exe -NoProfile -STA -File work/tests/Test-PreviewNotify.ps1` 检查提醒协议、出口状态和离屏坐标。已有 Claude-WSL 测试环境时，用 `python -B work/tests/preview-attention.py` 在断网的独立 Xtigervnc 和临时主目录中运行 Linux 文件选择服务、Fcitx 和模拟按钮测试，需安装 at-spi2-core。用 `python -B work/tests/preview-safety.py` 检查附件清理保护。上述测试不验证真实聊天回复、Windows 横幅可见性或物理显示器切换。
+在 Windows PowerShell 5.1 中用 `powershell.exe -NoProfile -STA -File modules/tray/tests/Test-PreviewNotify.ps1` 检查提醒协议、出口状态和离屏坐标。已有 Claude-WSL 测试环境时，用 `python -B modules/tray/tests/preview-attention.py` 在断网的独立 Xtigervnc 和临时主目录中运行 Linux 文件选择服务、Fcitx 和模拟按钮测试，需安装 at-spi2-core。用 `python -B work/tests/preview-safety.py` 检查附件清理保护和通知协议。上述测试不验证真实聊天回复、Windows 横幅可见性或物理显示器切换。
 
 下列后台测试无参数时默认断网，使用内存 OLE 对象和独立 Linux 桌面验证拖放、悬停取消、私有粘贴及文件选择协议。
 

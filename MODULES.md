@@ -41,7 +41,7 @@
 | 4 | [输入法](modules/input-method/README.md)、[浏览器与文件打开](modules/open-files/README.md) | 已迁移 |
 | 4 | [桌面窗口](modules/desktop/README.md)、[共享文件传输](shared/file-transfer/README.md)、[文件粘贴](modules/file-paste/README.md)、[原生文件对话框](modules/native-dialogs/README.md)、[文件拖放](modules/drag-drop/README.md) | 已迁移 |
 | 5 | [剪贴板](modules/clipboard/README.md)、[Xfce](modules/xfce/README.md)、[Claude Code](modules/claude-code/README.md)、[应用维护](modules/app-maintenance/README.md) | 已迁移 |
-| 5 | [托盘与提醒](docs/modules/tray.md) | 原路径 |
+| 5 | [托盘与提醒](modules/tray/README.md) | 已迁移 |
 | 5 | [OpenAI](modules/apps/openai/README.md)、[Cursor 与 Devin](modules/apps/cursor/README.md)、[Chrome](modules/apps/chrome/README.md)、[开发工具](modules/dev-tools/README.md)、[开发数据库](modules/dev-data/README.md) | 已迁移 |
 | 6 | [本机 SSH](docs/modules/access/local-ssh.md)、[远程桌面](docs/modules/access/remote-desktop.md)、[远程 SSH](docs/modules/access/remote-ssh.md)、[Android](docs/modules/access/android.md) | 原路径 |
 | 7 | [订阅](docs/modules/subscriptions.md)、[代理](docs/modules/proxy.md)、[固定出口](docs/modules/egress.md)、[隔离工作区](docs/modules/workspace.md)、[安装与卸载](docs/modules/setup.md) | 原路径，风险最高 |
@@ -49,8 +49,7 @@
 
 本机 RDP 桌面和 T3 启动器已从仓库移除，不再列为模块。
 
-`Preview*` 文件的归属已定，代码还在原路径：
+其余 `Preview*` 文件的归属已定，代码还在原路径：
 
-- `outputs/Preview-Shell.cs`、`work/linux/preview-notify.py`、`work/linux/preview-attention.py` 归新模块[托盘与提醒](docs/modules/tray.md)。
 - `outputs/Preview-Imports.ps1`、`outputs/Attachments.cmd`、`work/linux/preview-imports.py` 归[项目与文件](modules/projects/README.md)。它们清理的是该模块导入的副本。
 - `outputs/Preview.cmd`、`outputs/Start-Preview.ps1` 归[启动设置](modules/launch/README.md)。它们只把旧参数换成临时启动选项，保留原路径。

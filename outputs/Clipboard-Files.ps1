@@ -5,7 +5,7 @@ function Get-FileHostSource([switch]$DesktopDrop, [switch]$NativeDialogs, [switc
     if ($DesktopDrop -or $DesktopShell) { $files += '../modules/desktop/windows/DesktopWindow.cs' }
     if ($DesktopDrop) { $files += 'Desktop-Drop.cs', '../modules/drag-drop/windows/DropData.cs' }
     if ($NativeDialogs) { $files += 'Native-Dialogs.cs', '../modules/native-dialogs/windows/FileDialogs.cs' }
-    if ($DesktopShell) { $files += 'Preview-Shell.cs' }
+    if ($DesktopShell) { $files += '../modules/tray/windows/PreviewShell.cs' }
     -join @($files | ForEach-Object { Get-Content -LiteralPath (Join-Path $PSScriptRoot $_) -Raw -Encoding UTF8 -ErrorAction Stop })
 }
 
