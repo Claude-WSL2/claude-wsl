@@ -1,6 +1,9 @@
 @echo off
 setlocal EnableExtensions
 chcp 65001 >nul
+rem PowerShell 7 hands its module path to everything it starts. With it, Windows PowerShell loads the
+rem wrong modules and lacks Get-FileHash, which stops the proxy. Unset, it builds its own path.
+set "PSModulePath="
 rem Prefer the bundled Node.js, keeping PATH support for existing installations.
 set "PATH=%~dp0runtime\node;%PATH%"
 set "command=%~1"

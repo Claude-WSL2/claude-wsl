@@ -216,6 +216,9 @@ jobs:
       - name: Maintenance stops without a verified exit
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File modules\app-maintenance\tests\Test-Maintenance.ps1
+      - name: Commands started from PowerShell 7
+        shell: cmd
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\tests\Test-PowerShell7Parent.ps1
       - name: Update of the program itself
         shell: cmd
         # Use the checked-out tree. On pull_request this is the temporary merge
