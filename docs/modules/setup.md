@@ -7,11 +7,13 @@
 - **传输。** 只发送清单批准的 Linux 来源、首装文件和部署工具，保持相对路径。不发送整个 `modules/`、`runtime/`、开发资料或凭据。`bootstrap.sh` 在部署前引用同级的 `policy-rc.d`，两者一起移动。
 - **续装。** 任何阶段中断都能继续，不丢失个人文件。增装只加所需依赖，不改用户的组件选择。
 - **清理旧副本。** 只删可信清单里的已知文件，保留 Git 检出、未知文件、用户数据和链接，占用时停止。不按目录递归删除，不执行残留脚本。
+- **命令入口。** `Claude-WSL.cmd` 先清空 `PSModulePath`，再启动 Windows PowerShell 5.1。否则从 PowerShell 7 运行时会带入 7 的模块路径，5.1 找不到 `Get-FileHash`，启动器随即失败并断网。新的 `.cmd` 入口同样处理。
 - 兼容 Windows PowerShell 5.1、中文路径和二进制流。系统级改动先说明再取得确认。
 
 ```powershell
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File work/tests/Test-RemovalPlan.ps1
 powershell.exe -NoProfile -File work/tests/Test-Bootstrap.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File work/tests/Test-PowerShell7Parent.ps1   # 需要 PowerShell 7
 ```
 
 首装脚本运行 `bash work/tests/test-apt.sh`。续装用 `work/tests/setup-resume.sh`（需要 Docker、pwsh 和 Ubuntu 镜像）。`Test-Windows.ps1` 的八类用例会改动系统，只在一次性机器运行。**扩大排查：** 部署和权限看 [Linux 部署](../../work/rebuild/guest/README.md)。
