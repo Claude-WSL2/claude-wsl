@@ -1,6 +1,6 @@
 # Cursor 与 Devin
 
-在隔离 Xfce 桌面里运行 Linux 版 Cursor 和 Devin 的入口与配套工具，Linux 部分属于 `apps` 组件，应用本身需另装。Windows 版 Cursor 通过 SSH 接入归[本机 SSH](../../../docs/modules/access/local-ssh.md)。搬动或增删文件前先读[迁移规则](../../../MODULES.md#迁移一个模块)。
+在隔离 Xfce 桌面里运行 Linux 版 Cursor 和 Devin 的入口与配套工具，Linux 部分属于 `apps` 组件，应用本身需另装。Windows 版 Cursor 通过 SSH 接入归[本机 SSH](../../access/local-ssh/README.md)。搬动或增删文件前先读[迁移规则](../../../MODULES.md#迁移一个模块)。
 
 - **一份源码两个目标。** [cursor-desktop-isolated](linux/cursor-desktop-isolated) 同时安装为 `/usr/local/bin/cursor-desktop-isolated` 和 `~/.local/bin/devin-desktop-isolated`，按安装名区分应用、链接协议和配置目录。保留两份映射。Devin 的程序路径带版本号，升级时与[桌面项](linux/devin-desktop.desktop)一起改。
 - **启动顺序。** 核对网络命名空间和参数，应用没有安装时提示并返回 1。再查找唯一的 Xfce 会话，没有则返回 20，`--check-desktop` 只做这一步。应用已在 Xfce 外运行返回 21，正在启动返回 22。入口不自行创建桌面。

@@ -15,6 +15,11 @@ modules/announcements/panel/icons.html
 modules/announcements/panel/view.css
 modules/announcements/panel/view.html
 modules/announcements/panel/view.js
+modules/access/local-ssh/linux/cursor-isolated-bridge
+modules/access/local-ssh/linux/cursor-isolated-sshd
+modules/access/local-ssh/linux/cursor-sshd_config
+modules/access/local-ssh/windows/Prepare-Isolated-SSH.ps1
+modules/access/local-ssh/windows/Start-Cursor-Claude-WSL.ps1
 modules/app-maintenance/linux/claude-desktop-archive-keyring.asc
 modules/app-maintenance/linux/claude-desktop.list
 modules/app-maintenance/linux/install-apps
@@ -225,9 +230,6 @@ work/linux/claude-trial-desktop
 work/linux/claude-trial-session
 work/linux/claude_launch.py
 work/linux/claude_trial_launch.py
-work/linux/cursor-isolated-bridge
-work/linux/cursor-isolated-sshd
-work/linux/cursor-sshd_config
 work/linux/dnscrypt-proxy.toml
 work/linux/icon-trial-claude.desktop
 work/linux/icon-trial-files.desktop
