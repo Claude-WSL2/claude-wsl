@@ -81,6 +81,7 @@ jobs:
       - run: python3 -B modules/apps/chrome/tests/test_chrome.py
       - run: python3 -B modules/dev-tools/tests/test_dev_tools.py
       - run: python3 -B modules/dev-data/tests/test_dev_data.py
+      - run: python3 -B modules/access/android/tests/test_android.py
       - run: python3 -B modules/access/local-ssh/tests/test_local_ssh.py
       - run: python3 -B modules/access/remote-desktop/tests/test_remote_desktop.py
       - run: bash work/tests/test-apt.sh
