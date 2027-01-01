@@ -113,12 +113,13 @@ def install():
         names = [p["name"] for p in lock["packages"] if p["auto"] == auto]
         if names:
             run("apt-mark", action, *names, stdout=subprocess.DEVNULL)
-    run("tar", "--numeric-owner", "-xzpf", str(stage / "tools.tar.gz"), "-C", "/")
+    # The locked archive still holds MinIO and the MySQL and Redis programs that Ubuntu's packages replaced.
+    run("tar", "--numeric-owner", "-xzpf", str(stage / "tools.tar.gz"), "-C", "/",
+        *[f"--exclude=home/claude/.local/opt/{name}" for name in ("minio", "mysql", "pkgroot")])
     for name in (".local", ".local/bin", ".local/lib", ".local/lib/node_modules",
                  ".local/lib/node_modules/@openai", ".local/lib/node_modules/@earendil-works",
                  ".local/share", ".local/share/claude", ".local/share/claude/versions",
                  ".local/opt", ".local/opt/devin-desktop", ".local/opt/devin-desktop/3.12.32",
-                 ".local/opt/mysql", ".local/opt/minio", ".local/opt/pkgroot",
                  "Documents", "Documents/Codex", "Documents/Codex/tools",
                  "Documents/Codex/tools/computer-use-linux", "Documents/Codex/tools/computer-use-linux/0.7.35"):
         path = Path("/home/claude") / name

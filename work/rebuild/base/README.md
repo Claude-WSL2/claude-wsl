@@ -16,7 +16,7 @@
 .\work\rebuild\base\Install-Base.ps1 -Distro Claude-Rebuild-Demo -VerifyOnly
 ~~~
 
-Windows 侧需要 Python 3.10 或更高版本。安装脚本通过 WSL 标准输入传送锁定文件，在仅有回环接口的临时网络命名空间中校验所有制品。APT 仅使用本地文件，并在安装期间阻止服务启动。验收检查 dpkg 完整性、软件包精确版本和选择状态、14 个程序摘要，再用普通用户和临时 HOME 执行 4 个版本命令。程序可以依赖本机 CPU 和 WSLg；这里的 CLI 验收不覆盖实际 GUI 登录。
+Windows 侧需要 Python 3.10 或更高版本。安装脚本通过 WSL 标准输入传送锁定文件，在仅有回环接口的临时网络命名空间中校验所有制品。APT 仅使用本地文件，并在安装期间阻止服务启动。验收检查 dpkg 完整性、软件包精确版本和选择状态、10 个程序摘要，再用普通用户和临时 HOME 执行 4 个版本命令。程序可以依赖本机 CPU 和 WSLg；这里的 CLI 验收不覆盖实际 GUI 登录。
 
 Prepare-Base.py 可以按版本锁补回丢失的 deb。Windows 使用 HTTPS 读取 Ubuntu 和厂商公共仓库。常规 Ubuntu 镜像淘汰旧版本时使用锁中日期对应的 Ubuntu 官方快照，两条来源都校验同一 SHA256。离线保管整套材料可避免第三方仓库撤回历史包导致恢复中断。程序压缩包应随材料保存，此文件来自 pack-tools.py 列出的程序白名单。
 

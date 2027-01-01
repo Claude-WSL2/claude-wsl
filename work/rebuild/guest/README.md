@@ -50,5 +50,5 @@ Claude 的 `~/.claude/CLAUDE.md` 与 Codex 的 `~/.codex/AGENTS.md` 随部署恢
 
 - **Cursor SSH**。给生产安装命令加 `--site-dir /root/site`。该目录须为 root 所有、权限 0700。在其中放置 `cursor-authorized-keys`，内容为获准连接的客户端公钥行，文件权限 0600。未提供授权时，新 SSH 服务的授权列表为空。
 - **Android 分享**。同一目录可放 `android-server.conf`，内容为 WireGuard 服务端配置，权限 0600。提供该文件时，安装器恢复 VPN 与桥接启用标记。仅需要桥接时可提供空的 `android-bridge.enabled`，同样设为 0600。设备侧配置与密钥由其持有者单独保管。
-- **开发数据库**。若要从空数据库开始，给安装命令加 `--fresh-dev-data`。这会初始化空的 MySQL 数据目录，在用户私有日志 `~/.local/var/mysql/log/error.log` 写入 MySQL 的临时密码，给 MinIO 生成新的本地凭据。已有的数据库和环境文件优先保留。个人项目的库表和对象存储内容需要恢复对应的数据备份。
-- **复核可选项**。给生产 verify 命令传回同一 `--site-dir` 可核对已部署的 SSH 授权和 VPN 服务端配置。安装时传过 `--fresh-dev-data` 也可以在 verify 时再次指定，以检查 MySQL 初始化和本地服务凭据文件权限。
+- **开发数据库**。若要从空数据库开始，给安装命令加 `--fresh-dev-data`。这会初始化空的 MySQL 数据目录，在用户私有日志 `~/.local/var/mysql/log/error.log` 写入 MySQL 的临时密码。已有的数据库优先保留。个人项目的库表需要恢复对应的数据备份。
+- **复核可选项**。给生产 verify 命令传回同一 `--site-dir` 可核对已部署的 SSH 授权和 VPN 服务端配置。安装时传过 `--fresh-dev-data` 也可以在 verify 时再次指定，以检查 MySQL 初始化。
