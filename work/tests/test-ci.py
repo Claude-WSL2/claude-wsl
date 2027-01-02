@@ -1,10 +1,12 @@
 """Regression tests for the PR plan and required status check."""
 import io
 import json
+import os
 from pathlib import Path
 import runpy
 import subprocess
 import tempfile
+import textwrap
 import unittest
 import zipfile
 
@@ -241,6 +243,69 @@ class TestCI(unittest.TestCase):
         del needs["windows"]
         with self.assertRaises(ValueError):
             check(needs, "pull_request")
+
+    def test_queue_workflow(self):
+        """Run the real script from auto-merge.yml against a fake gh."""
+        text = (Path(__file__).parents[2] / ".github/workflows/auto-merge.yml").read_text(encoding="utf-8")
+        head, script = text.split("        run: |\n")
+        script = textwrap.dedent(script)
+        # Only a finished test run may start it, with the token kept away from PR branches.
+        self.assertIn("  workflow_run:\n    workflows: [test]\n    types: [completed]\n\npermissions: {}\n", head)
+        self.assertNotIn("pull_request:", head)
+        self.assertNotIn("pull_request_target", head)
+        self.assertIn("name: auto-merge\n      deployment: false", head)
+        self.assertNotIn("github.token", text)
+        self.assertNotIn("uses:", text)
+        self.assertNotIn("${{", script)
+
+        good = {"number": 7, "state": "open", "draft": False, "auto_merge": None,
+                "user": {"id": 343798282, "login": "magicfrank608-debug"},
+                "base": {"ref": "main", "repo": {"id": 1}}, "head": {"sha": "abc", "repo": {"id": 1}}}
+
+        def queued(*prs, permission="admin", token="secret"):
+            with tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                (root / "commits").write_text(json.dumps([{"number": pr["number"]} for pr in prs]))
+                (root / "permission").write_text(json.dumps({"permission": permission}))
+                for pr in prs:
+                    (root / str(pr["number"])).write_text(json.dumps(pr))
+                gh = root / "gh"
+                gh.write_text(textwrap.dedent("""\
+                    #!/usr/bin/env bash
+                    set -eu
+                    cd "$(dirname "$0")"
+                    if [[ "$1 $2" == "pr merge" ]]; then echo "$*" >> merged; exit; fi
+                    [[ "$1" == api ]]
+                    case "$2" in
+                      repos/o/r/commits/abc/pulls) file=commits ;;
+                      repos/o/r/pulls/*) file=${2##*/} ;;
+                      repos/o/r/collaborators/*/permission) file=permission ;;
+                      *) exit 9 ;;
+                    esac
+                    if [[ "${3:-}" == --jq ]]; then jq -r "$4" "$file"; else cat "$file"; fi
+                    """))
+                gh.chmod(0o755)
+                run = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env={
+                    "PATH": f"{root}{os.pathsep}{os.environ['PATH']}", "GH_TOKEN": token,
+                    "GITHUB_REPOSITORY": "o/r", "HEAD_SHA": "abc"})
+                merged = root / "merged"
+                return run.returncode, merged.read_text().splitlines() if merged.exists() else []
+
+        def call(number):
+            return f"pr merge {number} --repo o/r --auto --squash --match-head-commit abc"
+
+        self.assertEqual(queued(good), (0, [call(7)]))
+        self.assertEqual(queued(), (0, []))
+        # Two PRs can contain the same commit. Only the one whose head was tested enters.
+        other = {**good, "number": 8, "head": {"sha": "def", "repo": {"id": 1}}}
+        self.assertEqual(queued(other, good), (0, [call(7)]))
+        for change in ({"state": "closed"}, {"draft": True}, {"auto_merge": {"merge_method": "squash"}},
+                       {"user": {"id": 5, "login": "someone"}}, {"base": {"ref": "dev", "repo": {"id": 1}}},
+                       {"head": {"sha": "abc", "repo": {"id": 2}}}, {"head": {"sha": "abc", "repo": None}}):
+            self.assertEqual(queued({**good, **change}), (0, []), change)
+        self.assertEqual(queued(good, permission="write"), (0, []))
+        # A missing token must be visible, never a silent fallback that leaves PRs waiting.
+        self.assertEqual(queued(good, token=""), (1, []))
 
 
 if __name__ == "__main__":

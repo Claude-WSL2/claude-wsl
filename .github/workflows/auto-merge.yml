@@ -1,43 +1,57 @@
-name: Auto-merge maintainer PRs
+name: Queue maintainer PRs
 
+# GITHUB_TOKEN cannot put a PR in the merge queue, see "merge queue" in
+# https://docs.github.com/en/code-security/tutorials/secure-your-dependencies/automate-dependabot-with-actions
+# Setup, once: create the environment auto-merge, limit its deployment branches to
+# main, and add the secret AUTO_MERGE_TOKEN there. It is a maintainer's fine-grained
+# token for this repository only, with Contents and Pull requests read and write.
+# When it expires this workflow fails. Replace the secret and queue waiting PRs by hand.
+# workflow_run always uses this file from main, and the environment only admits main,
+# so a PR branch cannot read the token by editing a workflow.
+# PRs that change workflow files need a person: the token has no Workflows permission.
 on:
-  # Only same-repository PRs need write access. Skip forks at the job gate.
-  pull_request:
-    branches: [main]
-    types: [opened, reopened, ready_for_review, synchronize, edited]
+  workflow_run:
+    workflows: [test]
+    types: [completed]
 
 permissions: {}
 
 jobs:
-  enable:
+  enqueue:
     if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.draft == false &&
-      github.event.pull_request.head.repo.id == github.event.repository.id &&
-      (github.event.pull_request.user.id == 207642661 ||
-       github.event.pull_request.user.id == 343798282) &&
-      (github.event.action != 'edited' || github.event.changes.base != null)
+      github.event.workflow_run.path == '.github/workflows/test.yml' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-      pull-requests: write
+    timeout-minutes: 3
+    environment:
+      name: auto-merge
+      deployment: false
     steps:
       # Use only GitHub metadata. Never check out or run PR code here.
-      - name: Enable auto-merge for ya-hu666 or magicfrank608-debug
+      - name: Queue PRs by ya-hu666 or magicfrank608-debug
         env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::Add AUTO_MERGE_TOKEN to the auto-merge environment, as described in auto-merge.yml."
+            exit 1
+          fi
           repo="repos/$GITHUB_REPOSITORY"
-          pr=$(gh api "$repo/pulls/$PR")
-          jq -e --arg sha "$HEAD_SHA" '
-            .state == "open" and .draft == false and .base.ref == "main" and
-            .head.repo.id == .base.repo.id and .head.sha == $sha and
-            .auto_merge == null
-          ' <<<"$pr" >/dev/null || exit 0
-          author=$(jq -r '.user.login' <<<"$pr")
-          permission=$(gh api "$repo/collaborators/$author/permission" --jq .permission)
-          [[ "$permission" == admin ]] || exit 0
-          gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --auto --squash --match-head-commit "$HEAD_SHA"
+          numbers=$(gh api "$repo/commits/$HEAD_SHA/pulls" --jq '.[].number')
+          for number in $numbers; do
+            pr=$(gh api "$repo/pulls/$number")
+            jq -e --arg sha "$HEAD_SHA" '
+              .state == "open" and .draft == false and .base.ref == "main" and
+              .head.repo.id == .base.repo.id and .head.sha == $sha and
+              (.user.id == 207642661 or .user.id == 343798282) and
+              .auto_merge == null
+            ' <<<"$pr" >/dev/null || continue
+            author=$(jq -r '.user.login' <<<"$pr")
+            permission=$(gh api "$repo/collaborators/$author/permission" --jq .permission)
+            [[ "$permission" == admin ]] || continue
+            gh pr merge "$number" --repo "$GITHUB_REPOSITORY" --auto --squash --match-head-commit "$HEAD_SHA"
+          done
