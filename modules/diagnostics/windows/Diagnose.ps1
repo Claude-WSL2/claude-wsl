@@ -828,7 +828,7 @@ function Format-Guest([string]$Text) {
         $facts['GuardOpen'] = [bool]$status.open
         $facts['GuardReason'] = [string]$status.reason
         $reasons = @{verified='守卫记录'; manual_close='手动断网'; egress_check_failed='核验没有通过'; boot_or_policy_change='刚启动，还没有核验'; exit_changed='固定 IP 刚更换'; check_unanswered='一次检测没有响应'
-            recovery_checks_pending='正在复核'; manual_resume_required='等待手动恢复'; monitor_error='守卫出错'; route_missing='WSL 没有默认路由'; preflight_error='启动检测出错'; invalid_proxy_configuration='代理没有启动成功'}
+            recovery_checks_pending='正在复核'; manual_resume_required='等待手动恢复'; monitor_error='守卫出错'; route_missing='WSL 没有默认路由'; preflight_error='启动检测出错'; invalid_proxy_configuration='代理没有启动成功'; proxy_restarted='代理刚重启，正在重新核验'}
         if ($reasons[[string]$status.reason]) { $facts['GuardReason'] = $reasons[[string]$status.reason] }
         # Mirror the guard's historical verdict, never infer a live lease from it.
         $hasTime = $status.checked_at -is [ValueType] -and $status.checked_at -isnot [bool] -and $status.checked_at -gt 0

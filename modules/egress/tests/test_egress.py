@@ -1,7 +1,8 @@
 """Run the real guard with private paths, a simulated firewall and prepared site answers. No root, WSL or network."""
 import json
 from pathlib import Path
-import signal
+import socket
+import ssl
 import subprocess
 import tempfile
 import threading
@@ -30,7 +31,7 @@ elif sys.argv[2] == 'set' and lease.exists() and float(lease.read_text().split()
 '''
 
 
-class Guard(unittest.TestCase):
+class Fixture(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -50,20 +51,22 @@ class Guard(unittest.TestCase):
             '/etc/claude-workspace/': f'{self.root}/etc/', '/usr/sbin/nft': self.root / 'nft',
             '/usr/sbin/ip': self.root / 'ip', '/usr/bin/ss': self.root / 'ss',
             'if os.geteuid() != 0:': 'if False:', "pwd.getpwnam('claude-egress').pw_uid": '1',
-            'LEASE = 12 ': f'LEASE = {LEASE} ', 'max(0.1, 5 - ': 'max(0.1, 0.3 - ',
-            "\naction = sys.argv[1]": f"""
-def probe(gateway):
-    answers = json.loads(Path({str(self.root / 'answers')!r}).read_text())
-    return [dict(endpoint=url, ip=ip, ok=ip == EXPECTED, error=None if ip == EXPECTED else 'x')
-            for url, ip in zip(ENDPOINTS, answers)]
-
-action = sys.argv[1]""",
+            'LEASE = 12 ': f'LEASE = {LEASE} ', 'max(0.1, 5 - ': 'max(0.1, 0.3 - ', **self.probes(),
         }.items():
             self.assertIn(old, text)
             text = text.replace(old, str(new))
         self.script.write_text(text, encoding='utf-8')
         self.script.chmod(0o755)
         self.addCleanup(self.run_guard, 'remove')
+
+    def probes(self):
+        return {"\naction = sys.argv[1]": f"""
+def probe(gateway):
+    answers = json.loads(Path({str(self.root / 'answers')!r}).read_text())
+    return [dict(endpoint=url, ip=ip, ok=ip == EXPECTED, new=True, error=None if ip == EXPECTED else 'x')
+            for url, ip in zip(ENDPOINTS, answers)]
+
+action = sys.argv[1]"""}
 
     def route(self, present):
         (self.root / 'routes').write_text(json.dumps([dict(dst='default', gateway=GATEWAY)] if present else []))
@@ -99,6 +102,8 @@ action = sys.argv[1]""",
         self.assertFalse(status['open'], status)
         self.assertFalse(status['lease'], status)
 
+
+class Guard(Fixture):
     def test_first_start_refuses_unverified_exits(self):
         for answers in ((OTHER, OTHER), (GOOD, OTHER), (GOOD, GOOD, OTHER), (GOOD, '2001:db8::1'),
                         (GOOD, None), (None, None), (GOOD, 'busy')):
@@ -139,6 +144,24 @@ action = sys.argv[1]""",
         time.sleep(1.5)
         self.refused(self.status())
         self.open()
+
+    def test_replaced_proxy_is_verified_first(self):
+        self.open()
+        self.answer(OTHER, OTHER)
+        self.run_guard('close', 'proxy_restarted')
+        self.refused(status := self.status())
+        self.assertIn(status['reason'], ('proxy_restarted', 'egress_check_failed'))
+        self.assertNotEqual(self.run_guard('ensure', GATEWAY).returncode, 0)
+        self.refused(self.status())
+        # It was open before, so no request is needed once the new proxy is right.
+        self.answer(GOOD, GOOD)
+        self.until(lambda s: s['open'] and s['lease'])
+        # A manual close stays one.
+        self.run_guard('close', 'manual_close')
+        self.run_guard('close', 'proxy_restarted')
+        time.sleep(1.5)
+        self.refused(status := self.status())
+        self.assertEqual(status['reason'], 'manual_close')
 
     def test_dead_monitor_lets_the_lease_expire(self):
         self.open()
@@ -188,6 +211,96 @@ action = sys.argv[1]""",
         self.answer('unconfigured', 'unconfigured')
         self.assertNotEqual(self.run_guard('ensure', GATEWAY).returncode, 0)
         self.refused(self.status())
+
+
+class Connections(Fixture):
+    """The real checks through a proxy whose connections keep the exit that they were opened with."""
+    def setUp(self):
+        self.exit, self.failing = GOOD, lambda host, count: False
+        self.opened, self.kept = [], 0
+        listener = socket.create_server(('127.0.0.1', 0), backlog=50)
+        self.addCleanup(listener.close)
+        self.port = listener.getsockname()[1]
+        super().setUp()
+        subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=test', '-addext',
+                        'subjectAltName=DNS:api.ipify.org,DNS:ipv4.icanhazip.com,DNS:checkip.amazonaws.com',
+                        '-keyout', self.root / 'tls.key', '-out', self.root / 'tls.crt'], check=True, capture_output=True)
+        self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.tls.load_cert_chain(self.root / 'tls.crt', self.root / 'tls.key')
+        setpriv = self.root / 'setpriv'
+        setpriv.write_text('#!/bin/bash\nwhile [[ $1 == --* ]]; do shift; done\nexec "$@"\n')
+        setpriv.chmod(0o755)
+        threading.Thread(target=self.listen, args=(listener,), daemon=True).start()
+
+    def probes(self):
+        return {'/usr/bin/setpriv': self.root / 'setpriv', 'or os.geteuid() != 1:': 'or False:',
+                'gateway, 17897, timeout': f"'127.0.0.1', {self.port}, context=ssl.create_default_context("
+                                           f"cafile='{self.root}/tls.crt'), timeout",
+                'import http.client': 'import http.client, ssl', "f'http://{gateway}:17897'": f"'http://127.0.0.1:{self.port}'",
+                "'/usr/bin/curl',": f"'/usr/bin/curl', '--cacert', '{self.root}/tls.crt',"}
+
+    def listen(self, listener):
+        while True:
+            try:
+                client, _ = listener.accept()
+            except OSError:
+                return
+            threading.Thread(target=self.serve, args=(client,), daemon=True).start()
+
+    def serve(self, client):
+        def request():
+            data = b''
+            while b'\r\n\r\n' not in data:
+                if not (chunk := client.recv(4096)):
+                    raise ConnectionError
+                data += chunk
+            return data
+        try:
+            host = request().split()[1].decode()
+            self.opened.append(host)
+            address = self.exit
+            if self.failing(host, len(self.opened)):
+                return
+            client.sendall(b'HTTP/1.1 200 OK\r\n\r\n')
+            client = self.tls.wrap_socket(client, server_side=True)
+            for number in range(100):
+                request()
+                self.kept += number > 0
+                client.sendall(f'HTTP/1.1 200 OK\r\nContent-Length: {len(address)}\r\n\r\n{address}'.encode())
+        except OSError:
+            pass
+        finally:
+            client.close()
+
+    def stays_open(self, seconds):
+        self.assertEqual(self.run_guard('ensure', GATEWAY).returncode, 0)
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            status = self.status()
+            self.assertTrue(status['open'] and status['lease'], status)
+
+    def test_new_connections_with_another_exit(self):
+        self.stays_open(2)
+        self.assertGreater(self.kept, 0)
+        self.exit = OTHER
+        self.until(lambda s: not s['open'], LEASE)
+        self.refused(self.status())
+        self.assertNotEqual(self.run_guard('ensure', GATEWAY).returncode, 0)
+
+    def test_lost_connections_do_not_close(self):
+        self.failing = lambda host, count: count > 2 and count % 3 == 0
+        self.stays_open(4)
+
+    def test_one_silent_site_does_not_close(self):
+        for site in ('api.ipify.org:443', 'ipv4.icanhazip.com:443'):
+            with self.subTest(site=site):
+                self.failing = lambda host, count: host == site
+                self.stays_open(3)
+
+    def test_no_new_connection_is_not_renewed(self):
+        self.stays_open(1)
+        self.failing = lambda host, count: True
+        self.until(lambda s: not s['lease'], LEASE + 2)
 
 
 if __name__ == '__main__':

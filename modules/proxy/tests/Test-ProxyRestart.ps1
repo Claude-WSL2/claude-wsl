@@ -29,6 +29,8 @@ $source = '192.0.2.2'
 $adapter = 'Fixture NIC'
 $foreign = $false
 $closeFails = $false
+$guardRefuses = $false  # Neither closing nor loading the rules works.
+$guardOld = $false  # Without rules, closing fails but loading them works.
 $calls = [Collections.Generic.List[string]]::new()
 
 function Save-Json($file, $data) {
@@ -43,7 +45,13 @@ function wsl.exe {
         return ConvertTo-Json -Compress -InputObject @(@{dst='default'; dev='eth0'; gateway=$gateway},
             @{dst='192.0.2.0/24'; dev='eth0'; prefsrc=$source})
     }
-    if ($args -contains 'close') { $calls.Add('close'); if ($closeFails) { throw 'guard unavailable' }; return }
+    if ($args -contains 'close') {
+        $calls.Add('close')
+        if ($closeFails) { throw 'guard unavailable' }
+        if ($guardRefuses -or $guardOld) { $global:LASTEXITCODE = 1 }
+        return
+    }
+    if ($args -contains 'boot') { $calls.Add('boot'); if ($guardRefuses) { $global:LASTEXITCODE = 1 }; return }
     if ($args -contains 'init') { $calls.Add('init'); return }
     if ($args -contains '/usr/local/bin/cursor-isolated-sshd') { $calls.Add('remote'); return }
     throw 'Unexpected WSL call in test'
@@ -92,6 +100,8 @@ function Current-Id {
 function Confirm-Restart($Scenario, $oldId) {
     Invoke-Fixture $Scenario
     if ((Current-Id) -eq $oldId) { throw "$Scenario reused an outdated process" }
+    # The guard has verified the old proxy only.
+    if ($calls[0] -ne 'close' -or $calls.IndexOf('stop') -lt 1) { throw "$Scenario replaced the proxy of an open gate: $calls" }
     Write-Output "PASS $Scenario"
 }
 
@@ -204,7 +214,7 @@ class ProxyDouble {
     [IO.File]::Delete($slow)
     $previous = Current-Id
     Invoke-Fixture 'unchanged'
-    if ((Current-Id) -ne $previous) { throw 'Unchanged config restarted the listener' }
+    if ((Current-Id) -ne $previous -or $calls.Contains('close')) { throw 'Unchanged config restarted the listener or closed the gate' }
     Write-Output 'PASS first start and reuse'
     # Remote access may only load the files it has verified, and the disk check is not among them.
     $diskCheck = Join-Path $output 'Disk-Space.ps1'
@@ -305,6 +315,18 @@ class ProxyDouble {
     [IO.File]::Delete($validation)
     Invoke-Fixture 'recovery after an unavailable guard'
     Write-Output 'PASS proxy stops when the guard cannot close'
+
+    $guardOld = $true
+    $previous = Current-Id; $adapter = 'Fifth NIC'; Confirm-Restart 'guard without rules' $previous
+    if (!$calls.Contains('boot')) { throw 'The deny rules were not loaded' }
+    $guardOld = $false
+    $guardRefuses = $true
+    $adapter = 'Sixth NIC'
+    Invoke-Fixture 'guard refuses before a restart' -ShouldFail
+    $guardRefuses = $false
+    if (Get-FixtureProxies) { throw 'A proxy runs although the gate could not be closed first' }
+    Invoke-Fixture 'recovery after a refusing guard'
+    Write-Output 'PASS no new proxy before the gate is closed'
 
     $startup = Join-Path $private 'reject-start'
     $null = New-Item -ItemType File -Path $startup

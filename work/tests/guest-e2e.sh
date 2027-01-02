@@ -147,7 +147,19 @@ reply 8.8.8.8; sleep 18
 expect 'reopens after three good checks' True verified True
 reply 9.9.9.9; sleep 6
 expect 'closes on a wrong address' False egress_check_failed False
-reply 8.8.8.8
+reply 8.8.8.8; sleep 18
+expect 'reopens after the address is right again' True verified True
+echo 9.9.9.9 >"$work/reply-new"; sleep 11
+expect 'closes when only new connections have another exit' False egress_check_failed False
+rm "$work/reply-new"; sleep 18
+expect 'reopens after new connections are right again' True verified True
+$guard close proxy_restarted
+expect 'closed while the proxy is replaced' False proxy_restarted False
+$guard explain | grep -q 代理刚重启
+reply 9.9.9.9
+if workspace init >/dev/null 2>&1; then echo 'FAIL a restarted proxy with another exit was accepted'; exit 1; fi
+reply 8.8.8.8; sleep 18
+expect 'reopens by itself once the new proxy is right' True verified True
 $guard close manual_close; sleep 12
 $guard explain | grep -q 手动断网; echo 'ok   the reason is explained'
 runuser -u claude -- claude-egress-line | grep -q 手动断网; echo 'ok   the status line explains it inside'
@@ -172,6 +184,8 @@ umount /var/tmp
 [[ $code == 80 ]] && grep -q 磁盘写不进去 "$work/disk" || { echo "FAIL Xfce on a read-only disk: $code"; exit 1; }
 echo 'ok   Xfce says why it does not open on a read-only disk'
 expect 'resumes on request through a slow exit' True verified True
+sleep 20
+expect 'stays open through a slow exit' True verified True
 rm "$work/delay"
 
 echo '== the network goes away'

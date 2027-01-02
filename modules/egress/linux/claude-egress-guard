@@ -39,21 +39,26 @@ if len(sys.argv) == 4 and sys.argv[1] == 'worker':
     remote = urlsplit(endpoint)
     connection = None
     for line in sys.stdin:
+        new = True
         try:
+            if connection is not None and line == 'new\n':
+                connection.close()
+                connection = None
             if connection is None:
                 connection = http.client.HTTPSConnection(gateway, 17897, timeout=4)
                 connection.set_tunnel(remote.hostname, 443)
+            new = connection.sock is None  # Also after the site has closed the previous one.
             connection.request('GET', remote.path or '/', headers={'Accept': 'text/plain'})
             response = connection.getresponse()
             data = response.read(257).decode().strip()
             ok = response.status == 200 and data == EXPECTED
-            result = {'endpoint': endpoint, 'ip': data if len(data) < 256 else None,
+            result = {'endpoint': endpoint, 'ip': data if len(data) < 256 else None, 'new': new,
                       'ok': ok, 'error': None if ok else 'unexpected_response'}
         except Exception as error:
             if connection is not None:
                 connection.close()
             connection = None
-            result = {'endpoint': endpoint, 'ip': None, 'ok': False,
+            result = {'endpoint': endpoint, 'ip': None, 'ok': False, 'new': new,
                       'error': type(error).__name__}
         print(json.dumps(result), flush=True)
     raise SystemExit(0)
@@ -186,12 +191,12 @@ def close_gate(reason, recoverable=False):
                   auto_recovery_eligible=recoverable, recovery_successes=0)
     write_status(status)
 
-def close_without_route():
+def close_for_now(reason):
     """Nothing can be checked now. Whether the gate may open by itself later does not change."""
     previous = read_status()
     eligible = previous.get('expected_ip') == EXPECTED and bool(
         previous.get('open') or previous.get('auto_recovery_eligible'))
-    close_gate('route_missing' if eligible else previous.get('reason', 'manual_resume_required'),
+    close_gate(reason if eligible else previous.get('reason', 'manual_resume_required'),
                recoverable=eligible)
 
 class FailureLog:
@@ -244,6 +249,7 @@ FAILURES = FailureLog() if sys.argv[1:2] == ['monitor'] else None
 
 WORKERS = {}
 worker_context = None
+last_new = None  # The site that was last asked over a new connection.
 
 def stop_workers():
     for worker in WORKERS.values():
@@ -254,7 +260,7 @@ def stop_workers():
     WORKERS.clear()
 
 def probe(gateway):
-    global worker_context
+    global worker_context, last_new
     if sys.argv[1:2] == ['monitor']:
         try:
             generation = (STATE / 'probe-generation').read_text()
@@ -265,7 +271,7 @@ def probe(gateway):
             # Called under the control lock, before either probe thread starts.
             stop_workers()
             worker_context = context
-    def one(url, patience=4):
+    def one(url, patience=4, new=True):
         if len(sys.argv) > 1 and sys.argv[1] == 'monitor':
             worker = WORKERS.get(url)
             if worker is None or worker.poll() is not None:
@@ -276,7 +282,7 @@ def probe(gateway):
                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
                 WORKERS[url] = worker
             try:
-                worker.stdin.write('query\n')
+                worker.stdin.write('new\n' if new else 'same\n')
                 worker.stdin.flush()
                 if not select.select([worker.stdout], [], [], patience)[0]:
                     raise TimeoutError()
@@ -296,15 +302,19 @@ def probe(gateway):
         # Curl's own connection limit would include the TLS handshake through the whole chain.
         answer, _, connected = result.stdout.rpartition('\n')
         value = answer.strip() if result.returncode == 0 else None
-        return {'endpoint': url, 'ip': value, 'ok': value == EXPECTED,
+        return {'endpoint': url, 'ip': value, 'ok': value == EXPECTED, 'new': True,
                 'error': None if value == EXPECTED else 'unexpected_ip' if value
                          else 'unreachable' if float(connected or 0) else 'proxy_unreachable',
                 'curl_exit': result.returncode}
     # Sites that answered last time come first, so a site that is down is not waited for again.
     answered = {p.get('endpoint') for p in read_status().get('probes', []) if p.get('ip')}
     order = sorted(ENDPOINTS, key=lambda url: url not in answered) if answered else list(ENDPOINTS)
+    # Applications open new connections, whose exit can differ from that of a kept one. So one site
+    # in turn is asked over a new connection, and the third site always. The other one keeps its
+    # connection, because a slow chain cannot open all of them in every round.
+    last_new = next(url for url in order[:REQUIRED] if url != last_new)
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(ENDPOINTS)) as pool:
-        asked = [pool.submit(one, url) for url in order[:REQUIRED]]
+        asked = [pool.submit(one, url, new=url == last_new) for url in order[:REQUIRED]]
         # Do not wait for the full timeout: a round must end well before the lease.
         done, late = concurrent.futures.wait(asked, timeout=2)
         if late or not all(item.result()['ok'] for item in done):
@@ -315,9 +325,11 @@ def wrong_address(results):
     return any(is_address(p.get('ip')) and p['ip'] != EXPECTED for p in results)
 
 def verdict(results):
-    """Two different sites confirm the address and none of them saw another one."""
-    good = {p.get('endpoint') for p in results if p.get('ok') and p.get('ip') == EXPECTED}
-    return is_address(EXPECTED) and len(good & set(ENDPOINTS)) >= REQUIRED and not wrong_address(results)
+    """Two different sites confirm the address, one over a new connection, and none saw another one."""
+    good = {p.get('endpoint'): p.get('new') for p in results
+            if p.get('endpoint') in ENDPOINTS and p.get('ok') and p.get('ip') == EXPECTED}
+    return (is_address(EXPECTED) and len(good) >= REQUIRED and any(good.values())
+            and not wrong_address(results))
 
 def monitor_alive():
     try:
@@ -401,6 +413,8 @@ def explain(status, starting=False):
         return '网络已断开：之前手动断网了。请在 Claude-WSL 界面点“恢复网络”。'
     if reason == 'route_missing' and not starting:
         return '网络已断开：WSL 暂时没有默认路由，可能是 Windows 的网络在切换。恢复后会自动核验并联网。'
+    if reason == 'proxy_restarted' and not starting:
+        return '网络暂时断开：代理刚重启，正在重新核验固定 IP，通过后会自动联网，不用操作。'
     if reason == 'recovery_checks_pending' and not starting:
         return (f'网络暂时断开：检测已恢复正常，正在自动复核（{status.get("recovery_successes", 0)}/{AUTO_RECOVERY_CHECKS}），'
                 '通过后会自动联网，不用操作。')
@@ -476,7 +490,8 @@ def evaluate(resume=False):
     if not ok:
         status['last_failure'] = {'at': time.time(), 'probes': results}
         if FAILURES:
-            FAILURES.failed('egress_check_failed', probes=sorted(results, key=lambda p: p['endpoint']))
+            FAILURES.failed('egress_check_failed', probes=sorted(
+                ({k: v for k, v in p.items() if k != 'new'} for p in results), key=lambda p: p['endpoint']))
         else:
             print(json.dumps({'event': 'egress_check_failed', 'probes': results}), flush=True)
     else:
@@ -528,7 +543,7 @@ elif action == 'monitor':
                 FAILURES.failed('guard_error', error=f'{type(error).__name__}: {error}'[:500])
             try:
                 with Lock():
-                    close_without_route() if no_route else close_gate('monitor_error')
+                    close_for_now('route_missing') if no_route else close_gate('monitor_error')
             except Exception:
                 pass  # The timed kernel lease expires without userspace help.
         time.sleep(max(0.1, 5 - (time.monotonic() - started)))
@@ -588,6 +603,8 @@ elif action == 'remove':
         call(['/usr/sbin/nft', 'delete', 'table', 'inet', 'claude_egress'])
 elif action == 'close':
     with Lock():
-        close_gate(sys.argv[2] if len(sys.argv) > 2 else 'manual_close')
+        reason = sys.argv[2] if len(sys.argv) > 2 else 'manual_close'
+        # The launcher replaces the proxy next. What was verified says nothing about the new one.
+        close_for_now(reason) if reason == 'proxy_restarted' else close_gate(reason)
 else:
     raise SystemExit('Expected boot, ensure, resume, set-exit, close, remove, monitor, explain or status.')

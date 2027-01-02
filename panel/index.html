@@ -658,7 +658,7 @@ const REASONS = {
   verified: '两个检测点都返回了预期 IP。', manual_close: '已手动断网，点“恢复网络”重新核验。',
   egress_check_failed: '出口 IP 检测未通过，已自动断网。', recovery_checks_pending: '检测已恢复正常，正在连续复核。',
   boot_or_policy_change: '刚启动或策略有变，等待核验。', manual_resume_required: '需要点“恢复网络”重新核验。',
-  exit_changed: '出口 IP 刚更换，等待核验。', check_unanswered: '有一次检测没有响应，正在重试。', invalid_proxy_configuration: '代理配置无效或启动失败。',
+  exit_changed: '出口 IP 刚更换，等待核验。', check_unanswered: '有一次检测没有响应，正在重试。', invalid_proxy_configuration: '代理配置无效或启动失败。', proxy_restarted: '代理刚重启，正在重新核验，通过后会自动联网。',
   route_missing: 'WSL 暂时没有默认路由，可能是 Windows 的网络在切换。恢复后会自动核验并联网。',
   monitor_error: '守卫监控出错，点“恢复网络”重试。', preflight_error: '启动前检查出错，点“恢复网络”重试。',
 };
@@ -786,6 +786,7 @@ function showStatus(s) {
   else if (s.protected) verdict('固定 IP 已生效', 'ok', '当前 IP：' + g.expectedIp);
   else if (g.open && g.monitorAlive) verdict('正在重新核验', 'wait', '电脑休眠过，或检测有一会儿没有响应。核验通过后会自动联网，一般不到半分钟。');
   else if (g.reason === 'recovery_checks_pending' && g.monitorAlive) verdict('正在自动恢复', 'wait', `检测已恢复正常，正在连续复核（${g.recovery.join('/')}），通过后会自动联网。`);
+  else if (g.reason === 'proxy_restarted' && g.monitorAlive) verdict('正在重新核验', 'wait', REASONS[g.reason]);
   else verdict('网络已断开', 'bad', !g.monitorAlive && (g.open || g.automatic) ? '守卫监控未在运行。点“恢复网络”重试。'
     : (REASONS[g.reason] || g.reason || '') + (g.reason === 'egress_check_failed' && g.automatic ? '检测恢复正常后会自动联网。' : ''));
   if (g) {
@@ -804,7 +805,7 @@ function showStatus(s) {
     a.textContent = k; b.textContent = v; return [a, b];
   }));
   clearTimeout(loading);
-  connecting = !s.protected && g?.monitorAlive && (g.open || g.reason === 'recovery_checks_pending');
+  connecting = !s.protected && g?.monitorAlive && (g.open || ['recovery_checks_pending', 'proxy_restarted'].includes(g.reason));
   showJob(s.job);
   buttons(s);
   // The page was opened while WSL did not answer.

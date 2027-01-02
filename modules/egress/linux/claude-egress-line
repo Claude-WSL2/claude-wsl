@@ -7,7 +7,8 @@ import time
 
 REASONS = {'manual_close': '手动断网', 'exit_changed': '固定 IP 刚更换，等待核验'}
 # The guard opens the gate again by itself.
-AUTOMATIC = {'recovery_checks_pending': '检测已恢复正常，正在复核', 'route_missing': 'WSL 暂时没有默认路由'}
+AUTOMATIC = {'recovery_checks_pending': '检测已恢复正常，正在复核', 'route_missing': 'WSL 暂时没有默认路由',
+             'proxy_restarted': '代理刚重启，正在重新核验'}
 LEASE = 12  # As in claude-egress-guard: the network closes this long after a verified check.
 
 def monitor_alive():
