@@ -1,6 +1,7 @@
 """CONNECT proxy whose HTTPS sites report the address in DIRECTORY/reply, or hang.
 
-DIRECTORY/reply-HOST overrides the answer of one site. DIRECTORY/delay holds every new
+DIRECTORY/reply-HOST overrides the answer of one site. DIRECTORY/reply-new is the answer on connections
+opened while it exists; older ones keep theirs, like a proxy that changed its exit. DIRECTORY/delay holds every new
 connection for that many seconds, like a slow chain of proxies.
 """
 import os
@@ -65,6 +66,7 @@ def serve(connection):
         if len(sys.argv) > 3 and target not in ('api.ipify.org:443', 'ipv4.icanhazip.com:443', 'checkip.amazonaws.com:443'):
             return
         host = target.rsplit(':', 1)[0]
+        changed = (directory / 'reply-new').read_text() if (directory / 'reply-new').exists() else None
         connection.sendall(b'HTTP/1.1 200 OK\r\n\r\n')
         if (directory / 'delay').exists():
             time.sleep(float((directory / 'delay').read_text()))
@@ -72,7 +74,7 @@ def serve(connection):
         while True:
             request(connection)
             override = directory / f'reply-{host}'
-            reply = (override if override.exists() else directory / 'reply').read_text().strip()
+            reply = (changed or (override if override.exists() else directory / 'reply').read_text()).strip()
             if reply == 'hang':
                 time.sleep(6)
                 return

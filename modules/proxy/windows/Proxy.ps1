@@ -73,6 +73,13 @@ function Initialize-DedicatedProxy([string]$Gateway, [string]$Source, [string]$I
         }
         & $taskExe -t -d $taskPrivate -f $taskConfig | Out-Null
         if ($LASTEXITCODE -ne 0) { throw '代理程序不接受现在的设置。请在 Claude-WSL 界面检查节点和固定 IP。' }
+        # The guard has verified the old proxy only. Close first, so that nothing uses the new one unverified.
+        & wsl.exe -d Claude-WSL -u root --exec /usr/local/sbin/claude-egress-guard close proxy_restarted
+        if ($LASTEXITCODE -ne 0) {
+            # Without rules there is nothing to close. Loading them denies everything as well.
+            & wsl.exe -d Claude-WSL -u root --exec /usr/local/sbin/claude-egress-guard boot $Gateway
+            if ($LASTEXITCODE -ne 0) { throw '更换代理前无法断网，所以没有启动新代理。请重启电脑再试。' }
+        }
         Stop-DedicatedProxy $process
         $process = Start-Process -FilePath $taskExe -ArgumentList @('-d',('"' + $taskPrivate + '"'),'-f',('"' + $taskConfig + '"')) `
             -WindowStyle Hidden -RedirectStandardOutput (Join-Path $taskPrivate 'stdout.log') `
